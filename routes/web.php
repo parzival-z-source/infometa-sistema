@@ -7,6 +7,10 @@ use App\Http\Controllers\Admin\TasaCambioController;
 use App\Http\Controllers\Admin\UsuarioController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Preventa\CatalogoPreventaController;
+use App\Http\Controllers\Preventa\ClienteController;
+use App\Http\Controllers\Preventa\CotizacionController;
+use App\Http\Controllers\Preventa\OrdenMaestraController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -82,11 +86,32 @@ Route::prefix('preventa')
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'preventa'])->name('dashboard');
 
+        // CU-17: Gestión de Clientes
+        Route::get('/clientes', [ClienteController::class, 'index'])->name('clientes');
+        Route::post('/clientes', [ClienteController::class, 'store'])->name('clientes.store');
+        Route::post('/clientes/rapido', [ClienteController::class, 'storeRapido'])->name('clientes.rapido');
+        Route::get('/clientes/{cliente}', [ClienteController::class, 'show'])->name('clientes.show');
+        Route::put('/clientes/{cliente}', [ClienteController::class, 'update'])->name('clientes.update');
+
+        // CU-01: Buscador Indexado de Catálogo y Sustitutos
+        Route::get('/catalogo', [CatalogoPreventaController::class, 'index'])->name('catalogo');
+
+        // CU-02: Cotizaciones y Armado de PC
+        Route::get('/cotizaciones', [CotizacionController::class, 'index'])->name('cotizaciones');
+        Route::get('/cotizaciones/crear', [CotizacionController::class, 'create'])->name('cotizaciones.create');
+        Route::post('/cotizaciones', [CotizacionController::class, 'store'])->name('cotizaciones.store');
+        Route::post('/cotizaciones/validar-compatibilidad', [CotizacionController::class, 'validarCompatibilidad'])->name('cotizaciones.validar-compatibilidad');
+        Route::get('/cotizaciones/{cotizacion}', [CotizacionController::class, 'show'])->name('cotizaciones.show');
+        Route::get('/cotizaciones/{cotizacion}/editar', [CotizacionController::class, 'edit'])->name('cotizaciones.edit');
+        Route::put('/cotizaciones/{cotizacion}', [CotizacionController::class, 'update'])->name('cotizaciones.update');
+        Route::post('/cotizaciones/{cotizacion}/confirmar', [CotizacionController::class, 'confirmarDirecto'])->name('cotizaciones.confirmar');
+        Route::patch('/cotizaciones/{cotizacion}/anular', [CotizacionController::class, 'anular'])->name('cotizaciones.anular');
+
+        // CU-03: Órdenes Maestras
+        Route::get('/ordenes', [OrdenMaestraController::class, 'index'])->name('ordenes');
+        Route::patch('/ordenes/{orden}/anular', [OrdenMaestraController::class, 'anular'])->name('ordenes.anular');
+
         // Placeholders de fases futuras
-        Route::get('/catalogo', fn () => app(DashboardController::class)->placeholder('Catálogo / Búsqueda', 'Preventa'))->name('catalogo');
-        Route::get('/cotizaciones', fn () => app(DashboardController::class)->placeholder('Cotizaciones y Armado', 'Preventa'))->name('cotizaciones');
-        Route::get('/ordenes', fn () => app(DashboardController::class)->placeholder('Órdenes Maestras', 'Ventas'))->name('ordenes');
-        Route::get('/clientes', fn () => app(DashboardController::class)->placeholder('Clientes', 'Directorio Comercial'))->name('clientes');
         Route::get('/reparaciones', fn () => app(DashboardController::class)->placeholder('Recepción Servicio Técnico', 'Taller REP'))->name('reparaciones');
         Route::get('/presupuestos', fn () => app(DashboardController::class)->placeholder('Presupuestos REP', 'Aprobación Cliente'))->name('presupuestos');
         Route::get('/entregas', fn () => app(DashboardController::class)->placeholder('Entregas y Actas', 'CU-19'))->name('entregas');

@@ -3,15 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\Categoria;
+use App\Models\Cliente;
+use App\Models\Cotizacion;
+use App\Models\OrdenMaestra;
 use App\Models\Producto;
 use App\Models\Usuario;
+use App\Services\PreventaService;
 use App\Services\TasaCambioService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
     public function __construct(
-        private readonly TasaCambioService $tasaCambioService
+        private readonly TasaCambioService $tasaCambioService,
+        private readonly PreventaService $preventaService
     ) {}
 
     public function admin(): View
@@ -43,9 +49,23 @@ class DashboardController extends Controller
 
     public function preventa(): View
     {
-        $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+        $this->preventaService->liberarReservasVencidas(Auth::user());
 
-        return view('dashboards.preventa', compact('tasaVigente'));
+        $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+        $cotizacionesBorrador = Cotizacion::where('estado', 'Borrador')->count();
+        $ordenesPendientesCobro = OrdenMaestra::where('estado_financiero', 'Pendiente de Cobro')->count();
+        $clientesRegistrados = Cliente::count();
+        $productosAgotados = Producto::where('estado', 'Activo')
+            ->where('stock_disponible', '<=', 0)
+            ->count();
+
+        return view('dashboards.preventa', compact(
+            'tasaVigente',
+            'cotizacionesBorrador',
+            'ordenesPendientesCobro',
+            'clientesRegistrados',
+            'productosAgotados'
+        ));
     }
 
     public function caja(): View

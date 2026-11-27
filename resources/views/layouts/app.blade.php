@@ -62,10 +62,10 @@
                 <nav class="nav-group">
                     <div class="nav-group-title">Preventa</div>
                     <a href="{{ route('preventa.dashboard') }}" class="nav-item {{ request()->routeIs('preventa.dashboard') ? 'active' : '' }}">Panel Preventa</a>
-                    <a href="{{ route('preventa.catalogo') }}" class="nav-item {{ request()->routeIs('preventa.catalogo') ? 'active' : '' }}">Catálogo / Búsqueda</a>
-                    <a href="{{ route('preventa.cotizaciones') }}" class="nav-item {{ request()->routeIs('preventa.cotizaciones') ? 'active' : '' }}">Cotizaciones y Armado</a>
-                    <a href="{{ route('preventa.ordenes') }}" class="nav-item {{ request()->routeIs('preventa.ordenes') ? 'active' : '' }}">Órdenes Maestras</a>
-                    <a href="{{ route('preventa.clientes') }}" class="nav-item {{ request()->routeIs('preventa.clientes') ? 'active' : '' }}">Clientes</a>
+                    <a href="{{ route('preventa.catalogo') }}" class="nav-item {{ request()->routeIs('preventa.catalogo*') ? 'active' : '' }}">Catálogo / Búsqueda</a>
+                    <a href="{{ route('preventa.cotizaciones') }}" class="nav-item {{ request()->routeIs('preventa.cotizaciones*') ? 'active' : '' }}">Cotizaciones y Armado</a>
+                    <a href="{{ route('preventa.ordenes') }}" class="nav-item {{ request()->routeIs('preventa.ordenes*') ? 'active' : '' }}">Órdenes Maestras</a>
+                    <a href="{{ route('preventa.clientes') }}" class="nav-item {{ request()->routeIs('preventa.clientes*') ? 'active' : '' }}">Clientes</a>
                 </nav>
 
                 <nav class="nav-group">

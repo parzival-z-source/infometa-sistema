@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InfoMeta — Sistema de Diseño y Pantalla Maestra de Referencia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Jockey+One&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS (PALETA OFICIAL INFOMETA)
+       ========================================================================== */
+    :root {
+      /* Fondos y Superficies */
+      --bg-app: #F5F7FA;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F8FAFC;
+      --bg-hover: #F8FBFF;
+
+      /* Sidebar (Navegación Oscura) */
+      --sidebar-bg: #121D30;
+      --sidebar-active: #1A3459;
+      --sidebar-border: #2B3747;
+      --sidebar-text: #A8B4C5;
+      --sidebar-label: #8E9DB5;
+
+      /* Tipografía */
+      --text-primary: #172333;
+      --text-secondary: #475569;
+      --text-muted: #697586;
+
+      /* Bordes */
+      --border-light: #E5E9EF;
+      --border-row: #EEF2F6;
+      --border-input: #D1D5DB;
+
+      /* Color Primario (Azul Institucional) */
+      --primary: #2563EB;
+      --primary-hover: #1D4ED8;
+      --primary-soft-bg: #EFF6FF;
+      --primary-soft-border: #BFDBFE;
+      --primary-soft-text: #1D4ED8;
+
+      /* Estados Semánticos (Tabla 21 del ERS) */
+      --success-bg: #ECFDF3;
+      --success-border: #BDE3CD;
+      --success-text: #157448;
+      --success-dot: #16A34A;
+
+      --warning-bg: #FFF8EB;
+      --warning-border: #FDE68A;
+      --warning-text: #96651D;
+      --warning-accent: #B45309;
+
+      --danger-bg: #FEF2F2;
+      --danger-border: #FECACA;
+      --danger-text: #B91C1C;
+
+      --neutral-bg: #F1F5F9;
+      --neutral-text: #475569;
+
+      /* Radios y Sombras */
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 16px;
+      --radius-pill: 9999px;
+      --shadow-card: 0 1px 3px rgba(23, 35, 51, 0.04);
+      --shadow-modal: 0 14px 36px rgba(23, 35, 51, 0.14);
+
+      /* Fuentes */
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-brand: 'Jockey One', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    /* ==========================================================================
+       2. RESET Y LAYOUT BASE
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    /* ==========================================================================
+       3. SIDEBAR
+       ========================================================================== */
+    .sidebar {
+      width: 240px;
+      background-color: var(--sidebar-bg);
+      padding: 26px 16px 22px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .sidebar-top {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-left: 8px;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      background-color: #1E3A5F;
+      border-radius: var(--radius-md);
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .brand-name {
+      font-family: var(--font-brand);
+      font-size: 28px;
+      color: #FFFFFF;
+      letter-spacing: 0.3px;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-group-title {
+      color: var(--sidebar-label);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 0 12px 6px 12px;
+    }
+
+    .nav-item {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      color: var(--sidebar-text);
+      font-size: 13.5px;
+      font-weight: 400;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-item:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+      color: #FFFFFF;
+    }
+
+    .nav-item.active {
+      background-color: var(--sidebar-active);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    .nav-counter {
+      padding: 2px 7px;
+      background-color: #F59E0B;
+      color: var(--sidebar-bg);
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: var(--radius-pill);
+    }
+
+    .sidebar-footer {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .location-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--sidebar-border);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .location-title {
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .location-sub {
+      color: var(--sidebar-text);
+      font-size: 11px;
+    }
+
+    .sidebar-divider {
+      height: 1px;
+      background-color: var(--sidebar-border);
+    }
+
+    .user-profile {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .user-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-pill);
+      background-color: #263447;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .user-name {
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .user-role {
+      color: var(--sidebar-text);
+      font-size: 11px;
+    }
+
+    /* ==========================================================================
+       4. TOPBAR Y ÁREA DE CONTENIDO
+       ========================================================================== */
+    .main-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      height: 70px;
+      padding: 0 32px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .breadcrumb-muted {
+      color: var(--text-muted);
+    }
+
+    .breadcrumb-sep {
+      color: #9CA3AF;
+    }
+
+    .breadcrumb-current {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .topbar-status {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .online-indicator {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .online-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background-color: var(--success-dot);
+    }
+
+    .topbar-divider {
+      width: 1px;
+      height: 18px;
+      background-color: var(--border-light);
+    }
+
+    .content-area {
+      padding: 26px 32px 40px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* ==========================================================================
+       5. ENCABEZADO DE PÁGINA Y BOTONES
+       ========================================================================== */
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+
+    .page-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .page-eyebrow {
+      color: var(--primary);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .page-title {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .page-subtitle {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      height: 40px;
+      padding: 0 18px;
+      border-radius: var(--radius-md);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+
+    .btn-primary {
+      background-color: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background-color: var(--bg-surface);
+      border-color: var(--border-input);
+      color: #374151;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    .btn-danger-outline {
+      background-color: var(--bg-surface);
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+
+    .btn-sm {
+      height: 32px;
+      padding: 0 12px;
+      font-size: 12px;
+      border-radius: var(--radius-sm);
+    }
+
+    /* ==========================================================================
+       6. TARJETAS KPI
+       ========================================================================== */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .kpi-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kpi-info {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .kpi-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .kpi-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .kpi-meta.positive {
+      color: var(--success-text);
+      font-weight: 500;
+    }
+
+    .kpi-meta.warning {
+      color: var(--warning-accent);
+      font-weight: 600;
+    }
+
+    .kpi-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .kpi-icon.blue { background: var(--primary-soft-bg); color: var(--primary); }
+    .kpi-icon.green { background: var(--success-bg); color: var(--success-text); }
+    .kpi-icon.amber { background: var(--warning-bg); color: var(--warning-accent); }
+
+    /* ==========================================================================
+       7. CONTENEDORES CARD, FILTROS Y TABLAS DE DATOS
+       ========================================================================== */
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .toolbar {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .input-control {
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid var(--border-input);
+      border-radius: var(--radius-md);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--text-primary);
+      background-color: var(--bg-surface);
+    }
+
+    .input-control::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-input {
+      width: 340px;
+    }
+
+    .toolbar-filters {
+      display: flex;
+      gap: 10px;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    .data-table th {
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-light);
+      padding: 12px 20px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .data-table td {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border-row);
+      font-size: 13px;
+      color: var(--text-primary);
+      vertical-align: middle;
+    }
+
+    .data-table tr:hover td {
+      background-color: var(--bg-hover);
+    }
+
+    .code-mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .cell-main {
+      font-weight: 600;
+      color: var(--text-primary);
+      display: block;
+    }
+
+    .cell-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    /* ==========================================================================
+       8. BADGES / PÍLDORAS DE ESTADO
+       ========================================================================== */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge-success { background: var(--success-bg); color: var(--success-text); }
+    .badge-warning { background: var(--warning-bg); color: var(--warning-text); }
+    .badge-danger  { background: var(--danger-bg);  color: var(--danger-text); }
+    .badge-info    { background: var(--primary-soft-bg); color: var(--primary-soft-text); }
+    .badge-neutral { background: var(--neutral-bg); color: var(--neutral-text); }
+
+    /* ==========================================================================
+       9. BANNERS INFORMATIVOS Y MODALES ESTÁNDAR
+       ========================================================================== */
+    .banner-info {
+      padding: 13px 16px;
+      background-color: var(--primary-soft-bg);
+      border: 1px solid var(--primary-soft-border);
+      border-radius: 10px;
+      color: #1E40AF;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .banner-warning {
+      padding: 13px 16px;
+      background-color: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      border-radius: 10px;
+      color: #92400E;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .modal-preview-section {
+      margin-top: 16px;
+      padding-top: 24px;
+      border-top: 1px dashed var(--border-input);
+    }
+
+    .modal-card {
+      width: 520px;
+      padding: 26px 28px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-modal);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .modal-close {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      background-color: var(--neutral-bg);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell">
+    <!-- SIDEBAR DE NAVEGACIÓN -->
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-icon">IM</div>
+          <span class="brand-name">InfoMeta</span>
+        </div>
+
+        <nav class="nav-group">
+          <div class="nav-group-title">Principal</div>
+          <a class="nav-item">Resumen general</a>
+          <a class="nav-item">Usuarios y Roles</a>
+          <a class="nav-item active">Catálogo e Inventario</a>
+          <a class="nav-item">Reportes y Auditoría</a>
+          <a class="nav-item">Garantías y RMA</a>
+        </nav>
+
+        <nav class="nav-group">
+          <div class="nav-group-title">Administración</div>
+          <a class="nav-item">Compras a Proveedores</a>
+          <a class="nav-item">
+            <span>Autorizaciones</span>
+            <span class="nav-counter">3</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="location-box">
+          <span class="location-title">Alto San Pedro</span>
+          <span class="location-sub">Santa Cruz, Bolivia</span>
+        </div>
+        <div class="sidebar-divider"></div>
+        <div class="user-profile">
+          <div class="user-avatar">ML</div>
+          <div>
+            <div class="user-name">Matías Liendo</div>
+            <div class="user-role">Administrador</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CONTENEDOR PRINCIPAL -->
+    <div class="main-wrapper">
+      <!-- TOPBAR -->
+      <header class="topbar">
+        <div class="breadcrumbs">
+          <span class="breadcrumb-muted">Panel de Administrador</span>
+          <span class="breadcrumb-sep">/</span>
+          <span class="breadcrumb-current">Catálogo e Inventario</span>
+        </div>
+        <div class="topbar-status">
+          <div class="online-indicator">
+            <span class="online-dot"></span>
+            <span>Sistema en línea</span>
+          </div>
+          <div class="topbar-divider"></div>
+          <span>22 oct 2026</span>
+        </div>
+      </header>
+
+      <!-- ÁREA DE CONTENIDO -->
+      <main class="content-area">
+        <!-- Encabezado -->
+        <div class="page-header">
+          <div class="page-title-group">
+            <span class="page-eyebrow">Inventario y Precios</span>
+            <h1 class="page-title">Gestión de Catálogo e Inventario</h1>
+            <p class="page-subtitle">Administra componentes, precios multi-moneda (TC: USD Bs. 12,50 · USDT Bs. 12,40) y niveles de stock.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary">Solicitar Ajuste</button>
+            <button class="btn btn-primary">+ Nuevo Producto</button>
+          </div>
+        </div>
+
+        <!-- KPIs -->
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-info">
+              <span class="kpi-label">Productos en catálogo</span>
+              <span class="kpi-value">215</span>
+              <span class="kpi-meta">14 categorías activas</span>
+            </div>
+            <div class="kpi-icon blue">CAT</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-info">
+              <span class="kpi-label">Unidades disponibles</span>
+              <span class="kpi-value">740</span>
+              <span class="kpi-meta positive">755 físicas · 15 reservadas</span>
+            </div>
+            <div class="kpi-icon green">INV</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-info">
+              <span class="kpi-label">Productos con stock bajo</span>
+              <span class="kpi-value" style="color: var(--warning-accent);">6</span>
+              <span class="kpi-meta warning">Por debajo de la alerta mínima</span>
+            </div>
+            <div class="kpi-icon amber">MIN</div>
+          </div>
+        </section>
+
+        <!-- Tabla de Datos -->
+        <section class="card">
+          <div class="toolbar">
+            <input type="text" class="input-control search-input" placeholder="Buscar por código SKU o nombre del producto..." />
+            <div class="toolbar-filters">
+              <select class="input-control">
+                <option>Todas las categorías</option>
+              </select>
+              <select class="input-control">
+                <option>Estado: Todos</option>
+              </select>
+              <button class="btn btn-secondary">↓ Exportar</button>
+            </div>
+          </div>
+
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Código SKU</th>
+                <th>Producto</th>
+                <th>Precio Venta</th>
+                <th>Físico</th>
+                <th>Reserv.</th>
+                <th>Disponible</th>
+                <th>Estado Stock</th>
+                <th style="text-align: right;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="code-mono">SSD-KIN-000001</span></td>
+                <td>
+                  <span class="cell-main">Kingston NV2 1 TB NVMe</span>
+                  <span class="cell-sub">Almacenamiento · Requiere S/N</span>
+                </td>
+                <td>
+                  <span class="cell-main">$us 47,20</span>
+                  <span class="cell-sub">(Bs. 590,00)</span>
+                </td>
+                <td>32</td>
+                <td>1</td>
+                <td><strong>31</strong></td>
+                <td><span class="badge badge-success">● Óptimo</span></td>
+                <td style="text-align: right;">
+                  <button class="btn btn-secondary btn-sm">Editar</button>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="code-mono">GPU-MSI-000001</span></td>
+                <td>
+                  <span class="cell-main">MSI GeForce RTX 4060 8GB</span>
+                  <span class="cell-sub">Tarjetas gráficas · Requiere S/N</span>
+                </td>
+                <td>
+                  <span class="cell-main">$us 312,00</span>
+                  <span class="cell-sub">(Bs. 3.900,00)</span>
+                </td>
+                <td>4</td>
+                <td>1</td>
+                <td><strong style="color: var(--warning-accent);">3</strong></td>
+                <td><span class="badge badge-warning">⚠ Stock bajo (mín. 5)</span></td>
+                <td style="text-align: right;">
+                  <button class="btn btn-secondary btn-sm">Editar</button>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="code-mono">MON-SAM-000001</span></td>
+                <td>
+                  <span class="cell-main">Monitor Essential S3 24"</span>
+                  <span class="cell-sub">Monitores · Requiere S/N</span>
+                </td>
+                <td>
+                  <span class="cell-main">Bs. 1.150,00</span>
+                  <span class="cell-sub">Moneda nacional</span>
+                </td>
+                <td>0</td>
+                <td>0</td>
+                <td><strong style="color: var(--danger-text);">0</strong></td>
+                <td><span class="badge badge-danger">● Agotado</span></td>
+                <td style="text-align: right;">
+                  <button class="btn btn-secondary btn-sm">Editar</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <div class="banner-info">
+          <strong>Regla de inventario:</strong> El stock disponible refleja las existencias físicas vendibles menos las unidades reservadas en órdenes activas. Los equipos en cuarentena RMA se gestionan por separado.
+        </div>
+
+        <!-- ======================================================================
+             10. PATRÓN DE MODAL / POP-UP ESTÁNDAR (PARA REFERENCIA DE ANTIGRAVITY)
+             ====================================================================== -->
+        <div class="modal-preview-section">
+          <div class="modal-card">
+            <div class="modal-header">
+              <div>
+                <h2 class="modal-title">Patrón Estándar de Modal</h2>
+                <p class="cell-sub">Estructura base para formularios emergentes y confirmaciones.</p>
+              </div>
+              <div class="modal-close">×</div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Campo de Texto *</label>
+                <input type="text" class="input-control" value="Valor de ejemplo" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Selector *</label>
+                <select class="input-control">
+                  <option>Opción seleccionada</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="banner-warning">
+              <strong>Aviso de control:</strong> Los cambios críticos generan registro inalterable en la bitácora de auditoría.
+            </div>
+
+            <div class="modal-footer">
+              <button class="btn btn-secondary">Cancelar</button>
+              <button class="btn btn-primary">Confirmar Acción</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+</body>
+</html>

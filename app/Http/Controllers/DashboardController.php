@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AutorizacionExcepcional;
 use App\Models\Categoria;
 use App\Models\Cliente;
+use App\Models\CobroPago;
 use App\Models\Cotizacion;
 use App\Models\DocumentoTecnico;
+use App\Models\GarantiaRma;
 use App\Models\OrdenMaestra;
 use App\Models\PresupuestoRep;
 use App\Models\Producto;
@@ -36,6 +39,20 @@ class DashboardController extends Controller
         $productosStockBajo = Producto::where('estado', 'Activo')
             ->whereColumn('stock_disponible', '<=', 'stock_minimo')
             ->count();
+
+        $cobrosMes = (float) CobroPago::whereYear('fecha_hora', now()->year)
+            ->whereMonth('fecha_hora', now()->month)
+            ->where('tipo_operacion', '!=', 'Reembolso')
+            ->sum('total_consolidado_bs');
+        $reembolsosMes = (float) CobroPago::whereYear('fecha_hora', now()->year)
+            ->whereMonth('fecha_hora', now()->month)
+            ->where('tipo_operacion', 'Reembolso')
+            ->sum('total_consolidado_bs');
+        $ventasMesBs = round($cobrosMes - $reembolsosMes, 2);
+
+        $rmasActivos = GarantiaRma::where('estado', '!=', 'Cerrado')->count();
+        $autorizacionesPendientes = AutorizacionExcepcional::where('estado', 'Pendiente')->count();
+
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
 
@@ -47,6 +64,9 @@ class DashboardController extends Controller
             'totalProductosActivos',
             'unidadesDisponibles',
             'productosStockBajo',
+            'ventasMesBs',
+            'rmasActivos',
+            'autorizacionesPendientes',
             'tasaHoy',
             'tasaVigente'
         ));
@@ -134,10 +154,5 @@ class DashboardController extends Controller
             'repEnReparacion',
             'manualesDisponibles'
         ));
-    }
-
-    public function placeholder(string $titulo, string $eyebrow = 'Próxima Fase', string $descripcion = 'Este módulo se habilitará en las siguientes fases de implementación del sistema InfoMeta.'): View
-    {
-        return view('placeholders.modulo', compact('titulo', 'eyebrow', 'descripcion'));
     }
 }

@@ -48,14 +48,19 @@
                     <a href="{{ route('admin.usuarios.index') }}" class="nav-item {{ request()->routeIs('admin.usuarios.*') ? 'active' : '' }}">Usuarios y Roles</a>
                     <a href="{{ route('admin.tasa-cambio.index') }}" class="nav-item {{ request()->routeIs('admin.tasa-cambio.*') ? 'active' : '' }}">Tasa de Cambio y Parámetros</a>
                     <a href="{{ route('admin.catalogo') }}" class="nav-item {{ request()->routeIs('admin.catalogo*') ? 'active' : '' }}">Catálogo e Inventario</a>
-                    <a href="{{ route('admin.rma') }}" class="nav-item {{ request()->routeIs('admin.rma') ? 'active' : '' }}">Garantías y RMA</a>
+                    <a href="{{ route('admin.rma') }}" class="nav-item {{ request()->routeIs('admin.rma*') ? 'active' : '' }}">Garantías y RMA</a>
                 </nav>
 
                 <nav class="nav-group">
                     <div class="nav-group-title">Administración</div>
                     <a href="{{ route('admin.compras') }}" class="nav-item {{ request()->routeIs('admin.compras*') || request()->routeIs('admin.proveedores*') ? 'active' : '' }}">Compras a Proveedores</a>
-                    <a href="{{ route('admin.autorizaciones') }}" class="nav-item {{ request()->routeIs('admin.autorizaciones') ? 'active' : '' }}">Autorizaciones</a>
-                    <a href="{{ route('admin.auditoria') }}" class="nav-item {{ request()->routeIs('admin.auditoria') ? 'active' : '' }}">Reportes y Auditoría</a>
+                    <a href="{{ route('admin.autorizaciones') }}" class="nav-item {{ request()->routeIs('admin.autorizaciones*') ? 'active' : '' }}">
+                        <span>Autorizaciones</span>
+                        @if (($sidebarAutPendientesCount ?? 0) > 0)
+                            <span class="nav-counter">{{ $sidebarAutPendientesCount }}</span>
+                        @endif
+                    </a>
+                    <a href="{{ route('admin.auditoria') }}" class="nav-item {{ request()->routeIs('admin.auditoria*') ? 'active' : '' }}">Reportes y Auditoría</a>
                     <a href="{{ route('admin.sop') }}" class="nav-item {{ request()->routeIs('admin.sop*') ? 'active' : '' }}">Manuales SOP</a>
                 </nav>
             @elseif ($rolNombre === 'Asesor de Ventas')

@@ -1,8 +1,11 @@
 <?php
 
+use App\Http\Controllers\Admin\AuditoriaController;
+use App\Http\Controllers\Admin\AutorizacionController;
 use App\Http\Controllers\Admin\CatalogoController;
 use App\Http\Controllers\Admin\CompraController;
 use App\Http\Controllers\Admin\ProveedorController;
+use App\Http\Controllers\Admin\RmaController;
 use App\Http\Controllers\Admin\SopController;
 use App\Http\Controllers\Admin\TasaCambioController;
 use App\Http\Controllers\Admin\UsuarioController;
@@ -14,6 +17,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Preventa\CatalogoPreventaController;
 use App\Http\Controllers\Preventa\ClienteController;
 use App\Http\Controllers\Preventa\CotizacionController;
+use App\Http\Controllers\Preventa\EntregaController;
 use App\Http\Controllers\Preventa\OrdenMaestraController;
 use App\Http\Controllers\Preventa\PresupuestoRepController;
 use App\Http\Controllers\Preventa\RecepcionRepController;
@@ -79,16 +83,31 @@ Route::prefix('admin')
         Route::get('/compras/{compra}', [CompraController::class, 'show'])->name('compras.show');
         Route::post('/compras/{compra}/ingresos', [CompraController::class, 'registrarIngreso'])->name('compras.ingresos.store');
 
+        // CU-12: Gestión de Cuarentena y Garantías RMA
+        Route::get('/rma', [RmaController::class, 'index'])->name('rma');
+        Route::get('/rma/trazabilidad', [RmaController::class, 'trazabilidad'])->name('rma.trazabilidad');
+        Route::post('/rma', [RmaController::class, 'store'])->name('rma.store');
+        Route::get('/rma/{rma}', [RmaController::class, 'show'])->name('rma.show');
+        Route::post('/rma/{rma}/enviar-proveedor', [RmaController::class, 'enviarProveedor'])->name('rma.enviar-proveedor');
+        Route::post('/rma/{rma}/dictamen', [RmaController::class, 'dictamen'])->name('rma.dictamen');
+        Route::post('/rma/{rma}/solicitar-aut', [RmaController::class, 'solicitarAut'])->name('rma.solicitar-aut');
+        Route::post('/rma/{rma}/reemplazo-aut/{autorizacion}', [RmaController::class, 'ejecutarReemplazoAut'])->name('rma.reemplazo-aut');
+        Route::post('/rma/{rma}/cerrar', [RmaController::class, 'cerrar'])->name('rma.cerrar');
+
+        // CU-21: Autorizaciones Administrativas Excepcionales
+        Route::get('/autorizaciones', [AutorizacionController::class, 'index'])->name('autorizaciones');
+        Route::post('/autorizaciones/{autorizacion}/resolver', [AutorizacionController::class, 'resolver'])->name('autorizaciones.resolver');
+
+        // CU-20: Reportes Operativos y Bitácora de Auditoría Inmutable (Solo Lectura)
+        Route::get('/auditoria', [AuditoriaController::class, 'index'])->name('auditoria');
+        Route::get('/auditoria/exportar-bitacora', [AuditoriaController::class, 'exportarBitacoraCsv'])->name('auditoria.exportar-bitacora');
+        Route::get('/auditoria/exportar-reporte', [AuditoriaController::class, 'exportarReporteCsv'])->name('auditoria.exportar-reporte');
+
         // CU-15: Repositorio de Manuales y Guías Técnicas (SOP)
         Route::get('/sop', [SopController::class, 'index'])->name('sop');
         Route::post('/sop', [SopController::class, 'store'])->name('sop.store');
         Route::put('/sop/{documento}', [SopController::class, 'update'])->name('sop.update');
         Route::patch('/sop/{documento}/archivo', [SopController::class, 'toggleArchivo'])->name('sop.toggle-archivo');
-
-        // Placeholders de fases futuras
-        Route::get('/rma', fn () => app(DashboardController::class)->placeholder('Garantías y RMA', 'Cuarentena y Proveedores'))->name('rma');
-        Route::get('/autorizaciones', fn () => app(DashboardController::class)->placeholder('Autorizaciones Excepcionales', 'Control Interno'))->name('autorizaciones');
-        Route::get('/auditoria', fn () => app(DashboardController::class)->placeholder('Reportes y Auditoría', 'Bitácora Inmutable'))->name('auditoria');
     });
 
 // =========================================================================
@@ -135,8 +154,13 @@ Route::prefix('preventa')
         Route::post('/presupuestos/{presupuesto}/aprobar', [PresupuestoRepController::class, 'aprobar'])->name('presupuestos.aprobar');
         Route::post('/presupuestos/{presupuesto}/rechazar', [PresupuestoRepController::class, 'rechazar'])->name('presupuestos.rechazar');
 
-        // Placeholder de fase futura
-        Route::get('/entregas', fn () => app(DashboardController::class)->placeholder('Entregas y Actas', 'CU-19'))->name('entregas');
+        // CU-19: Registro de Entregas y Actas de Recepción
+        Route::get('/entregas', [EntregaController::class, 'index'])->name('entregas');
+        Route::get('/entregas/acta/{entrega}', [EntregaController::class, 'acta'])->name('entregas.acta');
+        Route::get('/entregas/ord/{orden}/movil', [EntregaController::class, 'movilOrden'])->name('entregas.ord.movil');
+        Route::post('/entregas/ord/{orden}/series', [EntregaController::class, 'registrarSerieOrden'])->name('entregas.ord.series');
+        Route::get('/entregas/{tipo}/{codigo}', [EntregaController::class, 'show'])->name('entregas.show');
+        Route::post('/entregas/{tipo}/{codigo}', [EntregaController::class, 'confirmar'])->name('entregas.confirmar');
     });
 
 // =========================================================================

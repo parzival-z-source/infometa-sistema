@@ -2,7 +2,11 @@
 
 @section('title', 'Orden ' . $reparacion->codigo_rep . ' — Servicio Técnico | InfoMeta')
 @section('breadcrumb-parent', 'Módulo técnico › Tablero de Órdenes')
-@section('breadcrumb-current', ($esMiOrden && $reparacion->estado_tecnico === 'En Diagnóstico' && $paso === 'presupuesto') ? 'Diagnóstico › Presupuesto de Reparación' : 'Diagnóstico de Servicio Técnico')
+@section('breadcrumb-current', ($esMiOrden && $reparacion->estado_tecnico === 'Control de Calidad')
+    ? ($reparacion->codigo_rep . ' › Control de Calidad')
+    : (($esMiOrden && $reparacion->estado_tecnico === 'En Diagnóstico' && $paso === 'presupuesto')
+        ? 'Diagnóstico › Presupuesto de Reparación'
+        : 'Diagnóstico de Servicio Técnico'))
 
 @section('content')
     @php
@@ -635,6 +639,9 @@
     </style>
 
     <div class="rep-page">
+        @if ($esMiOrden && $reparacion->estado_tecnico === 'Control de Calidad')
+            @include('taller.reparaciones._control-calidad')
+        @else
         {{-- 1. Cabecera dinámica --}}
         <header class="rep-header">
             <div>
@@ -1102,9 +1109,9 @@
         @endif
 
         {{-- ================================================================= --}}
-        {{-- ESTADOS: EN REPARACIÓN / CONTROL DE CALIDAD                       --}}
+        {{-- ESTADO: EN REPARACIÓN                                             --}}
         {{-- ================================================================= --}}
-        @if ($esMiOrden && in_array($reparacion->estado_tecnico, ['En Reparación', 'Control de Calidad'], true))
+        @if ($esMiOrden && $reparacion->estado_tecnico === 'En Reparación')
             @php
                 $repuestosSerializados = $detallesAprobados->filter(fn ($d) => $d->producto?->requiere_serie);
             @endphp
@@ -1296,6 +1303,7 @@
                     </table>
                 </div>
             </section>
+        @endif
         @endif
     </div>
 

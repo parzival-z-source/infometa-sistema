@@ -10,6 +10,7 @@ use App\Models\Producto;
 use App\Models\Reparacion;
 use App\Models\UnidadSerializada;
 use App\Models\Usuario;
+use App\Services\CajaService;
 use App\Services\ReparacionService;
 use App\Services\TasaCambioService;
 use DomainException;
@@ -23,7 +24,8 @@ class ReparacionTallerController extends Controller
 {
     public function __construct(
         private readonly ReparacionService $reparacionService,
-        private readonly TasaCambioService $tasaCambioService
+        private readonly TasaCambioService $tasaCambioService,
+        private readonly CajaService $cajaService
     ) {}
 
     public function index(): View
@@ -117,6 +119,7 @@ class ReparacionTallerController extends Controller
         $paso = $request->input('paso') === 'presupuesto' ? 'presupuesto' : 'diagnostico';
         $esMiOrden = (int) $reparacion->id_tecnico === (int) Auth::id();
         $checklistDefinicion = ReparacionService::CHECKLIST_ITEMS_REP;
+        $resumenFinRep = $this->cajaService->obtenerResumenFinancieroRep($reparacion);
 
         return view('taller.reparaciones.show', compact(
             'reparacion',
@@ -130,7 +133,8 @@ class ReparacionTallerController extends Controller
             'tasaUsd',
             'paso',
             'esMiOrden',
-            'checklistDefinicion'
+            'checklistDefinicion',
+            'resumenFinRep'
         ));
     }
 
@@ -312,15 +316,19 @@ class ReparacionTallerController extends Controller
 
     public function subirFoto(Request $request, Reparacion $reparacion): RedirectResponse
     {
-        if ($request->hasFile('fotos_diagnostico')) {
+        $campoMulti = $request->hasFile('fotos_qa')
+            ? 'fotos_qa'
+            : ($request->hasFile('fotos_diagnostico') ? 'fotos_diagnostico' : null);
+
+        if ($campoMulti !== null) {
             $request->validate([
-                'fotos_diagnostico' => ['required', 'array', 'min:1', 'max:10'],
-                'fotos_diagnostico.*' => ['required', 'file', 'image', 'max:15360'],
+                $campoMulti => ['required', 'array', 'min:1', 'max:10'],
+                $campoMulti . '.*' => ['required', 'file', 'image', 'max:15360'],
             ]);
 
             $subidas = 0;
             try {
-                foreach ($request->file('fotos_diagnostico') as $archivo) {
+                foreach ($request->file($campoMulti) as $archivo) {
                     $this->reparacionService->subirFotoTrabajo(
                         Auth::user(),
                         $reparacion,
@@ -365,28 +373,48 @@ class ReparacionTallerController extends Controller
             'actividades_realizadas' => ['nullable', 'string', 'max:3000'],
             'programas_instalados' => ['nullable', 'string', 'max:2000'],
             'incidencias' => ['nullable', 'string', 'max:2000'],
+            'observaciones_cierre' => ['nullable', 'string', 'max:2000'],
             'checklist' => ['nullable', 'array'],
             'resultado_calidad' => ['nullable', Rule::in(['Control Aprobado', 'Requiere Correcciones'])],
         ]);
 
         try {
             $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, $datos);
+
+            if (array_key_exists('observaciones_cierre', $datos)) {
+                $interv = $this->reparacionService->obtenerIntervencionActiva($reparacion);
+                if ($interv) {
+                    $interv->update([
+                        'observaciones_cierre' => trim((string) ($datos['observaciones_cierre'] ?? '')) ?: null,
+                    ]);
+                }
+            }
         } catch (DomainException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
         return redirect()
             ->route('taller.reparaciones.show', $reparacion->codigo_rep)
-            ->with('success', 'Avance técnico y checklist QA guardados.');
+            ->with('success', 'Pruebas de control de calidad y avance guardados.');
     }
 
     public function finalizar(Request $request, Reparacion $reparacion): RedirectResponse
     {
         $datos = $request->validate([
             'observaciones_cierre' => ['nullable', 'string', 'max:2000'],
+            'checklist' => ['nullable', 'array'],
+            'resultado_calidad' => ['nullable', Rule::in(['Control Aprobado', 'Requiere Correcciones'])],
         ]);
 
         try {
+            if (($datos['resultado_calidad'] ?? null) === 'Control Aprobado' && ! empty($datos['checklist'])) {
+                $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, [
+                    'estado_tecnico' => 'Control de Calidad',
+                    'checklist' => $datos['checklist'],
+                    'resultado_calidad' => 'Control Aprobado',
+                ]);
+            }
+
             $this->reparacionService->finalizarReparacion(
                 Auth::user(),
                 $reparacion,
@@ -397,7 +425,7 @@ class ReparacionTallerController extends Controller
         }
 
         return redirect()
-            ->route('taller.reparaciones')
+            ->route('taller.dashboard')
             ->with('success', "Reparación {$reparacion->codigo_rep} finalizada como «Lista para Entrega».");
     }
 }

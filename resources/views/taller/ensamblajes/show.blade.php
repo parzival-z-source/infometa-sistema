@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Ensamblaje ' . $orden->codigo_ord . ' — Taller | InfoMeta')
-@section('breadcrumb-parent', 'Tablero Kanban Ensamblajes')
-@section('breadcrumb-current', $orden->codigo_ord)
+@section('breadcrumb-parent', 'Módulo técnico › Tablero de Órdenes')
+@section('breadcrumb-current', $orden->codigo_ord . ($orden->estado_tecnico === 'Control de Calidad' ? ' › Control de Calidad' : ''))
 
 @section('content')
     @php
@@ -13,9 +13,46 @@
         $checklistGuardado = $intervencion?->checklist_calidad_json ?? [];
     @endphp
 
+    <style>
+        .eqa-item-row {
+            padding: 13px 0;
+            border-bottom: 1px solid #EEF2F6;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .eqa-item-row:last-child { border-bottom: none; }
+        .eqa-toggle-group { display: inline-flex; gap: 6px; flex-shrink: 0; }
+        .eqa-toggle-btn {
+            height: 32px;
+            padding: 0 11px;
+            border-radius: 7px;
+            border: 1px solid #DEE4EC;
+            background: #FFFFFF;
+            color: #637085;
+            font-family: var(--font-sans);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .eqa-toggle-btn.ok-active {
+            background: #EAF8F0;
+            border-color: #BDE3CD;
+            color: #157448;
+        }
+        .eqa-toggle-btn.fail-active {
+            background: #FEF2F2;
+            border-color: #FECACA;
+            color: #B91C1C;
+        }
+    </style>
+
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Estación de Ensamblaje y Control QA · CU-04 · CU-05</span>
+            <span class="page-eyebrow" style="color: #2563EB;">PANEL DEL TÉCNICO</span>
             <h1 class="page-title">
                 Orden <span class="code-mono" style="font-size: 26px; color: var(--primary);">{{ $orden->codigo_ord }}</span>
                 — {{ $orden->cliente?->nombre_razon_social }}
@@ -27,7 +64,7 @@
             </p>
         </div>
         <div class="header-actions">
-            <a href="{{ route('taller.ensamblajes') }}" class="btn btn-secondary">← Volver al Tablero</a>
+            <a href="{{ route('taller.dashboard') }}" class="btn btn-secondary">← Volver al Tablero</a>
         </div>
     </div>
 
@@ -38,7 +75,7 @@
                 <span class="kpi-label">Trazabilidad S/N + Foto WebP</span>
                 <span class="kpi-value">{{ $progresoSeries['total_registrados'] }} / {{ $progresoSeries['total_requeridos'] }}</span>
                 <span class="kpi-meta {{ $progresoSeries['completo'] ? 'positive' : 'warning' }}">
-                    {{ $progresoSeries['completo'] ? '100% de series y fotos completadas' : 'Obligatorio antes de finalizar (RN-01)' }}
+                    {{ $progresoSeries['completo'] ? '100% de series y fotos completadas' : 'Obligatorio antes de finalizar' }}
                 </span>
             </div>
             <div class="kpi-icon {{ $progresoSeries['completo'] ? 'green' : 'amber' }}">{{ $porcentajeSeries }}%</div>
@@ -61,7 +98,7 @@
             <div class="kpi-info">
                 <span class="kpi-label">Dictamen Control de Calidad</span>
                 <span class="kpi-value" style="font-size: 19px; color: {{ $intervencion?->resultado_calidad === 'Control Aprobado' ? 'var(--success-text)' : 'var(--warning-accent)' }};">
-                    {{ $intervencion?->resultado_calidad ?? 'Pendiente QA' }}
+                    {{ $intervencion?->resultado_calidad ?? 'Pendiente de evaluación' }}
                 </span>
                 <span class="kpi-meta">{{ $evidencias->count() }} evidencias WebP almacenadas</span>
             </div>
@@ -69,20 +106,20 @@
         </div>
     </section>
 
-    <!-- PASO 1: INICIAR ENSAMBLAJE (CU-04) -->
+    <!-- PASO 1: INICIAR ENSAMBLAJE -->
     @if ($orden->estado_tecnico === 'Pendiente')
         <section class="card">
             <div class="toolbar">
                 <div>
-                    <span class="cell-main" style="font-size: 15px;">Verificación de Recepción Física en Taller e Inicio (CU-04)</span>
-                    <span class="cell-sub">Confirma que recibiste físicamente todos los componentes antes de bloquear la orden a tu nombre (RNF-04).</span>
+                    <span class="cell-main" style="font-size: 15px;">Verificación de Recepción Física en Taller e Inicio</span>
+                    <span class="cell-sub">Confirma que recibiste físicamente todos los componentes antes de asignar la orden a tu cuenta.</span>
                 </div>
             </div>
             <form method="POST" action="{{ route('taller.ensamblajes.iniciar', $orden->codigo_ord) }}" class="card-body" style="display: flex; flex-direction: column; gap: 16px;">
                 @csrf
                 <label style="display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; cursor: pointer;">
                     <input type="checkbox" name="recepcion_verificada" value="1" required style="width: 18px; height: 18px;" />
-                    <span>Confirmo haber verificado la recepción física de las piezas listadas abajo para iniciar el ensamblaje (sin generar nuevas reservas ni salidas SAL).</span>
+                    <span>Confirmo haber verificado la recepción física de las piezas listadas abajo para iniciar el ensamblaje.</span>
                 </label>
                 <div>
                     <button type="submit" class="btn btn-primary">Iniciar Ensamblaje y Asignar a Mi Estación</button>
@@ -91,14 +128,14 @@
         </section>
     @endif
 
-    <!-- HANDOFF MÓVIL QR + REGISTRO DE SERIES (CU-05 / RF-13.1) -->
+    <!-- HANDOFF MÓVIL QR + REGISTRO DE SERIES -->
     @if ($esTecnicoAsignado && $enCurso && $urlHandoff)
         <div class="form-grid-2" style="align-items: start;">
             <!-- Tarjeta QR Handoff Móvil -->
             <section class="card">
                 <div class="toolbar">
                     <div>
-                        <span class="cell-main" style="font-size: 15px;">Handoff Móvil por Código QR (RF-13.1)</span>
+                        <span class="cell-main" style="font-size: 15px;">Registro Móvil por Código QR</span>
                         <span class="cell-sub">Escanea desde tu celular para fotografiar etiquetas S/N con la cámara trasera (vigencia 30 min).</span>
                     </div>
                 </div>
@@ -230,15 +267,21 @@
         </div>
     </section>
 
-    <!-- AVANCE DE FASES, CHECKLIST QA Y CIERRE (CU-05) -->
+    <!-- AVANCE DE FASES, CHECKLIST QA Y CIERRE -->
     @if ($esTecnicoAsignado && $enCurso)
         <div class="form-grid-2" style="align-items: start;">
             <!-- Panel de Avance y Checklist QA -->
-            <section class="card">
-                <div class="toolbar">
-                    <span class="cell-main" style="font-size: 15px;">Progreso de Fases y Control de Calidad</span>
+            <section class="card" style="border-color: #DEE4EC;">
+                <div class="toolbar" style="border-bottom: 1px solid #DEE4EC;">
+                    <div>
+                        <span class="cell-main" style="font-size: 15.5px; color: #172235;">Progreso de Fases y Control de Calidad</span>
+                        <span class="cell-sub">Pruebas obligatorias antes del cierre técnico</span>
+                    </div>
+                    <span id="eqaPillCount" style="padding: 4px 10px; border-radius: 9999px; background: #FFF8EB; color: #96651D; font-size: 12px; font-weight: 700;">
+                        0/5 aprobadas
+                    </span>
                 </div>
-                <form method="POST" action="{{ route('taller.ensamblajes.fase.update', $orden->codigo_ord) }}" class="card-body" style="display: flex; flex-direction: column; gap: 14px;">
+                <form id="formFaseEnsamblaje" method="POST" action="{{ route('taller.ensamblajes.fase.update', $orden->codigo_ord) }}" class="card-body" style="display: flex; flex-direction: column; gap: 14px;">
                     @csrf
                     @method('PUT')
 
@@ -247,7 +290,7 @@
                         <select name="estado_tecnico" class="input-control" required>
                             <option value="En Ensamblaje" @selected($orden->estado_tecnico === 'En Ensamblaje')>1. En Ensamblaje Físico</option>
                             <option value="Instalación de Programas" @selected($orden->estado_tecnico === 'Instalación de Programas')>2. Instalación de Programas y Drivers</option>
-                            <option value="Control de Calidad" @selected($orden->estado_tecnico === 'Control de Calidad')>3. Control de Calidad (QA)</option>
+                            <option value="Control de Calidad" @selected($orden->estado_tecnico === 'Control de Calidad')>3. Control de Calidad</option>
                         </select>
                     </div>
 
@@ -266,19 +309,26 @@
                         <textarea name="incidencias" rows="2" class="input-control" placeholder="Registra cualquier observación durante el armado...">{{ old('incidencias', $intervencion?->incidencias) }}</textarea>
                     </div>
 
-                    <div style="padding: 12px 14px; background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 8px;">
-                        <span class="form-label">Checklist de Control de Calidad (5 puntos obligatorios para aprobar)</span>
+                    <div style="padding: 12px 16px; background: #FFFFFF; border: 1px solid #DEE4EC; border-radius: 10px;">
+                        <div style="font-size: 13px; font-weight: 700; color: #172235; margin-bottom: 6px;">Lista de verificación de calidad</div>
                         @foreach ($checklistDefinicion as $key => $label)
-                            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
-                                <input type="checkbox" name="checklist[{{ $key }}]" value="1" @checked(! empty($checklistGuardado[$key])) />
-                                <span>{{ $label }}</span>
-                            </label>
+                            @php
+                                $estaOk = ! empty($checklistGuardado[$key]);
+                            @endphp
+                            <div class="eqa-item-row">
+                                <span style="font-size: 13px; font-weight: 500; color: #172235; flex: 1; min-width: 180px;">{{ $label }}</span>
+                                <input type="hidden" class="js-eqa-input" data-key="{{ $key }}" name="checklist[{{ $key }}]" value="{{ $estaOk ? '1' : '' }}" @disabled(! $estaOk) />
+                                <div class="eqa-toggle-group">
+                                    <button type="button" class="eqa-toggle-btn js-eqa-btn {{ $estaOk ? 'ok-active' : '' }}" data-key="{{ $key }}" data-val="ok">✓ Aprobado</button>
+                                    <button type="button" class="eqa-toggle-btn js-eqa-btn" data-key="{{ $key }}" data-val="fail">Fallido</button>
+                                </div>
+                            </div>
                         @endforeach
                     </div>
 
                     <div class="form-group">
                         <label class="form-label">Dictamen de Control de Calidad</label>
-                        <select name="resultado_calidad" class="input-control">
+                        <select id="eqaResultadoSelect" name="resultado_calidad" class="input-control">
                             <option value="">En evaluación...</option>
                             <option value="Control Aprobado" @selected($intervencion?->resultado_calidad === 'Control Aprobado')>Control Aprobado</option>
                             <option value="Requiere Correcciones" @selected($intervencion?->resultado_calidad === 'Requiere Correcciones')>Requiere Correcciones</option>
@@ -286,14 +336,14 @@
                     </div>
 
                     <div style="display: flex; justify-content: flex-end;">
-                        <button type="submit" class="btn btn-secondary">Guardar Avance y Checklist QA</button>
+                        <button type="submit" class="btn btn-secondary">Guardar Pruebas y Avance</button>
                     </div>
                 </form>
             </section>
 
             <!-- Foto general opcional + Finalizar Ensamblaje -->
             <div style="display: flex; flex-direction: column; gap: 18px;">
-                <section class="card">
+                <section class="card" style="border-color: #DEE4EC;">
                     <div class="toolbar">
                         <div>
                             <span class="cell-main" style="font-size: 15px;">Evidencia General de Armado (Opcional)</span>
@@ -307,10 +357,10 @@
                     </form>
                 </section>
 
-                <section class="card">
+                <section class="card" style="border-color: #DEE4EC;">
                     <div class="toolbar">
                         <div>
-                            <span class="cell-main" style="font-size: 15px;">Finalizar Ensamblaje (CU-05)</span>
+                            <span class="cell-main" style="font-size: 15px;">Finalizar Ensamblaje</span>
                             <span class="cell-sub">Requiere 100% de S/N + fotos WebP y dictamen «Control Aprobado».</span>
                         </div>
                     </div>
@@ -318,16 +368,20 @@
                         @csrf
                         @if (! $progresoSeries['completo'])
                             <div class="banner-warning">
-                                <strong>Bloqueo RN-01:</strong> Faltan números de serie y fotografías de etiqueta por registrar ({{ $progresoSeries['total_registrados'] }}/{{ $progresoSeries['total_requeridos'] }}).
+                                <strong>Trazabilidad pendiente:</strong> Faltan números de serie y fotografías de etiqueta por registrar ({{ $progresoSeries['total_registrados'] }}/{{ $progresoSeries['total_requeridos'] }}).
                             </div>
                         @elseif ($intervencion?->resultado_calidad !== 'Control Aprobado')
                             <div class="banner-warning">
-                                <strong>Control de calidad pendiente:</strong> Marca los 5 puntos del checklist y guarda el dictamen «Control Aprobado» antes de finalizar.
+                                <strong>Control de calidad pendiente:</strong> Aprueba las 5 pruebas del checklist y guarda el dictamen «Control Aprobado» antes de finalizar.
+                            </div>
+                        @else
+                            <div style="background: #EAF8F0; border: 1px solid #BDE3CD; border-radius: 8px; padding: 12px 14px; color: #157448; font-size: 13px; font-weight: 600;">
+                                ✓ Control Aprobado · Todas las pruebas y series están completas para finalizar.
                             </div>
                         @endif
 
                         <div class="form-group">
-                            <label class="form-label">Observaciones Finales de Cierre</label>
+                            <label class="form-label">Nota técnica de cierre (se incluirá en el reporte)</label>
                             <textarea name="observaciones_cierre" rows="2" class="input-control" placeholder="Equipo probado y embalado listo para recepción de mostrador..."></textarea>
                         </div>
 
@@ -335,9 +389,9 @@
                             type="submit"
                             class="btn btn-primary"
                             @disabled(! $progresoSeries['completo'] || $intervencion?->resultado_calidad !== 'Control Aprobado')
-                            style="{{ (! $progresoSeries['completo'] || $intervencion?->resultado_calidad !== 'Control Aprobado') ? 'opacity: 0.5; cursor: not-allowed;' : '' }}"
+                            style="{{ (! $progresoSeries['completo'] || $intervencion?->resultado_calidad !== 'Control Aprobado') ? 'opacity: 0.5; cursor: not-allowed;' : 'background: #2563EB; border-color: #2563EB;' }}"
                         >
-                            Marcar «Lista para Entrega»
+                            ✓ Finalizar Trabajo Técnico
                         </button>
                     </form>
                 </section>
@@ -386,5 +440,59 @@
         dl.innerHTML = lista.map(sn => `<option value="${sn}"></option>`).join('');
     }
     mostrarSugerenciasSn();
+
+    (function () {
+        const btns = document.querySelectorAll('.js-eqa-btn');
+        if (!btns.length) return;
+
+        function actualizarEqa() {
+            const inputs = Array.from(document.querySelectorAll('.js-eqa-input'));
+            const total = inputs.length;
+            const okCount = inputs.filter(i => !i.disabled && i.value === '1').length;
+            const failCount = document.querySelectorAll('.js-eqa-btn.fail-active').length;
+
+            const pill = document.getElementById('eqaPillCount');
+            if (pill) {
+                pill.textContent = okCount + '/' + total + ' aprobadas';
+                if (okCount === total) {
+                    pill.style.background = '#EAF8F0';
+                    pill.style.color = '#157448';
+                } else if (failCount > 0) {
+                    pill.style.background = '#FEF2F2';
+                    pill.style.color = '#B91C1C';
+                } else {
+                    pill.style.background = '#FFF8EB';
+                    pill.style.color = '#96651D';
+                }
+            }
+
+            const sel = document.getElementById('eqaResultadoSelect');
+            if (sel) {
+                if (okCount === total) sel.value = 'Control Aprobado';
+                else if (failCount > 0) sel.value = 'Requiere Correcciones';
+            }
+        }
+
+        btns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                const k = this.dataset.key;
+                const val = this.dataset.val;
+                const inp = document.querySelector('.js-eqa-input[data-key="' + k + '"]');
+                const pair = document.querySelectorAll('.js-eqa-btn[data-key="' + k + '"]');
+
+                pair.forEach(p => p.classList.remove('ok-active', 'fail-active'));
+                if (val === 'ok') {
+                    this.classList.add('ok-active');
+                    if (inp) { inp.disabled = false; inp.value = '1'; }
+                } else {
+                    this.classList.add('fail-active');
+                    if (inp) { inp.disabled = true; inp.value = ''; }
+                }
+                actualizarEqa();
+            });
+        });
+
+        actualizarEqa();
+    })();
 </script>
 @endpush

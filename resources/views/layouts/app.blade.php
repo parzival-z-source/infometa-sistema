@@ -23,7 +23,7 @@
     $fechaHoyTexto = now()->format('d') . ' ' . $mesesEs[(int) now()->format('n') - 1] . ' ' . now()->format('Y');
     $panelRaiz = match ($rolNombre) {
         'Administrador' => 'Panel de Administrador',
-        'Asesor de Ventas' => 'Panel de Preventa',
+        'Asesor de Ventas' => 'Ventas',
         'Cajero' => 'Panel de Caja',
         'Técnico de Ensamblaje' => 'Panel de Taller',
         default => 'InfoMeta',
@@ -65,19 +65,96 @@
                 </nav>
             @elseif ($rolNombre === 'Asesor de Ventas')
                 <nav class="nav-group">
-                    <div class="nav-group-title">Preventa</div>
-                    <a href="{{ route('preventa.dashboard') }}" class="nav-item {{ request()->routeIs('preventa.dashboard') ? 'active' : '' }}">Panel Preventa</a>
-                    <a href="{{ route('preventa.catalogo') }}" class="nav-item {{ request()->routeIs('preventa.catalogo*') ? 'active' : '' }}">Catálogo / Búsqueda</a>
-                    <a href="{{ route('preventa.cotizaciones') }}" class="nav-item {{ request()->routeIs('preventa.cotizaciones*') ? 'active' : '' }}">Cotizaciones y Armado</a>
-                    <a href="{{ route('preventa.ordenes') }}" class="nav-item {{ request()->routeIs('preventa.ordenes*') ? 'active' : '' }}">Órdenes Maestras</a>
-                    <a href="{{ route('preventa.clientes') }}" class="nav-item {{ request()->routeIs('preventa.clientes*') ? 'active' : '' }}">Clientes</a>
-                </nav>
+                    <div class="nav-group-title">ESPACIO DE VENTAS</div>
 
-                <nav class="nav-group">
-                    <div class="nav-group-title">Taller y Entregas</div>
-                    <a href="{{ route('preventa.reparaciones') }}" class="nav-item {{ request()->routeIs('preventa.reparaciones*') ? 'active' : '' }}">Recepción Servicio Técnico</a>
-                    <a href="{{ route('preventa.presupuestos') }}" class="nav-item {{ request()->routeIs('preventa.presupuestos*') ? 'active' : '' }}">Presupuestos REP</a>
-                    <a href="{{ route('preventa.entregas') }}" class="nav-item {{ request()->routeIs('preventa.entregas*') ? 'active' : '' }}">Entregas</a>
+                    <a href="{{ route('preventa.dashboard') }}" class="nav-item {{ request()->routeIs('preventa.dashboard') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                            </svg>
+                            <span>Panel Preventa</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('preventa.catalogo') }}" class="nav-item {{ request()->routeIs('preventa.catalogo*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                            <span>Catálogo</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('preventa.cotizaciones') }}" class="nav-item {{ request()->routeIs('preventa.cotizaciones*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                            <span>Cotizaciones</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('preventa.ordenes') }}" class="nav-item {{ request()->routeIs('preventa.ordenes*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                                <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+                                <path d="M9 14l2 2 4-4"></path>
+                            </svg>
+                            <span>Órdenes Maestras</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('preventa.clientes') }}" class="nav-item {{ request()->routeIs('preventa.clientes*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span>Clientes</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('preventa.reparaciones') }}" class="nav-item {{ request()->routeIs('preventa.reparaciones*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                            </svg>
+                            <span>Recepción de Servicio Técnico</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('preventa.entregas') }}" class="nav-item {{ request()->routeIs('preventa.entregas*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="1" y="3" width="15" height="13" rx="1"></rect>
+                                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+                                <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                                <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                            </svg>
+                            <span>Entregas</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('preventa.presupuestos') }}" class="nav-item {{ request()->routeIs('preventa.presupuestos*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                <path d="M9 12l2 2 4-4"></path>
+                            </svg>
+                            <span>Autorización de Presupuestos</span>
+                        </span>
+                    </a>
                 </nav>
             @elseif ($rolNombre === 'Cajero')
                 <nav class="nav-group">
@@ -100,13 +177,21 @@
 
         <div class="sidebar-footer">
             <div class="location-box">
-                <span class="location-title">Alto San Pedro</span>
-                <span class="location-sub">Santa Cruz, Bolivia</span>
+                <div class="location-row">
+                    <svg class="location-pin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                        <circle cx="12" cy="10" r="3"></circle>
+                    </svg>
+                    <div class="location-text">
+                        <span class="location-title">Santa Cruz, Bolivia</span>
+                        <span class="location-sub">Alto San Pedro</span>
+                    </div>
+                </div>
             </div>
             <div class="sidebar-divider"></div>
             <div class="user-profile">
                 <div class="user-avatar">{{ $iniciales }}</div>
-                <div>
+                <div style="min-width: 0;">
                     <div class="user-name">{{ $usuarioAuth?->nombre_completo }}</div>
                     <div class="user-role">{{ $rolNombre }}</div>
                 </div>
@@ -128,33 +213,53 @@
                 </button>
                 <div class="breadcrumbs">
                     <span class="breadcrumb-muted">@yield('breadcrumb-parent', $panelRaiz)</span>
-                    <span class="breadcrumb-sep">/</span>
+                    <span class="breadcrumb-sep">{{ $rolNombre === 'Asesor de Ventas' ? '>' : '/' }}</span>
                     <span class="breadcrumb-current">@yield('breadcrumb-current', 'Inicio')</span>
                 </div>
             </div>
 
             <div class="topbar-status">
-                @if (isset($topbarTasaVigente) && $topbarTasaVigente)
-                    <span class="tc-pill" title="Tasa de cambio vigente de solo lectura (RN-09)">
-                        USD Bs. {{ number_format((float) $topbarTasaVigente->tasa_usd, 2) }}
-                        @if ($rolNombre === 'Administrador')
-                            · USDT Bs. {{ number_format((float) $topbarTasaVigente->tasa_usdt, 2) }}
-                        @endif
-                    </span>
+                @if ($rolNombre === 'Asesor de Ventas')
+                    <div class="online-indicator">
+                        <span class="online-dot" style="background-color: #25815F;"></span>
+                        <span>Inventario actualizado</span>
+                    </div>
                     <div class="topbar-divider"></div>
-                @endif
+                    <span>{{ $fechaHoyTexto }}</span>
+                    @if (isset($topbarTasaVigente) && $topbarTasaVigente)
+                        <div class="topbar-divider"></div>
+                        <span class="tc-pill-neutral" title="Tasa de cambio vigente de solo lectura (RN-09)">
+                            Tasa del día: <strong>{{ number_format((float) $topbarTasaVigente->tasa_usd, 2, ',', '.') }} Bs/USD</strong>
+                        </span>
+                    @endif
+                    <div class="topbar-divider"></div>
+                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
+                        @csrf
+                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
+                    </form>
+                @else
+                    @if (isset($topbarTasaVigente) && $topbarTasaVigente)
+                        <span class="tc-pill" title="Tasa de cambio vigente de solo lectura (RN-09)">
+                            USD Bs. {{ number_format((float) $topbarTasaVigente->tasa_usd, 2) }}
+                            @if ($rolNombre === 'Administrador')
+                                · USDT Bs. {{ number_format((float) $topbarTasaVigente->tasa_usdt, 2) }}
+                            @endif
+                        </span>
+                        <div class="topbar-divider"></div>
+                    @endif
 
-                <div class="online-indicator">
-                    <span class="online-dot"></span>
-                    <span>Sistema en línea</span>
-                </div>
-                <div class="topbar-divider"></div>
-                <span>{{ $fechaHoyTexto }}</span>
-                <div class="topbar-divider"></div>
-                <form method="POST" action="{{ route('logout') }}" style="display: inline;">
-                    @csrf
-                    <button type="submit" class="btn btn-secondary btn-sm">Salir</button>
-                </form>
+                    <div class="online-indicator">
+                        <span class="online-dot"></span>
+                        <span>Sistema en línea</span>
+                    </div>
+                    <div class="topbar-divider"></div>
+                    <span>{{ $fechaHoyTexto }}</span>
+                    <div class="topbar-divider"></div>
+                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
+                        @csrf
+                        <button type="submit" class="btn btn-secondary btn-sm">Salir</button>
+                    </form>
+                @endif
             </div>
         </header>
 

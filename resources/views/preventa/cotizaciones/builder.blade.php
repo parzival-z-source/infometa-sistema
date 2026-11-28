@@ -18,6 +18,11 @@
             </p>
         </div>
         <div class="header-actions">
+            @if (! $cotizacion)
+                <button type="button" id="btnVaciarProformaDraft" class="btn btn-secondary" style="display: none;" onclick="vaciarBorradorProforma()">
+                    Vaciar borrador
+                </button>
+            @endif
             <a href="{{ route('preventa.cotizaciones') }}" class="btn btn-secondary">← Volver al Listado</a>
         </div>
     </div>
@@ -260,8 +265,66 @@
     const mapaCatalogo = {};
     catalogo.forEach(p => { mapaCatalogo[p.sku] = p; });
 
+    const PROFORMA_DRAFT_KEY = 'infometa_proforma_draft';
+    const esNuevaCotizacion = {{ $cotizacion ? 'false' : 'true' }};
+
     // Estado del carrito: [{ sku, cantidad }]
     let carrito = {!! json_encode($itemsIniciales, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
+
+    function cargarBorradorDesdeLocalStorage() {
+        if (!esNuevaCotizacion) return;
+        try {
+            const raw = localStorage.getItem(PROFORMA_DRAFT_KEY);
+            if (!raw) return;
+            const draft = JSON.parse(raw);
+            if (!Array.isArray(draft) || draft.length === 0) return;
+
+            draft.forEach(item => {
+                if (!item || !item.sku) return;
+                const prod = mapaCatalogo[item.sku];
+                if (!prod || prod.stock_disponible <= 0) return;
+
+                const cantSolicitada = Math.max(1, parseInt(item.cantidad, 10) || 1);
+                const existente = carrito.find(c => c.sku === item.sku);
+                if (existente) {
+                    existente.cantidad = Math.min(prod.stock_disponible, existente.cantidad + cantSolicitada);
+                } else {
+                    carrito.push({
+                        sku: item.sku,
+                        cantidad: Math.min(prod.stock_disponible, cantSolicitada),
+                    });
+                }
+            });
+        } catch (e) {
+            // Ignorar borrador inválido
+        }
+        actualizarBotonVaciarDraft();
+    }
+
+    function actualizarBotonVaciarDraft() {
+        const btn = document.getElementById('btnVaciarProformaDraft');
+        if (!btn || !esNuevaCotizacion) return;
+        let tieneDraft = false;
+        try {
+            const raw = localStorage.getItem(PROFORMA_DRAFT_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            tieneDraft = Array.isArray(parsed) && parsed.length > 0;
+        } catch (e) {
+            tieneDraft = false;
+        }
+        btn.style.display = (tieneDraft || carrito.length > 0) ? 'inline-flex' : 'none';
+    }
+
+    function vaciarBorradorProforma() {
+        if (!confirm('¿Vaciar los productos cargados en esta proforma y limpiar el borrador guardado?')) return;
+        carrito = [];
+        try {
+            localStorage.removeItem(PROFORMA_DRAFT_KEY);
+        } catch (e) {}
+        renderizarCarrito();
+        ejecutarValidacionCompatibilidad();
+        actualizarBotonVaciarDraft();
+    }
     let estadoCompatibilidad = {
         compatible: true,
         alertas: [],
@@ -568,6 +631,11 @@
             return;
         }
         document.getElementById('inputAccion').value = accion;
+        if (esNuevaCotizacion) {
+            try {
+                localStorage.removeItem(PROFORMA_DRAFT_KEY);
+            } catch (e) {}
+        }
         document.getElementById('formCotizador').submit();
     }
 
@@ -633,8 +701,10 @@
     }
 
     // Inicializar vista
+    cargarBorradorDesdeLocalStorage();
     filtrarResultadosRapidos();
     renderizarCarrito();
     ejecutarValidacionCompatibilidad();
+    actualizarBotonVaciarDraft();
 </script>
 @endpush

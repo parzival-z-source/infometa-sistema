@@ -22,6 +22,7 @@ use App\Services\ReparacionService;
 use App\Services\TasaCambioService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -332,12 +333,19 @@ class DashboardController extends Controller
                 ];
             })->values()->all();
 
-            // QR firmado real para órdenes ORD en proceso del técnico asignado
+            // QR firmado temporal (5 min) para auto-login móvil vía taller.movil.handoff
             $esMiOrden = $intervencion !== null && (int) $intervencion->id_tecnico === (int) $usuarioActual->id_usuario;
             $qrSvg = null;
             $qrUrl = null;
             if ($esMiOrden && in_array($ord->estado_tecnico, ['En Ensamblaje', 'Instalación de Programas', 'Control de Calidad'], true)) {
-                $qrUrl = $this->ensamblajeService->generarUrlHandoffMovil($ord, $usuarioActual);
+                $qrUrl = URL::temporarySignedRoute(
+                    'taller.movil.handoff',
+                    now()->addMinutes(5),
+                    [
+                        'user' => $usuarioActual->id_usuario,
+                        'orden' => $ord->codigo_ord,
+                    ]
+                );
                 $qrSvg = $this->qrSvgService->generarSvg($qrUrl, 224);
             }
 
@@ -413,7 +421,7 @@ class DashboardController extends Controller
                     'codigo' => $ord->codigo_ord,
                     'tecnico' => $tecnicoNombre,
                     'es_mi_orden' => $esMiOrden,
-                    'expires_in_seconds' => 1800,
+                    'expires_in_seconds' => 300,
                     'url_show' => route('taller.ensamblajes.show', $ord->codigo_ord),
                     'url_renovar' => route('taller.dashboard', ['tipo' => $tipoFiltro, 'open_qr' => $ord->codigo_ord]),
                 ],

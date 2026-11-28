@@ -12,6 +12,7 @@ use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -215,7 +216,14 @@ class EnsamblajeController extends Controller
         $enCurso = in_array($orden->estado_tecnico, ['En Ensamblaje', 'Instalación de Programas', 'Control de Calidad'], true);
 
         if ($esTecnicoAsignado && $enCurso) {
-            $urlHandoff = $this->ensamblajeService->generarUrlHandoffMovil($orden, Auth::user());
+            $urlHandoff = URL::temporarySignedRoute(
+                'taller.movil.handoff',
+                now()->addMinutes(5),
+                [
+                    'user' => Auth::id(),
+                    'orden' => $orden->codigo_ord,
+                ]
+            );
             $qrSvg = $this->qrSvgService->generarSvg($urlHandoff, 210);
         }
 
@@ -274,43 +282,61 @@ class EnsamblajeController extends Controller
                 ->with('error', $e->getMessage());
         }
 
+        if ($request->input('origen') === 'movil') {
+            return redirect()
+                ->route('taller.ensamblajes.movil', $orden->codigo_ord)
+                ->with('success', "Ensamblaje de {$orden->codigo_ord} iniciado y asignado a tu cuenta.");
+        }
+
         return redirect()
             ->route('taller.ensamblajes.show', $orden->codigo_ord)
             ->with('success', "Ensamblaje de {$orden->codigo_ord} iniciado y asignado a tu cuenta.");
     }
 
     /**
-     * CU-05 / RF-13.1: Vista Handoff Móvil con validación estricta de firma temporal y técnico asignado.
+     * Vista móvil de escaneo y evidencias de la orden (accesible vía handoff QR o sesión móvil del técnico asignado).
      */
     public function movil(Request $request, OrdenMaestra $orden): View
     {
         $this->verificarAccesoOrdenTaller($orden);
 
         $intervencion = $this->ensamblajeService->obtenerIntervencionActiva($orden);
-        $firmaValida = $request->hasValidSignature();
-        $tecnicoUrl = (int) $request->query('tecnico', 0);
         $usuarioActualId = (int) Auth::id();
+        $esTecnicoAsignado = $intervencion !== null && (int) $intervencion->id_tecnico === $usuarioActualId;
+        $firmaValida = $request->hasValidSignature() && (int) $request->query('tecnico', 0) === $usuarioActualId;
 
-        $accesoPermitido = $firmaValida
-            && $intervencion !== null
-            && (int) $intervencion->id_tecnico === $usuarioActualId
-            && $tecnicoUrl === $usuarioActualId;
+        $accesoPermitido = $esTecnicoAsignado && ($firmaValida || ! $request->has('signature'));
 
         if (! $accesoPermitido) {
-            $motivoBloqueo = ! $firmaValida
-                ? 'El enlace QR temporal ha expirado o su firma no es válida. Regenera un nuevo código QR desde la estación de trabajo.'
+            $motivoBloqueo = $request->has('signature') && ! $firmaValida
+                ? 'El enlace QR temporal ha expirado o su firma no es válida. Renueva el código QR desde la estación de trabajo.'
                 : 'Acceso denegado: este enlace móvil pertenece únicamente al técnico asignado a la orden.';
 
             return view('taller.ensamblajes.movil-bloqueado', compact('orden', 'motivoBloqueo'));
         }
 
-        $orden->load(['cliente', 'detalles.producto']);
+        $orden->load(['cliente', 'detalles.producto.categoria']);
         $progresoSeries = $this->ensamblajeService->calcularProgresoSerializados($orden);
         $evidencias = EvidenciaFotografica::where('tipo_origen', 'ORD')
             ->where('codigo_origen', $orden->codigo_ord)
             ->orderByDesc('id_evidencia')
             ->get();
 
+        $evidenciasPorRuta = $evidencias->keyBy('ruta_archivo_webp');
+        $categoriasPorSku = $orden->detalles->mapWithKeys(fn ($d) => [
+            $d->sku => $d->producto?->categoria?->nombre ?? 'Componente',
+        ]);
+
+        $pasoParam = (string) $request->query('paso', '');
+        if (in_array($pasoParam, ['componentes', 'calidad'], true)) {
+            $paso = $pasoParam;
+        } else {
+            $paso = ($progresoSeries['completo'] && in_array($orden->estado_tecnico, ['Instalación de Programas', 'Control de Calidad'], true))
+                ? 'calidad'
+                : 'componentes';
+        }
+
+        $checklistDefinicion = EnsamblajeService::CHECKLIST_ITEMS;
         $urlActualFirmada = $request->fullUrl();
 
         return view('taller.ensamblajes.movil', compact(
@@ -318,6 +344,10 @@ class EnsamblajeController extends Controller
             'intervencion',
             'progresoSeries',
             'evidencias',
+            'evidenciasPorRuta',
+            'categoriasPorSku',
+            'checklistDefinicion',
+            'paso',
             'urlActualFirmada'
         ));
     }
@@ -359,6 +389,30 @@ class EnsamblajeController extends Controller
     {
         $this->verificarAccesoOrdenTaller($orden);
 
+        if ($request->hasFile('fotos_generales')) {
+            $datos = $request->validate([
+                'fotos_generales' => ['required', 'array', 'min:1', 'max:10'],
+                'fotos_generales.*' => ['required', 'file', 'image', 'max:15360'],
+                'return_url' => ['nullable', 'string'],
+            ]);
+
+            $subidas = 0;
+            try {
+                foreach ($request->file('fotos_generales') as $archivo) {
+                    $this->ensamblajeService->subirFotoTrabajoOpcional(Auth::user(), $orden, $archivo);
+                    $subidas++;
+                }
+            } catch (DomainException $e) {
+                return $this->redirigirRetorno($datos['return_url'] ?? null, $orden)
+                    ->with('error', $e->getMessage());
+            }
+
+            return $this->redirigirRetorno($datos['return_url'] ?? null, $orden)
+                ->with('success', $subidas === 1
+                    ? '1 fotografía general de instalación comprimida en WebP guardada.'
+                    : "{$subidas} fotografías generales de instalación comprimidas en WebP guardadas.");
+        }
+
         $datos = $request->validate([
             'foto_trabajo' => ['required', 'file', 'image', 'max:15360'],
             'return_url' => ['nullable', 'string'],
@@ -393,6 +447,7 @@ class EnsamblajeController extends Controller
             'incidencias' => ['nullable', 'string', 'max:2000'],
             'checklist' => ['nullable', 'array'],
             'resultado_calidad' => ['nullable', Rule::in(['Control Aprobado', 'Requiere Correcciones'])],
+            'return_url' => ['nullable', 'string'],
         ]);
 
         try {
@@ -401,8 +456,7 @@ class EnsamblajeController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        return redirect()
-            ->route('taller.ensamblajes.show', $orden->codigo_ord)
+        return $this->redirigirRetorno($datos['return_url'] ?? null, $orden)
             ->with('success', "Avance técnico y checklist de calidad actualizados ({$datos['estado_tecnico']}).");
     }
 
@@ -412,9 +466,22 @@ class EnsamblajeController extends Controller
 
         $datos = $request->validate([
             'observaciones_cierre' => ['nullable', 'string', 'max:2000'],
+            'programas_instalados' => ['nullable', 'string', 'max:2000'],
+            'checklist' => ['nullable', 'array'],
+            'resultado_calidad' => ['nullable', Rule::in(['Control Aprobado', 'Requiere Correcciones'])],
+            'origen' => ['nullable', 'string'],
         ]);
 
         try {
+            if (($datos['resultado_calidad'] ?? null) === 'Control Aprobado' && ! empty($datos['checklist'])) {
+                $this->ensamblajeService->actualizarFaseYCalidad(Auth::user(), $orden, [
+                    'estado_tecnico' => 'Control de Calidad',
+                    'programas_instalados' => $datos['programas_instalados'] ?? null,
+                    'checklist' => $datos['checklist'],
+                    'resultado_calidad' => 'Control Aprobado',
+                ]);
+            }
+
             $this->ensamblajeService->finalizarEnsamblaje(
                 Auth::user(),
                 $orden,
@@ -424,12 +491,15 @@ class EnsamblajeController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        if (($datos['origen'] ?? null) === 'movil') {
+            return redirect()
+                ->route('taller.movil.index')
+                ->with('success', "Ensamblaje de {$orden->codigo_ord} finalizado como «Lista para Entrega».");
+        }
+
         return redirect()
             ->route('taller.ensamblajes')
-            ->with(
-                'success',
-                "Ensamblaje de {$orden->codigo_ord} finalizado como «Lista para Entrega». Estado de entrega permanece Pendiente hasta CU-19."
-            );
+            ->with('success', "Ensamblaje de {$orden->codigo_ord} finalizado como «Lista para Entrega».");
     }
 
     private function verificarAccesoOrdenTaller(OrdenMaestra $orden): void

@@ -24,6 +24,7 @@ use App\Http\Controllers\Preventa\RecepcionRepController;
 use App\Http\Controllers\Taller\EnsamblajeController;
 use App\Http\Controllers\Taller\ReparacionTallerController;
 use App\Http\Controllers\Taller\SopTallerController;
+use App\Http\Controllers\Taller\TallerMovilController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -202,11 +203,20 @@ Route::prefix('caja')
 // =========================================================================
 // MÓDULO TÉCNICO DE ENSAMBLAJE (RN-06)
 // =========================================================================
+// Handoff móvil público con firma temporal (5 min) para auto-autenticación por QR
+Route::get('/taller/movil/handoff', [TallerMovilController::class, 'handoff'])
+    ->middleware('signed')
+    ->name('taller.movil.handoff');
+
 Route::prefix('taller')
     ->name('taller.')
     ->middleware(['auth', 'role:Técnico de Ensamblaje'])
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'taller'])->name('dashboard');
+
+        // Interfaz móvil dedicada del Técnico
+        Route::get('/movil/ordenes', [TallerMovilController::class, 'index'])->name('movil.index');
+        Route::get('/movil/ajustes', [TallerMovilController::class, 'ajustes'])->name('movil.ajustes');
 
         // CU-04 + CU-05: Tablero Kanban de Ensamblajes y Handoff Móvil QR
         Route::get('/ensamblajes', [EnsamblajeController::class, 'index'])->name('ensamblajes');
@@ -221,6 +231,7 @@ Route::prefix('taller')
         // CU-06: Servicio Técnico, Diagnóstico y Reparaciones (REP)
         Route::get('/reparaciones', [ReparacionTallerController::class, 'index'])->name('reparaciones');
         Route::get('/reparaciones/{reparacion}', [ReparacionTallerController::class, 'show'])->name('reparaciones.show');
+        Route::get('/reparaciones/{reparacion}/movil', [ReparacionTallerController::class, 'movil'])->name('reparaciones.movil');
         Route::post('/reparaciones/{reparacion}/aceptar', [ReparacionTallerController::class, 'aceptar'])->name('reparaciones.aceptar');
         Route::post('/reparaciones/{reparacion}/escalar-rma', [ReparacionTallerController::class, 'escalarRma'])->name('reparaciones.escalar-rma');
         Route::post('/reparaciones/{reparacion}/presupuesto', [ReparacionTallerController::class, 'emitirPresupuesto'])->name('reparaciones.presupuesto');

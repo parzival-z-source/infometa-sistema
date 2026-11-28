@@ -138,12 +138,69 @@ class ReparacionTallerController extends Controller
         ));
     }
 
-    public function aceptar(Reparacion $reparacion): RedirectResponse
+    public function movil(Reparacion $reparacion): View
+    {
+        $reparacion->load([
+            'cliente',
+            'asesor',
+            'tecnico',
+            'presupuestos' => fn ($q) => $q->with(['detallesRepuestos.producto.categoria', 'asesorDecision'])->orderBy('id_presupuesto'),
+        ]);
+
+        $intervencion = $this->reparacionService->obtenerIntervencionActiva($reparacion);
+        $evidencias = EvidenciaFotografica::where('tipo_origen', 'REP')
+            ->where('codigo_origen', $reparacion->codigo_rep)
+            ->orderByDesc('id_evidencia')
+            ->get();
+
+        $detallesAprobados = $reparacion->presupuestos
+            ->where('estado', 'Aprobado')
+            ->flatMap(fn ($p) => $p->detallesRepuestos)
+            ->values();
+
+        $skusReqSerie = $detallesAprobados
+            ->filter(fn ($d) => $d->producto?->requiere_serie)
+            ->pluck('sku')
+            ->unique()
+            ->values()
+            ->all();
+
+        $seriesPorSku = empty($skusReqSerie)
+            ? collect()
+            : UnidadSerializada::whereIn('sku', $skusReqSerie)
+                ->where('estado', 'Disponible')
+                ->whereNull('codigo_ord')
+                ->whereNull('codigo_rep')
+                ->orderBy('numero_serie')
+                ->get()
+                ->groupBy('sku');
+
+        $resumenFinRep = $this->cajaService->obtenerResumenFinancieroRep($reparacion);
+        $esMiOrden = (int) $reparacion->id_tecnico === (int) Auth::id();
+
+        return view('taller.reparaciones.movil', compact(
+            'reparacion',
+            'intervencion',
+            'evidencias',
+            'detallesAprobados',
+            'seriesPorSku',
+            'resumenFinRep',
+            'esMiOrden'
+        ));
+    }
+
+    public function aceptar(Request $request, Reparacion $reparacion): RedirectResponse
     {
         try {
             $this->reparacionService->aceptarOrdenDiagnostico(Auth::user(), $reparacion);
         } catch (DomainException $e) {
             return back()->with('error', $e->getMessage());
+        }
+
+        if ($request->input('origen') === 'movil') {
+            return redirect()
+                ->route('taller.reparaciones.movil', $reparacion->codigo_rep)
+                ->with('success', "Orden {$reparacion->codigo_rep} aceptada. Puedes registrar la intervención técnica.");
         }
 
         return redirect()
@@ -309,6 +366,12 @@ class ReparacionTallerController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
+        $returnUrl = $request->input('return_url');
+        if (is_string($returnUrl) && str_starts_with($returnUrl, url('/'))) {
+            return redirect($returnUrl)
+                ->with('success', "S/N {$datos['numero_serie']} y foto WebP vinculados al repuesto.");
+        }
+
         return redirect()
             ->route('taller.reparaciones.show', $reparacion->codigo_rep)
             ->with('success', "S/N {$datos['numero_serie']} y foto WebP vinculados al repuesto.");
@@ -316,6 +379,11 @@ class ReparacionTallerController extends Controller
 
     public function subirFoto(Request $request, Reparacion $reparacion): RedirectResponse
     {
+        $returnUrl = $request->input('return_url');
+        $destino = (is_string($returnUrl) && str_starts_with($returnUrl, url('/')))
+            ? redirect($returnUrl)
+            : redirect()->route('taller.reparaciones.show', $reparacion->codigo_rep);
+
         $campoMulti = $request->hasFile('fotos_qa')
             ? 'fotos_qa'
             : ($request->hasFile('fotos_diagnostico') ? 'fotos_diagnostico' : null);
@@ -340,11 +408,9 @@ class ReparacionTallerController extends Controller
                 return back()->with('error', $e->getMessage());
             }
 
-            return redirect()
-                ->route('taller.reparaciones.show', $reparacion->codigo_rep)
-                ->with('success', $subidas === 1
-                    ? '1 fotografía comprimida en WebP guardada correctamente.'
-                    : "{$subidas} fotografías comprimidas en WebP guardadas correctamente.");
+            return $destino->with('success', $subidas === 1
+                ? '1 fotografía comprimida en WebP guardada correctamente.'
+                : "{$subidas} fotografías comprimidas en WebP guardadas correctamente.");
         }
 
         $request->validate([
@@ -361,9 +427,7 @@ class ReparacionTallerController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()
-            ->route('taller.reparaciones.show', $reparacion->codigo_rep)
-            ->with('success', "Evidencia fotográfica WebP ({$ev->peso_kb} KB) guardada.");
+        return $destino->with('success', "Evidencia fotográfica WebP ({$ev->peso_kb} KB) guardada.");
     }
 
     public function guardarAvance(Request $request, Reparacion $reparacion): RedirectResponse
@@ -376,6 +440,7 @@ class ReparacionTallerController extends Controller
             'observaciones_cierre' => ['nullable', 'string', 'max:2000'],
             'checklist' => ['nullable', 'array'],
             'resultado_calidad' => ['nullable', Rule::in(['Control Aprobado', 'Requiere Correcciones'])],
+            'return_url' => ['nullable', 'string'],
         ]);
 
         try {
@@ -391,6 +456,15 @@ class ReparacionTallerController extends Controller
             }
         } catch (DomainException $e) {
             return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        if (
+            $datos['estado_tecnico'] !== 'Control de Calidad'
+            && is_string($datos['return_url'] ?? null)
+            && str_starts_with($datos['return_url'], url('/'))
+        ) {
+            return redirect($datos['return_url'])
+                ->with('success', 'Avance técnico guardado correctamente.');
         }
 
         return redirect()

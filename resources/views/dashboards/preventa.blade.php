@@ -7,19 +7,18 @@
 @section('content')
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Ventas, Cotizaciones y Mostrador</span>
+            <span class="page-eyebrow">Ventas, Cotizaciones y Recepción Técnica</span>
             <h1 class="page-title">Panel de Asesor de Ventas</h1>
             <p class="page-subtitle">
-                Gestión de clientes, buscador de catálogo con sustitutos, armado de PCs y emisión de órdenes con reserva ACID.
+                Gestión comercial de cotizaciones, órdenes maestras, recepción de servicio técnico y aprobación de presupuestos REP.
             </p>
         </div>
         <div class="header-actions">
-            <a href="{{ route('preventa.catalogo') }}" class="btn btn-secondary">Buscar en Catálogo</a>
+            <a href="{{ route('preventa.reparaciones') }}" class="btn btn-secondary">Recepción REP (CU-18)</a>
             <a href="{{ route('preventa.cotizaciones.create') }}" class="btn btn-primary">+ Nueva Cotización</a>
         </div>
     </div>
 
-    <!-- KPIs principales -->
     <section class="kpi-grid">
         <div class="kpi-card">
             <div class="kpi-info">
@@ -45,15 +44,28 @@
 
         <div class="kpi-card">
             <div class="kpi-info">
+                <span class="kpi-label">Presupuestos REP por autorizar</span>
+                <span class="kpi-value" style="color: {{ $presupuestosPendientesRep > 0 ? 'var(--warning-accent)' : 'var(--text-primary)' }};">
+                    {{ $presupuestosPendientesRep }}
+                </span>
+                <span class="kpi-meta {{ $presupuestosPendientesRep > 0 ? 'warning' : 'positive' }}">
+                    Pendientes de respuesta del cliente (CU-22)
+                </span>
+            </div>
+            <div class="kpi-icon amber">REP</div>
+        </div>
+    </section>
+
+    <section class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-info">
                 <span class="kpi-label">Clientes registrados</span>
                 <span class="kpi-value">{{ $clientesRegistrados }}</span>
                 <span class="kpi-meta positive">Directorio comercial activo (CU-17)</span>
             </div>
             <div class="kpi-icon green">CLI</div>
         </div>
-    </section>
 
-    <section class="kpi-grid">
         <div class="kpi-card">
             <div class="kpi-info">
                 <span class="kpi-label">Productos agotados</span>
@@ -75,21 +87,9 @@
             </div>
             <div class="kpi-icon blue">USD</div>
         </div>
-
-        <div class="kpi-card">
-            <div class="kpi-info">
-                <span class="kpi-label">Accesos rápidos</span>
-                <div style="display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap;">
-                    <a href="{{ route('preventa.cotizaciones') }}" class="btn btn-secondary btn-sm">Cotizaciones</a>
-                    <a href="{{ route('preventa.ordenes') }}" class="btn btn-secondary btn-sm">Órdenes</a>
-                    <a href="{{ route('preventa.clientes') }}" class="btn btn-secondary btn-sm">Clientes</a>
-                </div>
-            </div>
-            <div class="kpi-icon green">PVT</div>
-        </div>
     </section>
 
     <div class="banner-info">
-        <strong>Regla de Preventa (RN-03, RN-05 y RN-10):</strong> Confirmar una orden reserva stock disponible sin descontar existencias físicas. Si el cliente no paga dentro del plazo de reserva, el sistema libera automáticamente el stock reservado.
+        <strong>Reglas de Preventa y Taller (RN-04, RN-13 y RF-13):</strong> Las reparaciones <span class="code-mono">REP</span> ingresan directo a diagnóstico sin pago previo, y los repuestos con costo se reservan automáticamente una sola vez cuando registras la aprobación del presupuesto en <a href="{{ route('preventa.presupuestos') }}" style="color: inherit; font-weight: 700; text-decoration: underline;">Presupuestos REP (CU-22)</a>.
     </div>
 @endsection

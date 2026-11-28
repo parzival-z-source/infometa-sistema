@@ -15,7 +15,10 @@ use App\Http\Controllers\Preventa\CatalogoPreventaController;
 use App\Http\Controllers\Preventa\ClienteController;
 use App\Http\Controllers\Preventa\CotizacionController;
 use App\Http\Controllers\Preventa\OrdenMaestraController;
+use App\Http\Controllers\Preventa\PresupuestoRepController;
+use App\Http\Controllers\Preventa\RecepcionRepController;
 use App\Http\Controllers\Taller\EnsamblajeController;
+use App\Http\Controllers\Taller\ReparacionTallerController;
 use App\Http\Controllers\Taller\SopTallerController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -122,9 +125,17 @@ Route::prefix('preventa')
         Route::get('/ordenes', [OrdenMaestraController::class, 'index'])->name('ordenes');
         Route::patch('/ordenes/{orden}/anular', [OrdenMaestraController::class, 'anular'])->name('ordenes.anular');
 
-        // Placeholders de fases futuras
-        Route::get('/reparaciones', fn () => app(DashboardController::class)->placeholder('Recepción Servicio Técnico', 'Taller REP'))->name('reparaciones');
-        Route::get('/presupuestos', fn () => app(DashboardController::class)->placeholder('Presupuestos REP', 'Aprobación Cliente'))->name('presupuestos');
+        // CU-18: Recepción de Equipos para Servicio Técnico
+        Route::get('/reparaciones', [RecepcionRepController::class, 'index'])->name('reparaciones');
+        Route::post('/reparaciones', [RecepcionRepController::class, 'store'])->name('reparaciones.store');
+        Route::get('/reparaciones/{reparacion}/comprobante', [RecepcionRepController::class, 'comprobante'])->name('reparaciones.comprobante');
+
+        // CU-22: Autorización de Presupuestos de Reparación
+        Route::get('/presupuestos', [PresupuestoRepController::class, 'index'])->name('presupuestos');
+        Route::post('/presupuestos/{presupuesto}/aprobar', [PresupuestoRepController::class, 'aprobar'])->name('presupuestos.aprobar');
+        Route::post('/presupuestos/{presupuesto}/rechazar', [PresupuestoRepController::class, 'rechazar'])->name('presupuestos.rechazar');
+
+        // Placeholder de fase futura
         Route::get('/entregas', fn () => app(DashboardController::class)->placeholder('Entregas y Actas', 'CU-19'))->name('entregas');
     });
 
@@ -183,9 +194,20 @@ Route::prefix('taller')
         Route::put('/ensamblajes/{orden}/fase', [EnsamblajeController::class, 'actualizarFase'])->name('ensamblajes.fase.update');
         Route::post('/ensamblajes/{orden}/finalizar', [EnsamblajeController::class, 'finalizar'])->name('ensamblajes.finalizar');
 
+        // CU-06: Servicio Técnico, Diagnóstico y Reparaciones (REP)
+        Route::get('/reparaciones', [ReparacionTallerController::class, 'index'])->name('reparaciones');
+        Route::get('/reparaciones/{reparacion}', [ReparacionTallerController::class, 'show'])->name('reparaciones.show');
+        Route::post('/reparaciones/{reparacion}/aceptar', [ReparacionTallerController::class, 'aceptar'])->name('reparaciones.aceptar');
+        Route::post('/reparaciones/{reparacion}/escalar-rma', [ReparacionTallerController::class, 'escalarRma'])->name('reparaciones.escalar-rma');
+        Route::post('/reparaciones/{reparacion}/presupuesto', [ReparacionTallerController::class, 'emitirPresupuesto'])->name('reparaciones.presupuesto');
+        Route::post('/reparaciones/{reparacion}/sin-cargo', [ReparacionTallerController::class, 'registrarSinCargo'])->name('reparaciones.sin-cargo');
+        Route::post('/reparaciones/{reparacion}/reanudar-sin-cargo', [ReparacionTallerController::class, 'reanudarSinCargo'])->name('reparaciones.reanudar-sin-cargo');
+        Route::post('/reparaciones/{reparacion}/preparar-devolucion', [ReparacionTallerController::class, 'prepararDevolucion'])->name('reparaciones.preparar-devolucion');
+        Route::post('/reparaciones/{reparacion}/repuestos/{detalle}/serie', [ReparacionTallerController::class, 'asignarSerie'])->name('reparaciones.repuestos.serie');
+        Route::post('/reparaciones/{reparacion}/foto-trabajo', [ReparacionTallerController::class, 'subirFoto'])->name('reparaciones.foto-trabajo');
+        Route::put('/reparaciones/{reparacion}/avance', [ReparacionTallerController::class, 'guardarAvance'])->name('reparaciones.avance');
+        Route::post('/reparaciones/{reparacion}/finalizar', [ReparacionTallerController::class, 'finalizar'])->name('reparaciones.finalizar');
+
         // CU-15: Manuales y Guías Técnicas (SOP) en solo lectura
         Route::get('/sop', [SopTallerController::class, 'index'])->name('sop');
-
-        // Placeholder de fase futura
-        Route::get('/reparaciones', fn () => app(DashboardController::class)->placeholder('Diagnóstico y Reparaciones (REP)', 'Servicio Técnico'))->name('reparaciones');
     });

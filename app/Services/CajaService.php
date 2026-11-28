@@ -66,25 +66,26 @@ class CajaService
     }
 
     /**
-     * Obtiene el resumen financiero exigible de una Reparación a partir de su presupuesto aprobado.
+     * Obtiene el resumen financiero exigible de una Reparación sumando todas las versiones aprobadas (v1, v2...).
      *
-     * @return array{presupuesto:?PresupuestoRep, total_bs:float, abonado_bs:float, saldo_bs:float}
+     * @return array{presupuesto:?PresupuestoRep, presupuestos:\Illuminate\Database\Eloquent\Collection, total_bs:float, abonado_bs:float, saldo_bs:float}
      */
     public function obtenerResumenFinancieroRep(Reparacion $reparacion): array
     {
-        $presupuesto = PresupuestoRep::with('detallesRepuestos.producto')
+        $aprobados = PresupuestoRep::with('detallesRepuestos.producto')
             ->where('codigo_rep', $reparacion->codigo_rep)
             ->where('estado', 'Aprobado')
-            ->orderByDesc('id_presupuesto')
-            ->first();
+            ->orderBy('id_presupuesto')
+            ->get();
 
-        $totalBs = $presupuesto ? (float) $presupuesto->total_bs : 0.0;
+        $totalBs = (float) $aprobados->sum('total_bs');
         $abonadoBs = (float) CobroPago::where('codigo_rep', $reparacion->codigo_rep)
             ->where('tipo_operacion', '!=', 'Reembolso')
             ->sum('total_consolidado_bs');
 
         return [
-            'presupuesto' => $presupuesto,
+            'presupuesto' => $aprobados->last(),
+            'presupuestos' => $aprobados,
             'total_bs' => round($totalBs, 2),
             'abonado_bs' => round($abonadoBs, 2),
             'saldo_bs' => max(0.0, round($totalBs - $abonadoBs, 2)),
@@ -342,13 +343,12 @@ class CajaService
                 $lineasDescuento[$det->sku] = ($lineasDescuento[$det->sku] ?? 0) + (int) $det->cantidad;
             }
         } elseif ($reparacion !== null) {
-            $presupuesto = PresupuestoRep::with('detallesRepuestos')
+            $presupuestosAprobados = PresupuestoRep::with('detallesRepuestos')
                 ->where('codigo_rep', $reparacion->codigo_rep)
                 ->where('estado', 'Aprobado')
-                ->orderByDesc('id_presupuesto')
-                ->first();
+                ->get();
 
-            if ($presupuesto !== null) {
+            foreach ($presupuestosAprobados as $presupuesto) {
                 foreach ($presupuesto->detallesRepuestos as $repDet) {
                     $lineasDescuento[$repDet->sku] = ($lineasDescuento[$repDet->sku] ?? 0) + (int) $repDet->cantidad;
                 }

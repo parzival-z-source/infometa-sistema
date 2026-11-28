@@ -7,6 +7,7 @@ use App\Models\Cliente;
 use App\Models\Cotizacion;
 use App\Models\DocumentoTecnico;
 use App\Models\OrdenMaestra;
+use App\Models\PresupuestoRep;
 use App\Models\Producto;
 use App\Models\Reparacion;
 use App\Models\Usuario;
@@ -62,13 +63,15 @@ class DashboardController extends Controller
         $productosAgotados = Producto::where('estado', 'Activo')
             ->where('stock_disponible', '<=', 0)
             ->count();
+        $presupuestosPendientesRep = PresupuestoRep::where('estado', 'Pendiente de Autorización')->count();
 
         return view('dashboards.preventa', compact(
             'tasaVigente',
             'cotizacionesBorrador',
             'ordenesPendientesCobro',
             'clientesRegistrados',
-            'productosAgotados'
+            'productosAgotados',
+            'presupuestosPendientesRep'
         ));
     }
 
@@ -119,12 +122,16 @@ class DashboardController extends Controller
             ->where('estado_entrega', 'Pendiente')
             ->count();
 
+        $repPendientesDiagnostico = Reparacion::where('estado_tecnico', 'Pendiente de Diagnóstico')->count();
+        $repEnReparacion = Reparacion::whereIn('estado_tecnico', ['En Diagnóstico', 'En Reparación', 'Control de Calidad'])->count();
         $manualesDisponibles = DocumentoTecnico::where('titulo', 'not like', '[ARCHIVADO]%')->count();
 
         return view('dashboards.taller', compact(
             'ensamblajesPendientes',
             'enProcesoPorMi',
             'listosEntrega',
+            'repPendientesDiagnostico',
+            'repEnReparacion',
             'manualesDisponibles'
         ));
     }

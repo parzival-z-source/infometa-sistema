@@ -70,9 +70,9 @@
 
                 <nav class="nav-group">
                     <div class="nav-group-title">Taller y Entregas</div>
-                    <a href="{{ route('preventa.reparaciones') }}" class="nav-item {{ request()->routeIs('preventa.reparaciones') ? 'active' : '' }}">Recepción Servicio Técnico</a>
-                    <a href="{{ route('preventa.presupuestos') }}" class="nav-item {{ request()->routeIs('preventa.presupuestos') ? 'active' : '' }}">Presupuestos REP</a>
-                    <a href="{{ route('preventa.entregas') }}" class="nav-item {{ request()->routeIs('preventa.entregas') ? 'active' : '' }}">Entregas</a>
+                    <a href="{{ route('preventa.reparaciones') }}" class="nav-item {{ request()->routeIs('preventa.reparaciones*') ? 'active' : '' }}">Recepción Servicio Técnico</a>
+                    <a href="{{ route('preventa.presupuestos') }}" class="nav-item {{ request()->routeIs('preventa.presupuestos*') ? 'active' : '' }}">Presupuestos REP</a>
+                    <a href="{{ route('preventa.entregas') }}" class="nav-item {{ request()->routeIs('preventa.entregas*') ? 'active' : '' }}">Entregas</a>
                 </nav>
             @elseif ($rolNombre === 'Cajero')
                 <nav class="nav-group">

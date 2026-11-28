@@ -186,7 +186,7 @@ class CobroCajaController extends Controller
         $this->preventaService->liberarReservasVencidas(Auth::user());
         $orden->refresh();
 
-        $orden->load(['cliente', 'asesor', 'detalles.producto', 'cobrosPagos' => fn ($q) => $q->orderBy('id_cobro')]);
+        $orden->load(['cliente', 'asesor', 'cotizacion', 'detalles.producto.categoria', 'cobrosPagos' => fn ($q) => $q->orderBy('id_cobro')]);
 
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         $tasaVigente = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
@@ -231,17 +231,37 @@ class CobroCajaController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        $orden->refresh();
+        $orden->load('detalles.producto');
         $salida = $cobro->salidasComerciales->first();
-        $extraSal = $salida ? " Se generó salida automática {$salida->codigo_sal} (CU-08)." : '';
+        $tasaUsada = (float) ($cobro->tasa_usd_aplicada ?: ($this->tasaCambioService->obtenerTasaVigente()?->tasa_usd ?? 0));
+        $saldoPendBs = round((float) $orden->saldo_pendiente_usd * $tasaUsada, 2);
+        $unidadesDescontadas = $salida ? (int) $orden->detalles->sum('cantidad') : 0;
+        $tieneSerializados = $orden->detalles->contains(fn ($d) => (bool) $d->producto?->requiere_serie);
 
         return redirect()
-            ->route('caja.comprobantes.show', $cobro->id_cobro)
-            ->with('success', "Cobro #{$cobro->id_cobro} ({$cobro->tipo_operacion}) procesado correctamente.{$extraSal}");
+            ->route('caja.cobros')
+            ->with('pago_registrado', [
+                'id_cobro' => $cobro->id_cobro,
+                'documento' => $orden->codigo_ord,
+                'importe_bs' => number_format((float) $cobro->total_consolidado_bs, 2, ',', '.'),
+                'estado_financiero' => $orden->estado_financiero,
+                'saldo_pendiente_bs' => number_format($saldoPendBs, 2, ',', '.'),
+                'codigo_sal' => $salida?->codigo_sal,
+                'unidades_descontadas' => $unidadesDescontadas,
+                'tiene_serializados' => $tieneSerializados,
+            ]);
     }
 
     public function posReparacion(Reparacion $reparacion): View
     {
-        $reparacion->load(['cliente', 'asesor', 'tecnico', 'cobrosPagos' => fn ($q) => $q->orderBy('id_cobro')]);
+        $reparacion->load([
+            'cliente',
+            'asesor',
+            'tecnico',
+            'presupuestos.detallesRepuestos.producto.categoria',
+            'cobrosPagos' => fn ($q) => $q->orderBy('id_cobro'),
+        ]);
         $resumenFin = $this->cajaService->obtenerResumenFinancieroRep($reparacion);
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         $tasaVigente = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
@@ -278,9 +298,27 @@ class CobroCajaController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        $reparacion->refresh();
+        $reparacion->load('presupuestos.detallesRepuestos.producto');
+        $resumenFin = $this->cajaService->obtenerResumenFinancieroRep($reparacion);
+        $salida = $cobro->salidasComerciales->first();
+        $presAprob = $reparacion->presupuestos->where('estado', 'Aprobado');
+        $repuestosAprob = $presAprob->flatMap(fn ($p) => $p->detallesRepuestos);
+        $unidadesDescontadas = $salida ? (int) $repuestosAprob->sum('cantidad') : 0;
+        $tieneSerializados = $repuestosAprob->contains(fn ($d) => (bool) $d->producto?->requiere_serie);
+
         return redirect()
-            ->route('caja.comprobantes.show', $cobro->id_cobro)
-            ->with('success', "Cobro #{$cobro->id_cobro} sobre {$reparacion->codigo_rep} procesado correctamente.");
+            ->route('caja.cobros')
+            ->with('pago_registrado', [
+                'id_cobro' => $cobro->id_cobro,
+                'documento' => $reparacion->codigo_rep,
+                'importe_bs' => number_format((float) $cobro->total_consolidado_bs, 2, ',', '.'),
+                'estado_financiero' => $reparacion->estado_financiero,
+                'saldo_pendiente_bs' => number_format((float) $resumenFin['saldo_bs'], 2, ',', '.'),
+                'codigo_sal' => $salida?->codigo_sal,
+                'unidades_descontadas' => $unidadesDescontadas,
+                'tiene_serializados' => $tieneSerializados,
+            ]);
     }
 
     public function anularOrden(Request $request, OrdenMaestra $orden): RedirectResponse
@@ -319,7 +357,7 @@ class CobroCajaController extends Controller
 
         return back()->with(
             'success',
-            "Solicitud de reembolso {$aut->codigo_aut} enviada al Administrador para autorización (CU-21)."
+            "Solicitud de reembolso {$aut->codigo_aut} enviada al Administrador para autorización."
         );
     }
 

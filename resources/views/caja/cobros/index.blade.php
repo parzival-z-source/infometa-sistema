@@ -599,6 +599,85 @@
             </form>
         </div>
     </div>
+
+    <!-- MODAL ¡PAGO REGISTRADO EXITOSAMENTE! -->
+    @if (session('pago_registrado'))
+        @php
+            $pagoReg = session('pago_registrado');
+        @endphp
+        <div id="modalPagoRegistrado" class="modal-backdrop open" onclick="if (event.target === this) this.classList.remove('open')">
+            <div style="background: #FFFFFF; border-radius: 28px; width: 100%; max-width: 580px; padding: 32px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24); text-align: center;">
+                <div style="width: 80px; height: 80px; border-radius: 9999px; background: #22A66A; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px;">
+                    <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </div>
+
+                <h2 style="font-size: 28px; font-weight: 700; color: #182230; line-height: 1.2; margin-bottom: 10px;">
+                    ¡Pago Registrado Exitosamente!
+                </h2>
+
+                <p style="font-size: 15px; color: #687383; line-height: 1.5; margin-bottom: 22px;">
+                    El comprobante ha sido generado.
+                    @if (! empty($pagoReg['codigo_sal']))
+                        Se descontaron {{ $pagoReg['unidades_descontadas'] }} {{ $pagoReg['unidades_descontadas'] === 1 ? 'unidad' : 'unidades' }} del inventario.
+                    @else
+                        Anticipo registrado; el stock permanece reservado.
+                    @endif
+                    @if (! empty($pagoReg['tiene_serializados']))
+                        Producto serializado: verificar número de serie antes de la entrega.
+                    @endif
+                </p>
+
+                <div style="background: #F8FAFC; border: 1px solid #E5E7EB; border-radius: 14px; padding: 16px 20px; text-align: left; margin-bottom: 24px;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 13.5px;">
+                        <tbody>
+                            <tr>
+                                <td style="padding: 7px 0; color: #687383;">Documento</td>
+                                <td style="padding: 7px 0; text-align: right; font-weight: 700; color: #182230;" class="code-mono">{{ $pagoReg['documento'] }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 7px 0; color: #687383; border-top: 1px solid #EEF2F6;">Importe cobrado</td>
+                                <td style="padding: 7px 0; text-align: right; font-weight: 700; color: #182230; border-top: 1px solid #EEF2F6;">Bs. {{ $pagoReg['importe_bs'] }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 7px 0; color: #687383; border-top: 1px solid #EEF2F6;">Estado financiero</td>
+                                <td style="padding: 7px 0; text-align: right; font-weight: 600; color: #167647; border-top: 1px solid #EEF2F6;">{{ $pagoReg['estado_financiero'] }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 7px 0; color: #687383; border-top: 1px solid #EEF2F6;">Saldo pendiente</td>
+                                <td style="padding: 7px 0; text-align: right; font-weight: 600; color: #182230; border-top: 1px solid #EEF2F6;">Bs. {{ $pagoReg['saldo_pendiente_bs'] }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 7px 0; color: #687383; border-top: 1px solid #EEF2F6;">Movimiento de inventario</td>
+                                <td style="padding: 7px 0; text-align: right; font-weight: 600; color: #1E3A5F; border-top: 1px solid #EEF2F6;" class="code-mono">
+                                    {{ ! empty($pagoReg['codigo_sal']) ? $pagoReg['codigo_sal'] : 'Reserva vigente' }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <button
+                        type="button"
+                        onclick="document.getElementById('modalPagoRegistrado').classList.remove('open')"
+                        style="height: 52px; border-radius: 12px; border: none; background: #F1F3F6; color: #465162; font-family: var(--font-sans); font-size: 14px; font-weight: 600; cursor: pointer;"
+                    >
+                        Volver a Órdenes Pendientes
+                    </button>
+                    <a
+                        href="{{ route('caja.comprobantes.show', $pagoReg['id_cobro']) }}"
+                        target="_blank"
+                        rel="noopener"
+                        style="height: 52px; border-radius: 12px; background: #1E3A5F; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"
+                    >
+                        Imprimir Ticket
+                    </a>
+                </div>
+            </div>
+        </div>
+    @endif
 @endsection
 
 @push('scripts')

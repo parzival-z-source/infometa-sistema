@@ -56,7 +56,7 @@
                     <a href="{{ route('admin.compras') }}" class="nav-item {{ request()->routeIs('admin.compras*') || request()->routeIs('admin.proveedores*') ? 'active' : '' }}">Compras a Proveedores</a>
                     <a href="{{ route('admin.autorizaciones') }}" class="nav-item {{ request()->routeIs('admin.autorizaciones') ? 'active' : '' }}">Autorizaciones</a>
                     <a href="{{ route('admin.auditoria') }}" class="nav-item {{ request()->routeIs('admin.auditoria') ? 'active' : '' }}">Reportes y Auditoría</a>
-                    <a href="{{ route('admin.sop') }}" class="nav-item {{ request()->routeIs('admin.sop') ? 'active' : '' }}">Manuales SOP</a>
+                    <a href="{{ route('admin.sop') }}" class="nav-item {{ request()->routeIs('admin.sop*') ? 'active' : '' }}">Manuales SOP</a>
                 </nav>
             @elseif ($rolNombre === 'Asesor de Ventas')
                 <nav class="nav-group">
@@ -86,9 +86,9 @@
                 <nav class="nav-group">
                     <div class="nav-group-title">Taller Técnico</div>
                     <a href="{{ route('taller.dashboard') }}" class="nav-item {{ request()->routeIs('taller.dashboard') ? 'active' : '' }}">Resumen de Taller</a>
-                    <a href="{{ route('taller.ensamblajes') }}" class="nav-item {{ request()->routeIs('taller.ensamblajes') ? 'active' : '' }}">Tablero Kanban Ensamblajes</a>
-                    <a href="{{ route('taller.reparaciones') }}" class="nav-item {{ request()->routeIs('taller.reparaciones') ? 'active' : '' }}">Diagnóstico y Reparaciones (REP)</a>
-                    <a href="{{ route('taller.sop') }}" class="nav-item {{ request()->routeIs('taller.sop') ? 'active' : '' }}">Manuales y Guías (SOP)</a>
+                    <a href="{{ route('taller.ensamblajes') }}" class="nav-item {{ request()->routeIs('taller.ensamblajes*') ? 'active' : '' }}">Tablero Kanban Ensamblajes</a>
+                    <a href="{{ route('taller.reparaciones') }}" class="nav-item {{ request()->routeIs('taller.reparaciones*') ? 'active' : '' }}">Diagnóstico y Reparaciones (REP)</a>
+                    <a href="{{ route('taller.sop') }}" class="nav-item {{ request()->routeIs('taller.sop*') ? 'active' : '' }}">Manuales y Guías (SOP)</a>
                 </nav>
             @endif
         </div>

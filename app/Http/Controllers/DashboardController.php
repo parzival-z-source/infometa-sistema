@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Categoria;
 use App\Models\Cliente;
 use App\Models\Cotizacion;
+use App\Models\DocumentoTecnico;
 use App\Models\OrdenMaestra;
 use App\Models\Producto;
 use App\Models\Reparacion;
@@ -99,7 +100,33 @@ class DashboardController extends Controller
 
     public function taller(): View
     {
-        return view('dashboards.taller');
+        $tecnicoId = Auth::id();
+
+        $ensamblajesPendientes = OrdenMaestra::where('tipo_orden', 'Ensamblaje')
+            ->whereIn('estado_financiero', ['Anticipo Recibido', 'Pagada'])
+            ->where('estado_tecnico', 'Pendiente')
+            ->count();
+
+        $enProcesoPorMi = OrdenMaestra::where('tipo_orden', 'Ensamblaje')
+            ->whereIn('estado_financiero', ['Anticipo Recibido', 'Pagada'])
+            ->whereIn('estado_tecnico', ['En Ensamblaje', 'Instalación de Programas', 'Control de Calidad'])
+            ->whereHas('intervencionesTecnicas', fn ($q) => $q->where('id_tecnico', $tecnicoId))
+            ->count();
+
+        $listosEntrega = OrdenMaestra::where('tipo_orden', 'Ensamblaje')
+            ->whereIn('estado_financiero', ['Anticipo Recibido', 'Pagada'])
+            ->where('estado_tecnico', 'Lista para Entrega')
+            ->where('estado_entrega', 'Pendiente')
+            ->count();
+
+        $manualesDisponibles = DocumentoTecnico::where('titulo', 'not like', '[ARCHIVADO]%')->count();
+
+        return view('dashboards.taller', compact(
+            'ensamblajesPendientes',
+            'enProcesoPorMi',
+            'listosEntrega',
+            'manualesDisponibles'
+        ));
     }
 
     public function placeholder(string $titulo, string $eyebrow = 'Próxima Fase', string $descripcion = 'Este módulo se habilitará en las siguientes fases de implementación del sistema InfoMeta.'): View

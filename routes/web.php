@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CatalogoController;
 use App\Http\Controllers\Admin\CompraController;
 use App\Http\Controllers\Admin\ProveedorController;
+use App\Http\Controllers\Admin\SopController;
 use App\Http\Controllers\Admin\TasaCambioController;
 use App\Http\Controllers\Admin\UsuarioController;
 use App\Http\Controllers\AuthController;
@@ -14,6 +15,8 @@ use App\Http\Controllers\Preventa\CatalogoPreventaController;
 use App\Http\Controllers\Preventa\ClienteController;
 use App\Http\Controllers\Preventa\CotizacionController;
 use App\Http\Controllers\Preventa\OrdenMaestraController;
+use App\Http\Controllers\Taller\EnsamblajeController;
+use App\Http\Controllers\Taller\SopTallerController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -73,11 +76,16 @@ Route::prefix('admin')
         Route::get('/compras/{compra}', [CompraController::class, 'show'])->name('compras.show');
         Route::post('/compras/{compra}/ingresos', [CompraController::class, 'registrarIngreso'])->name('compras.ingresos.store');
 
+        // CU-15: Repositorio de Manuales y Guías Técnicas (SOP)
+        Route::get('/sop', [SopController::class, 'index'])->name('sop');
+        Route::post('/sop', [SopController::class, 'store'])->name('sop.store');
+        Route::put('/sop/{documento}', [SopController::class, 'update'])->name('sop.update');
+        Route::patch('/sop/{documento}/archivo', [SopController::class, 'toggleArchivo'])->name('sop.toggle-archivo');
+
         // Placeholders de fases futuras
         Route::get('/rma', fn () => app(DashboardController::class)->placeholder('Garantías y RMA', 'Cuarentena y Proveedores'))->name('rma');
         Route::get('/autorizaciones', fn () => app(DashboardController::class)->placeholder('Autorizaciones Excepcionales', 'Control Interno'))->name('autorizaciones');
         Route::get('/auditoria', fn () => app(DashboardController::class)->placeholder('Reportes y Auditoría', 'Bitácora Inmutable'))->name('auditoria');
-        Route::get('/sop', fn () => app(DashboardController::class)->placeholder('Manuales SOP', 'Documentación Técnica'))->name('sop');
     });
 
 // =========================================================================
@@ -165,8 +173,19 @@ Route::prefix('taller')
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'taller'])->name('dashboard');
 
-        // Placeholders de fases futuras
-        Route::get('/ensamblajes', fn () => app(DashboardController::class)->placeholder('Tablero Kanban Ensamblajes', 'Producción ORD'))->name('ensamblajes');
+        // CU-04 + CU-05: Tablero Kanban de Ensamblajes y Handoff Móvil QR
+        Route::get('/ensamblajes', [EnsamblajeController::class, 'index'])->name('ensamblajes');
+        Route::get('/ensamblajes/{orden}', [EnsamblajeController::class, 'show'])->name('ensamblajes.show');
+        Route::post('/ensamblajes/{orden}/iniciar', [EnsamblajeController::class, 'iniciar'])->name('ensamblajes.iniciar');
+        Route::get('/ensamblajes/{orden}/movil', [EnsamblajeController::class, 'movil'])->name('ensamblajes.movil');
+        Route::post('/ensamblajes/{orden}/series', [EnsamblajeController::class, 'registrarSerie'])->name('ensamblajes.series.store');
+        Route::post('/ensamblajes/{orden}/foto-trabajo', [EnsamblajeController::class, 'subirFotoTrabajo'])->name('ensamblajes.foto-trabajo.store');
+        Route::put('/ensamblajes/{orden}/fase', [EnsamblajeController::class, 'actualizarFase'])->name('ensamblajes.fase.update');
+        Route::post('/ensamblajes/{orden}/finalizar', [EnsamblajeController::class, 'finalizar'])->name('ensamblajes.finalizar');
+
+        // CU-15: Manuales y Guías Técnicas (SOP) en solo lectura
+        Route::get('/sop', [SopTallerController::class, 'index'])->name('sop');
+
+        // Placeholder de fase futura
         Route::get('/reparaciones', fn () => app(DashboardController::class)->placeholder('Diagnóstico y Reparaciones (REP)', 'Servicio Técnico'))->name('reparaciones');
-        Route::get('/sop', fn () => app(DashboardController::class)->placeholder('Manuales y Guías (SOP)', 'Documentación Técnica'))->name('sop');
     });

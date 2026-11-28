@@ -30,63 +30,154 @@ class CobroCajaController extends Controller
         $cajero = Auth::user();
         $this->preventaService->liberarReservasVencidas($cajero);
 
+        $tab = $request->input('tab') === 'historial' ? 'historial' : 'pendientes';
         $turnoAbierto = $this->cajaService->obtenerTurnoAbierto($cajero);
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         $tasaVigente = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
+        $tasaUsd = $tasaVigente ? (float) $tasaVigente->tasa_usd : 0.0;
 
-        // Órdenes Maestras pendientes de cobro o con anticipo
-        $ordenesQuery = OrdenMaestra::with(['cliente', 'asesor'])
+        // Lista unificada de pendientes de cobro (ORD + REP)
+        $ordenesParaCobro = collect();
+
+        $ordenesPendientes = OrdenMaestra::with(['cliente', 'asesor'])
             ->whereIn('estado_financiero', ['Pendiente de Cobro', 'Anticipo Recibido'])
             ->where('saldo_pendiente_usd', '>', 0)
-            ->orderByDesc('fecha_hora');
+            ->orderByDesc('fecha_hora')
+            ->get();
 
-        if ($request->filled('buscar')) {
-            $termino = trim((string) $request->input('buscar'));
-            $ordenesQuery->where(function ($q) use ($termino) {
-                $q->where('codigo_ord', 'like', "%{$termino}%")
-                    ->orWhereHas('cliente', fn ($cq) => $cq->where('nombre_razon_social', 'like', "%{$termino}%")->orWhere('ci_nit', 'like', "%{$termino}%"));
-            });
+        foreach ($ordenesPendientes as $ord) {
+            $ordenesParaCobro->push([
+                'ts' => $ord->fecha_hora?->timestamp ?? 0,
+                'codigo' => $ord->codigo_ord,
+                'tipo_ruta' => 'ord',
+                'url_pos' => route('caja.cobros.pos-orden', $ord->codigo_ord),
+                'cliente_nombre' => $ord->cliente?->nombre_razon_social ?? '—',
+                'cliente_doc_tipo' => $ord->cliente?->tipo_documento ?: 'CI',
+                'cliente_doc_num' => $ord->cliente?->ci_nit ?? '—',
+                'tipo_trabajo' => $ord->tipo_orden === 'Ensamblaje' ? 'Ensamblaje PC' : 'Venta Directa',
+                'estado_tecnico' => $ord->estado_tecnico,
+                'monto_total_bs' => round((float) $ord->total_usd * $tasaUsd, 2),
+                'saldo_pendiente_bs' => round((float) $ord->saldo_pendiente_usd * $tasaUsd, 2),
+                'estado_financiero' => $ord->estado_financiero,
+            ]);
         }
 
-        $ordenesPendientes = $ordenesQuery->get();
-
-        // Reparaciones listas para cobrar
         $reparacionesPendientes = Reparacion::with(['cliente', 'presupuestos'])
             ->whereIn('estado_financiero', ['Pendiente de Cobro', 'Anticipo Recibido'])
             ->whereIn('estado_tecnico', ['Lista para Entrega', 'Preparada para Devolución'])
             ->orderByDesc('fecha_ingreso')
-            ->get()
-            ->map(function (Reparacion $rep) {
-                $rep->resumen_fin = $this->cajaService->obtenerResumenFinancieroRep($rep);
+            ->get();
 
-                return $rep;
-            })
-            ->filter(fn (Reparacion $rep) => $rep->resumen_fin['saldo_bs'] > 0)
-            ->values();
+        foreach ($reparacionesPendientes as $rep) {
+            $resumenFin = $this->cajaService->obtenerResumenFinancieroRep($rep);
+            if (($resumenFin['saldo_bs'] ?? 0) <= 0) {
+                continue;
+            }
 
-        // Reembolsos autorizados pendientes de ejecución (CU-07 flujo 6c)
+            $ordenesParaCobro->push([
+                'ts' => $rep->fecha_ingreso?->timestamp ?? 0,
+                'codigo' => $rep->codigo_rep,
+                'tipo_ruta' => 'rep',
+                'url_pos' => route('caja.cobros.pos-rep', $rep->codigo_rep),
+                'cliente_nombre' => $rep->cliente?->nombre_razon_social ?? '—',
+                'cliente_doc_tipo' => $rep->cliente?->tipo_documento ?: 'CI',
+                'cliente_doc_num' => $rep->cliente?->ci_nit ?? '—',
+                'tipo_trabajo' => 'Servicio Técnico',
+                'estado_tecnico' => $rep->estado_tecnico,
+                'monto_total_bs' => round((float) $resumenFin['total_bs'], 2),
+                'saldo_pendiente_bs' => round((float) $resumenFin['saldo_bs'], 2),
+                'estado_financiero' => $rep->estado_financiero,
+            ]);
+        }
+
+        $ordenesParaCobro = $ordenesParaCobro->sortByDesc('ts')->values();
+
+        // Reembolsos autorizados pendientes de ejecución
         $reembolsosAutorizados = AutorizacionExcepcional::with(['solicitante', 'administradorResolutor'])
             ->where('tipo_operacion', 'Reembolso')
             ->where('estado', 'Aprobada Pendiente')
             ->orderByDesc('fecha_resolucion')
             ->get();
 
-        // Movimientos del turno actual
-        $movimientosTurno = $turnoAbierto
-            ? CobroPago::with(['salidasComerciales'])
+        // Historial de cobros del turno abierto actual
+        $cobrosRaw = $turnoAbierto
+            ? CobroPago::with(['salidasComerciales', 'ordenMaestra.cliente', 'reparacion.cliente', 'autorizacionExcepcional'])
                 ->where('id_sesion', $turnoAbierto->id_sesion)
                 ->orderByDesc('id_cobro')
                 ->get()
             : collect();
 
+        $cobrosTurno = $cobrosRaw->map(function (CobroPago $c) {
+            $cliente = $c->ordenMaestra?->cliente ?? $c->reparacion?->cliente;
+            $codigoOrden = $c->codigo_ord ?? $c->codigo_rep ?? $c->codigo_rma ?? $c->codigo_aut ?? ('#' . $c->id_cobro);
+            $codigoSal = $c->salidasComerciales->first()?->codigo_sal;
+
+            if ($c->tipo_operacion === 'Reembolso') {
+                $metodoPago = 'Reembolso';
+                $estadoFin = 'Reembolso';
+            } else {
+                $metodos = [];
+                if ((float) $c->monto_usd_fisico > 0) {
+                    $metodos[] = 'USD';
+                }
+                if ((float) $c->monto_bs_efectivo > 0) {
+                    $metodos[] = 'BOB';
+                }
+                if ((float) $c->monto_qr_bs > 0) {
+                    $metodos[] = 'QR';
+                }
+                if ((float) $c->monto_transferencia_bs > 0) {
+                    $metodos[] = 'Transferencia';
+                }
+
+                if (count($metodos) > 1) {
+                    $metodoPago = 'Mixto (' . implode(' + ', $metodos) . ')';
+                } elseif (count($metodos) === 1) {
+                    $metodoPago = match ($metodos[0]) {
+                        'BOB' => 'Efectivo BOB',
+                        'USD' => 'Efectivo USD',
+                        'QR' => 'QR',
+                        'Transferencia' => 'Transferencia',
+                        default => $metodos[0],
+                    };
+                } else {
+                    $metodoPago = 'Efectivo BOB';
+                }
+
+                $estadoFin = $c->ordenMaestra?->estado_financiero
+                    ?? $c->reparacion?->estado_financiero
+                    ?? ($c->tipo_operacion === 'Anticipo' ? 'Anticipo Recibido' : 'Pagada');
+            }
+
+            return [
+                'id_cobro' => $c->id_cobro,
+                'codigo_orden' => $codigoOrden,
+                'codigo_sal' => $codigoSal,
+                'hora' => $c->fecha_hora?->format('H:i') ?? '—',
+                'cliente_nombre' => $cliente?->nombre_razon_social ?? 'Cliente en caja',
+                'cliente_doc_tipo' => $cliente?->tipo_documento ?: 'CI',
+                'cliente_doc_num' => $cliente?->ci_nit ?? '—',
+                'metodo_pago' => $metodoPago,
+                'monto_bs' => (float) $c->total_consolidado_bs,
+                'es_reembolso' => $c->tipo_operacion === 'Reembolso',
+                'estado_financiero' => $estadoFin,
+                'puede_solicitar_reembolso' => $c->tipo_operacion !== 'Reembolso' && ($c->codigo_ord !== null || $c->codigo_rep !== null),
+            ];
+        })->values();
+
+        $countPendientes = $ordenesParaCobro->count();
+        $countHistorial = $cobrosTurno->count();
+
         return view('caja.cobros.index', compact(
+            'tab',
             'turnoAbierto',
             'tasaHoy',
             'tasaVigente',
-            'ordenesPendientes',
-            'reparacionesPendientes',
+            'ordenesParaCobro',
+            'cobrosTurno',
             'reembolsosAutorizados',
-            'movimientosTurno'
+            'countPendientes',
+            'countHistorial'
         ));
     }
 

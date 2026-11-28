@@ -1,278 +1,528 @@
 @extends('layouts.app')
 
-@section('title', 'Cobros y Comprobantes (CU-07) — InfoMeta')
-@section('breadcrumb-parent', 'Panel de Caja')
-@section('breadcrumb-current', 'Cobros y Comprobantes')
+@section('title', ($tab === 'historial' ? 'Historial de Cobros del Turno' : 'Órdenes Listas para Cobro') . ' — InfoMeta')
+@section('breadcrumb-parent', 'Caja')
+@section('breadcrumb-current', $tab === 'historial' ? 'Órdenes y Cobros › Historial del Turno' : 'Órdenes y Cobros')
 
 @section('content')
-    @php
-        $tasaUsd = $tasaVigente ? (float) $tasaVigente->tasa_usd : 0.0;
-    @endphp
+    <style>
+        .cob-page {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
 
-    <div class="page-header">
-        <div class="page-title-group">
-            <span class="page-eyebrow">Punto de Venta y Liquidación ACID · CU-07 · CU-08</span>
-            <h1 class="page-title">Bandeja de Cobros y Comprobantes</h1>
-            <p class="page-subtitle">
-                Turno activo <span class="code-mono">#{{ $turnoAbierto->id_sesion }}</span> ·
-                Tasa USD en solo lectura: <span class="code-mono">Bs. {{ number_format($tasaUsd, 2) }}</span> (Prohibido USDT — RN-09).
-            </p>
+        /* Encabezado + Switch Segmentado */
+        .cob-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .cob-title {
+            font-size: 28px;
+            font-weight: 700;
+            color: #111827;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+        }
+
+        .cob-subtitle {
+            font-size: 15px;
+            color: #6B7280;
+            margin-top: 4px;
+        }
+
+        .cob-segmented {
+            background-color: #E5E7EB;
+            padding: 4px;
+            border-radius: 9px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .cob-seg-link {
+            padding: 8px 14px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #4B5563;
+            text-decoration: none;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .cob-seg-link.active {
+            background-color: #FFFFFF;
+            color: #1E3A5F;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Tarjeta Reembolsos Autorizados */
+        .cob-reem-card {
+            background-color: #FFFBEB;
+            border: 1px solid #FDE68A;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .cob-reem-header {
+            padding: 14px 20px;
+            border-bottom: 1px solid #FDE68A;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .cob-reem-row {
+            padding: 14px 20px;
+            border-bottom: 1px solid #FEF3C7;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .cob-reem-row:last-child {
+            border-bottom: none;
+        }
+
+        /* Tarjeta principal de tabla */
+        .cob-table-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E5E7EB;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(17, 24, 39, 0.03);
+            overflow: hidden;
+        }
+
+        .cob-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .cob-table thead tr {
+            background-color: #F9FAFB;
+            border-bottom: 1px solid #E5E7EB;
+        }
+
+        .cob-table th {
+            padding: 13px 20px;
+            text-align: left;
+            font-size: 12px;
+            font-weight: 600;
+            color: #6B7280;
+            white-space: nowrap;
+        }
+
+        .cob-table td {
+            padding: 16px 20px;
+            border-bottom: 1px solid #F3F4F6;
+            vertical-align: middle;
+        }
+
+        .cob-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .cob-table tbody tr:hover {
+            background-color: #FAFBFD;
+        }
+
+        /* Píldoras */
+        .cob-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 11px;
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .cob-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 99px;
+            flex-shrink: 0;
+        }
+
+        .cob-pill-pending {
+            background-color: rgba(254, 249, 195, 0.45);
+            color: #854D0E;
+        }
+
+        .cob-pill-pending .cob-dot {
+            background-color: #CA8A04;
+        }
+
+        .cob-pill-anticipo {
+            background-color: #FFF4E5;
+            color: #B65D12;
+        }
+
+        .cob-pill-anticipo .cob-dot {
+            background-color: #B65D12;
+        }
+
+        .cob-pill-ok {
+            background-color: #ECFDF3;
+            color: #167647;
+        }
+
+        .cob-pill-ok .cob-dot {
+            background-color: #167647;
+        }
+
+        .cob-pill-danger {
+            background-color: #FEF2F2;
+            color: #B91C1C;
+        }
+
+        .cob-pill-danger .cob-dot {
+            background-color: #B91C1C;
+        }
+
+        /* Botón Procesar Cobro */
+        .cob-btn-pos {
+            height: 40px;
+            padding: 0 16px;
+            border-radius: 7px;
+            background-color: #1E3A5F;
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            transition: background-color 0.15s ease;
+        }
+
+        .cob-btn-pos:hover {
+            background-color: #152B47;
+        }
+
+        .cob-btn-ticket {
+            padding: 8px 14px;
+            border-radius: 7px;
+            background-color: #EFF4FA;
+            color: #1E3A5F;
+            font-size: 12px;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            white-space: nowrap;
+            transition: background-color 0.15s ease;
+        }
+
+        .cob-btn-ticket:hover {
+            background-color: #DCE8F6;
+        }
+
+        .cob-btn-refund {
+            padding: 8px 14px;
+            border-radius: 7px;
+            border: none;
+            background-color: #FEF2F2;
+            color: #B91C1C;
+            font-family: var(--font-sans);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background-color 0.15s ease;
+        }
+
+        .cob-btn-refund:hover {
+            background-color: #FEE2E2;
+        }
+    </style>
+
+    <div class="cob-page">
+        <!-- Encabezado con Switch de Pestañas -->
+        <div class="cob-header">
+            <div>
+                <h1 class="cob-title">
+                    {{ $tab === 'historial' ? 'Historial de Cobros del Turno' : 'Órdenes Listas para Cobro' }}
+                </h1>
+                <p class="cob-subtitle">
+                    {{ $tab === 'historial'
+                        ? 'Consulta comprobantes emitidos, reimprime tickets o gestiona solicitudes de reembolso.'
+                        : 'Selecciona una orden para procesar el pago en caja' }}
+                </p>
+            </div>
+
+            <nav class="cob-segmented" aria-label="Vistas de cobros">
+                <a href="{{ route('caja.cobros', ['tab' => 'pendientes']) }}" class="cob-seg-link {{ $tab === 'pendientes' ? 'active' : '' }}">
+                    Pendientes de Cobro ({{ $countPendientes }})
+                </a>
+                <a href="{{ route('caja.cobros', ['tab' => 'historial']) }}" class="cob-seg-link {{ $tab === 'historial' ? 'active' : '' }}">
+                    Historial del Turno ({{ $countHistorial }})
+                </a>
+            </nav>
         </div>
-        <div class="header-actions">
-            <a href="{{ route('caja.arqueo') }}" class="btn btn-secondary">Ir a Arqueo Diario</a>
-        </div>
+
+        @if (! $tasaHoy)
+            <div class="banner-warning">
+                <strong>Tasa USD diaria pendiente:</strong> El Administrador aún no ha registrado la tasa del día. Contacta a Administración antes de recibir pagos en dólares o cobrar órdenes en USD.
+            </div>
+        @endif
+
+        <!-- Banner/Tarjeta de Reembolsos Autorizados -->
+        @if ($reembolsosAutorizados->isNotEmpty())
+            <section class="cob-reem-card">
+                <div class="cob-reem-header">
+                    <div>
+                        <div style="font-size: 14.5px; font-weight: 700; color: #92400E;">
+                            Reembolsos Autorizados Pendientes de Entrega en Caja
+                        </div>
+                        <div style="font-size: 12px; color: #92400E;">
+                            Autorizaciones aprobadas listas para desembolso único en este turno.
+                        </div>
+                    </div>
+                    <span class="badge badge-warning">{{ $reembolsosAutorizados->count() }} pendientes</span>
+                </div>
+
+                <div>
+                    @foreach ($reembolsosAutorizados as $aut)
+                        @php
+                            $reemPayload = [
+                                'codigo_aut' => $aut->codigo_aut,
+                                'documento_origen' => $aut->documento_origen,
+                                'url_ejecutar' => route('caja.cobros.ejecutar-reembolso', $aut->codigo_aut),
+                            ];
+                        @endphp
+                        <div class="cob-reem-row">
+                            <div style="min-width: 0; flex: 1;">
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span class="code-mono" style="font-weight: 700; color: #92400E;">{{ $aut->codigo_aut }}</span>
+                                    <span style="color: #B45309;">·</span>
+                                    <span class="code-mono" style="font-weight: 600; color: #111827;">{{ $aut->documento_origen }}</span>
+                                </div>
+                                <div style="font-size: 12.5px; color: #78350F; margin-top: 3px;">
+                                    {{ $aut->justificacion_solicitud }}
+                                    @if ($aut->justificacion_decision)
+                                        <span style="color: #92400E;"> — Resolución: {{ $aut->justificacion_decision }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-sm"
+                                style="background: #1E3A5F; color: #FFFFFF; border: none; height: 36px; padding: 0 14px; border-radius: 7px; font-weight: 600;"
+                                data-payload="{{ json_encode($reemPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                onclick="abrirModalEjecutarReembolso(JSON.parse(this.dataset.payload))"
+                            >
+                                Ejecutar Reembolso
+                            </button>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
+        @if ($tab === 'pendientes')
+            <!-- PESTAÑA 1: PENDIENTES DE COBRO -->
+            <section class="cob-table-card">
+                <div class="table-responsive">
+                    <table class="cob-table">
+                        <thead>
+                            <tr>
+                                <th>Nro. Orden</th>
+                                <th>Cliente / NIT</th>
+                                <th>Tipo de Trabajo</th>
+                                <th>Monto Total</th>
+                                <th>Estado Financiero</th>
+                                <th style="text-align: right;">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($ordenesParaCobro as $ord)
+                                <tr>
+                                    <td>
+                                        <span class="code-mono" style="font-size: 14px; font-weight: 600; color: #111827;">
+                                            {{ $ord['codigo'] }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div style="font-size: 14px; font-weight: 500; color: #111827;">{{ $ord['cliente_nombre'] }}</div>
+                                        <div style="font-size: 13px; color: #6B7280; margin-top: 2px;">
+                                            ({{ $ord['cliente_doc_tipo'] }}: {{ $ord['cliente_doc_num'] }})
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div style="font-size: 14px; color: #6B7280;">{{ $ord['tipo_trabajo'] }}</div>
+                                        @if ($ord['tipo_ruta'] === 'rep' && $ord['estado_tecnico'] === 'Lista para Entrega')
+                                            <span class="cob-pill cob-pill-ok" style="margin-top: 4px; padding: 3px 9px; font-size: 11px;">
+                                                <span class="cob-dot"></span>
+                                                <span>Lista para Entrega</span>
+                                            </span>
+                                        @endif
+                                    </td>
+                                    <td style="font-size: 14px; font-weight: 600; color: #111827; white-space: nowrap;">
+                                        Bs. {{ number_format($ord['monto_total_bs'], 2, ',', '.') }}
+                                    </td>
+                                    <td>
+                                        @if ($ord['estado_financiero'] === 'Anticipo Recibido')
+                                            <span class="cob-pill cob-pill-anticipo">
+                                                <span class="cob-dot"></span>
+                                                <span>Anticipo Recibido</span>
+                                            </span>
+                                            <div style="font-size: 11px; font-weight: 600; color: #B65D12; margin-top: 4px;">
+                                                Saldo: Bs. {{ number_format($ord['saldo_pendiente_bs'], 2, ',', '.') }}
+                                            </div>
+                                        @else
+                                            <span class="cob-pill cob-pill-pending">
+                                                <span class="cob-dot"></span>
+                                                <span>Pendiente de Cobro</span>
+                                            </span>
+                                        @endif
+                                    </td>
+                                    <td style="text-align: right;">
+                                        <a href="{{ $ord['url_pos'] }}" class="cob-btn-pos">
+                                            <span>{{ $ord['estado_financiero'] === 'Anticipo Recibido' ? 'Cobrar Saldo' : 'Procesar Cobro' }}</span>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                                                <polyline points="12 5 19 12 12 19"></polyline>
+                                            </svg>
+                                        </a>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" style="text-align: center; padding: 42px 20px; color: #6B7280;">
+                                        <div style="font-size: 15px; font-weight: 600; color: #111827;">Sin órdenes pendientes de cobro</div>
+                                        <div style="font-size: 13px; margin-top: 4px;">Cuando Preventa confirme una nueva orden o Taller concluya una reparación con costo, aparecerá aquí automáticamente.</div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @else
+            <!-- PESTAÑA 2: HISTORIAL DEL TURNO -->
+            <section class="cob-table-card">
+                <div class="table-responsive">
+                    <table class="cob-table">
+                        <thead>
+                            <tr>
+                                <th>Orden / Salida</th>
+                                <th>Cliente / CI</th>
+                                <th>Método de Pago</th>
+                                <th>Monto Cobrado</th>
+                                <th>Estado Financiero</th>
+                                <th style="text-align: right;">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($cobrosTurno as $c)
+                                @php
+                                    $solReemPayload = [
+                                        'documento_origen' => $c['codigo_orden'],
+                                        'cliente_nombre' => $c['cliente_nombre'],
+                                        'monto_bs' => number_format($c['monto_bs'], 2, ',', '.'),
+                                    ];
+                                @endphp
+                                <tr>
+                                    <td>
+                                        <div class="code-mono" style="font-size: 14px; font-weight: 700; color: #111827;">
+                                            {{ $c['codigo_orden'] }}
+                                        </div>
+                                        <div style="font-size: 11px; color: #6B7280; margin-top: 2px;">
+                                            @if ($c['codigo_sal'])
+                                                <span class="code-mono">{{ $c['codigo_sal'] }}</span> · {{ $c['hora'] }}
+                                            @else
+                                                Cobro #{{ $c['id_cobro'] }} · {{ $c['hora'] }}
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div style="font-size: 14px; color: #111827;">{{ $c['cliente_nombre'] }}</div>
+                                        <div style="font-size: 12px; color: #6B7280; margin-top: 2px;">
+                                            {{ $c['cliente_doc_tipo'] }}: {{ $c['cliente_doc_num'] }}
+                                        </div>
+                                    </td>
+                                    <td style="font-size: 13px; color: #4B5563;">{{ $c['metodo_pago'] }}</td>
+                                    <td style="font-size: 14px; font-weight: 700; color: {{ $c['es_reembolso'] ? '#B91C1C' : '#111827' }}; white-space: nowrap;">
+                                        {{ $c['es_reembolso'] ? '-' : '' }}Bs. {{ number_format($c['monto_bs'], 2, ',', '.') }}
+                                    </td>
+                                    <td>
+                                        @if ($c['estado_financiero'] === 'Reembolso')
+                                            <span class="cob-pill cob-pill-danger">
+                                                <span class="cob-dot"></span>
+                                                <span>Reembolso</span>
+                                            </span>
+                                        @elseif ($c['estado_financiero'] === 'Anticipo Recibido')
+                                            <span class="cob-pill cob-pill-anticipo">
+                                                <span class="cob-dot"></span>
+                                                <span>Anticipo Recibido</span>
+                                            </span>
+                                        @else
+                                            <span class="cob-pill cob-pill-ok">
+                                                <span class="cob-dot"></span>
+                                                <span>{{ $c['estado_financiero'] }}</span>
+                                            </span>
+                                        @endif
+                                    </td>
+                                    <td style="text-align: right;">
+                                        <div style="display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end;">
+                                            <a
+                                                href="{{ route('caja.comprobantes.show', $c['id_cobro']) }}"
+                                                target="_blank"
+                                                rel="noopener"
+                                                class="cob-btn-ticket"
+                                            >
+                                                Ver Ticket
+                                            </a>
+
+                                            @if ($c['puede_solicitar_reembolso'])
+                                                <button
+                                                    type="button"
+                                                    class="cob-btn-refund"
+                                                    data-payload="{{ json_encode($solReemPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                                    onclick="abrirModalSolicitarReembolso(JSON.parse(this.dataset.payload))"
+                                                >
+                                                    Solicitar Reembolso
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" style="text-align: center; padding: 42px 20px; color: #6B7280;">
+                                        <div style="font-size: 15px; font-weight: 600; color: #111827;">Aún no se registran cobros en este turno</div>
+                                        <div style="font-size: 13px; margin-top: 4px;">Los comprobantes emitidos durante la sesión #{{ $turnoAbierto->id_sesion }} se listarán aquí.</div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
     </div>
 
-    @if (! $tasaHoy)
-        <div class="banner-warning">
-            <strong>Tasa USD diaria no configurada (CU-14 flujo 4a):</strong> Contacta al Administrador para fijar la tasa de hoy antes de procesar cobros en USD o sobre órdenes en dólares.
-        </div>
-    @endif
-
-    <!-- Reembolsos Autorizados Pendientes (CU-07 flujo 6c) -->
-    @if ($reembolsosAutorizados->isNotEmpty())
-        <section class="card" style="border-color: var(--warning-border);">
-            <div class="toolbar" style="background: var(--warning-bg);">
-                <div>
-                    <span class="cell-main" style="font-size: 15px; color: var(--warning-text);">Reembolsos Autorizados Pendientes de Ejecución</span>
-                    <span class="cell-sub" style="color: var(--warning-text);">Autorizaciones AUT en estado «Aprobada Pendiente» listas para desembolso único.</span>
-                </div>
-                <span class="badge badge-warning">{{ $reembolsosAutorizados->count() }} pendientes</span>
-            </div>
-            <div class="table-responsive">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Código AUT</th>
-                            <th>Doc. Origen</th>
-                            <th>Justificación / Decisión Admin</th>
-                            <th style="text-align: right;">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($reembolsosAutorizados as $aut)
-                            <tr>
-                                <td><span class="code-mono">{{ $aut->codigo_aut }}</span></td>
-                                <td><span class="code-mono">{{ $aut->documento_origen }}</span></td>
-                                <td>
-                                    <span class="cell-main">{{ $aut->justificacion_solicitud }}</span>
-                                    @if ($aut->justificacion_decision)
-                                        <span class="cell-sub">Admin: {{ $aut->justificacion_decision }}</span>
-                                    @endif
-                                </td>
-                                <td style="text-align: right;">
-                                    <button
-                                        type="button"
-                                        class="btn btn-primary btn-sm"
-                                        onclick="abrirModalReembolso('{{ $aut->codigo_aut }}', '{{ $aut->documento_origen }}')"
-                                    >
-                                        Ejecutar Reembolso Autorizado
-                                    </button>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    @endif
-
-    <!-- Órdenes Maestras listas para cobrar -->
-    <section class="card">
-        <form method="GET" action="{{ route('caja.cobros') }}" class="toolbar">
-            <div>
-                <span class="cell-main" style="font-size: 15px;">Órdenes Comerciales por Cobrar (ORD)</span>
-                <span class="cell-sub">Ventas directas y ensamblajes con saldo pendiente.</span>
-            </div>
-            <div class="toolbar-filters">
-                <input
-                    type="text"
-                    name="buscar"
-                    value="{{ request('buscar') }}"
-                    class="input-control"
-                    style="width: 260px;"
-                    placeholder="Buscar ORD, cliente o CI/NIT..."
-                />
-                <button type="submit" class="btn btn-secondary">Buscar</button>
-            </div>
-        </form>
-
-        <div class="table-responsive">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Código ORD</th>
-                        <th>Cliente</th>
-                        <th>Modalidad</th>
-                        <th>Total USD</th>
-                        <th>Saldo Exigible</th>
-                        <th>Estado Financiero</th>
-                        <th style="text-align: right;">Acción</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($ordenesPendientes as $ord)
-                        @php
-                            $saldoBs = round((float) $ord->saldo_pendiente_usd * $tasaUsd, 2);
-                        @endphp
-                        <tr>
-                            <td><span class="code-mono">{{ $ord->codigo_ord }}</span></td>
-                            <td>
-                                <span class="cell-main">{{ $ord->cliente?->nombre_razon_social }}</span>
-                                <span class="cell-sub">CI/NIT: {{ $ord->cliente?->ci_nit }}</span>
-                            </td>
-                            <td>
-                                <span class="badge {{ $ord->tipo_orden === 'Ensamblaje' ? 'badge-info' : 'badge-neutral' }}">
-                                    {{ $ord->tipo_orden }}
-                                </span>
-                            </td>
-                            <td><span class="code-mono">$us {{ number_format((float) $ord->total_usd, 2) }}</span></td>
-                            <td>
-                                <span class="cell-main">$us {{ number_format((float) $ord->saldo_pendiente_usd, 2) }}</span>
-                                <span class="cell-sub">Bs. {{ number_format($saldoBs, 2) }}</span>
-                            </td>
-                            <td>
-                                <span class="badge {{ $ord->estado_financiero === 'Anticipo Recibido' ? 'badge-info' : 'badge-warning' }}">
-                                    {{ $ord->estado_financiero }}
-                                </span>
-                            </td>
-                            <td style="text-align: right;">
-                                <a href="{{ route('caja.cobros.pos-orden', $ord->codigo_ord) }}" class="btn btn-primary btn-sm">
-                                    Abrir POS Cobro
-                                </a>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">
-                                No existen órdenes comerciales pendientes de cobro en este momento.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    <!-- Reparaciones listas para cobrar -->
-    @if ($reparacionesPendientes->isNotEmpty())
-        <section class="card">
-            <div class="toolbar">
-                <div>
-                    <span class="cell-main" style="font-size: 15px;">Reparaciones de Taller Listas para Cobro (REP)</span>
-                    <span class="cell-sub">Equipos en estado Lista para Entrega o Preparada para Devolución con saldo pendiente.</span>
-                </div>
-            </div>
-            <div class="table-responsive">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Código REP</th>
-                            <th>Cliente</th>
-                            <th>Equipo</th>
-                            <th>Saldo Bs.</th>
-                            <th>Estado Técnico</th>
-                            <th style="text-align: right;">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($reparacionesPendientes as $rep)
-                            <tr>
-                                <td><span class="code-mono">{{ $rep->codigo_rep }}</span></td>
-                                <td><span class="cell-main">{{ $rep->cliente?->nombre_razon_social }}</span></td>
-                                <td>{{ $rep->equipo_descripcion }}</td>
-                                <td><span class="code-mono">Bs. {{ number_format($rep->resumen_fin['saldo_bs'], 2) }}</span></td>
-                                <td><span class="badge badge-info">{{ $rep->estado_tecnico }}</span></td>
-                                <td style="text-align: right;">
-                                    <a href="{{ route('caja.cobros.pos-rep', $rep->codigo_rep) }}" class="btn btn-primary btn-sm">
-                                        Abrir POS Cobro
-                                    </a>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    @endif
-
-    <!-- Historial de cobros del turno actual -->
-    <section class="card">
-        <div class="toolbar">
-            <div>
-                <span class="cell-main" style="font-size: 15px;">Movimientos Registrados en este Turno</span>
-                <span class="cell-sub">Cobros y reembolsos procesados durante la sesión #{{ $turnoAbierto->id_sesion }}.</span>
-            </div>
-            <span class="badge badge-neutral">{{ $movimientosTurno->count() }} movimientos</span>
-        </div>
-
-        <div class="table-responsive">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Recibo</th>
-                        <th>Hora</th>
-                        <th>Documento</th>
-                        <th>Operación</th>
-                        <th>Consolidado Bs.</th>
-                        <th>Salida SAL</th>
-                        <th style="text-align: right;">Ticket 80 mm</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($movimientosTurno as $mov)
-                        @php
-                            $sal = $mov->salidasComerciales->first();
-                            $docRef = $mov->codigo_ord ?? $mov->codigo_rep ?? $mov->codigo_rma ?? $mov->codigo_aut;
-                        @endphp
-                        <tr>
-                            <td><span class="code-mono">#{{ $mov->id_cobro }}</span></td>
-                            <td><span class="code-mono">{{ $mov->fecha_hora->format('H:i') }}</span></td>
-                            <td><span class="code-mono">{{ $docRef }}</span></td>
-                            <td>
-                                <span class="badge {{ $mov->tipo_operacion === 'Reembolso' ? 'badge-danger' : ($mov->tipo_operacion === 'Anticipo' ? 'badge-info' : 'badge-success') }}">
-                                    {{ $mov->tipo_operacion }}
-                                </span>
-                            </td>
-                            <td>
-                                <span class="code-mono" style="color: {{ $mov->tipo_operacion === 'Reembolso' ? 'var(--danger-text)' : 'var(--text-primary)' }};">
-                                    {{ $mov->tipo_operacion === 'Reembolso' ? '-' : '' }}Bs. {{ number_format((float) $mov->total_consolidado_bs, 2) }}
-                                </span>
-                            </td>
-                            <td>
-                                @if ($sal)
-                                    <span class="badge badge-success code-mono">{{ $sal->codigo_sal }}</span>
-                                @else
-                                    <span class="cell-sub">—</span>
-                                @endif
-                            </td>
-                            <td style="text-align: right;">
-                                <a href="{{ route('caja.comprobantes.show', $mov->id_cobro) }}" class="btn btn-secondary btn-sm">
-                                    Ver / Imprimir Ticket
-                                </a>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">
-                                Aún no se registraron cobros en este turno.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </section>
-
     <!-- MODAL EJECUTAR REEMBOLSO AUTORIZADO -->
-    <div id="modalEjecutarReembolso" class="modal-backdrop">
+    <div id="modalEjecutarReembolso" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesCobro()">
         <div class="modal-card">
             <div class="modal-header">
                 <div>
                     <h2 class="modal-title">Ejecutar Reembolso <span id="reem_codigo_aut" class="code-mono"></span></h2>
                     <p id="reem_sub" class="cell-sub"></p>
                 </div>
-                <button type="button" class="modal-close" onclick="cerrarModalReembolso()">×</button>
+                <button type="button" class="modal-close" onclick="cerrarModalesCobro()">×</button>
             </div>
 
             <form id="formEjecutarReembolso" method="POST" action="" style="display: flex; flex-direction: column; gap: 14px;">
@@ -302,8 +552,49 @@
                     <input type="text" name="referencia_electronica" class="input-control code-mono" placeholder="Nro. comprobante bancario" />
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="cerrarModalReembolso()">Cancelar</button>
+                    <button type="button" class="btn btn-secondary" onclick="cerrarModalesCobro()">Cancelar</button>
                     <button type="submit" class="btn btn-primary">Confirmar Desembolso</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL SOLICITAR REEMBOLSO -->
+    <div id="modalSolicitarReembolso" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesCobro()">
+        <div class="modal-card" style="max-width: 520px;">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title">Solicitar Reembolso <span id="sol_reem_doc" class="code-mono"></span></h2>
+                    <p id="sol_reem_sub" class="cell-sub"></p>
+                </div>
+                <button type="button" class="modal-close" onclick="cerrarModalesCobro()">×</button>
+            </div>
+
+            <form method="POST" action="{{ route('caja.cobros.solicitar-reembolso') }}" style="display: flex; flex-direction: column; gap: 14px;">
+                @csrf
+                <input type="hidden" id="sol_reem_input_doc" name="documento_origen" value="" />
+
+                <div class="banner-info" style="font-size: 12.5px;">
+                    La solicitud será enviada al Administrador para su evaluación y autorización antes de poder entregar el reembolso en caja.
+                </div>
+
+                <div class="form-group">
+                    <label for="sol_reem_just" class="form-label">Justificación de la solicitud (obligatoria) *</label>
+                    <textarea
+                        id="sol_reem_just"
+                        name="justificacion_solicitud"
+                        rows="3"
+                        class="input-control"
+                        style="height: auto; padding: 10px 12px;"
+                        placeholder="Describe el motivo de la devolución o reembolso solicitado por el cliente..."
+                        minlength="10"
+                        required
+                    ></textarea>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="cerrarModalesCobro()">Cancelar</button>
+                    <button type="submit" class="btn" style="background: #B91C1C; color: #FFFFFF; border: none;">Enviar Solicitud</button>
                 </div>
             </form>
         </div>
@@ -312,17 +603,30 @@
 
 @push('scripts')
 <script>
-    const baseReembolsoUrl = "{{ url('/caja/cobros/reembolsos') }}";
-
-    function abrirModalReembolso(codigoAut, docOrigen) {
-        document.getElementById('reem_codigo_aut').textContent = codigoAut;
-        document.getElementById('reem_sub').textContent = `Documento origen: ${docOrigen} (Uso único)`;
-        document.getElementById('formEjecutarReembolso').action = `${baseReembolsoUrl}/${encodeURIComponent(codigoAut)}/ejecutar`;
+    function abrirModalEjecutarReembolso(data) {
+        cerrarModalesCobro();
+        document.getElementById('reem_codigo_aut').textContent = data.codigo_aut;
+        document.getElementById('reem_sub').textContent = `Documento origen: ${data.documento_origen} (Uso único)`;
+        document.getElementById('formEjecutarReembolso').action = data.url_ejecutar;
         document.getElementById('modalEjecutarReembolso').classList.add('open');
     }
 
-    function cerrarModalReembolso() {
-        document.getElementById('modalEjecutarReembolso').classList.remove('open');
+    function abrirModalSolicitarReembolso(data) {
+        cerrarModalesCobro();
+        document.getElementById('sol_reem_doc').textContent = data.documento_origen;
+        document.getElementById('sol_reem_sub').textContent = `Cliente: ${data.cliente_nombre} · Cobro registrado: Bs. ${data.monto_bs}`;
+        document.getElementById('sol_reem_input_doc').value = data.documento_origen;
+        document.getElementById('sol_reem_just').value = '';
+        document.getElementById('modalSolicitarReembolso').classList.add('open');
     }
+
+    function cerrarModalesCobro() {
+        document.getElementById('modalEjecutarReembolso').classList.remove('open');
+        document.getElementById('modalSolicitarReembolso').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') cerrarModalesCobro();
+    });
 </script>
 @endpush

@@ -11,6 +11,8 @@ use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class RecepcionRepController extends Controller
@@ -48,38 +50,63 @@ class RecepcionRepController extends Controller
     {
         $datos = $request->validate([
             'id_cliente' => ['required', 'exists:cliente,id_cliente'],
-            'equipo_descripcion' => ['required', 'string', 'max:255'],
-            'accesorios_recibidos' => ['nullable', 'string', 'max:1000'],
+            'tipo_equipo' => ['required', Rule::in(['PC de escritorio', 'Laptop', 'Otro'])],
+            'marca' => ['required', 'string', 'max:80'],
+            'modelo' => ['required', 'string', 'max:120'],
+            'numero_serie_equipo' => ['nullable', 'string', 'max:80'],
             'falla_reportada' => ['required', 'string', 'min:5', 'max:2000'],
-            'fotos_recepcion' => ['nullable', 'array', 'max:5'],
-            'fotos_recepcion.*' => ['image', 'max:15360'],
+            'estado_fisico_inicial' => ['required', 'string', 'min:3', 'max:1000'],
+            'accesorios_recibidos' => ['required', 'string', 'max:1000'],
+            'fotos' => ['nullable', 'array', 'max:5'],
+            'fotos.*' => ['image', 'max:15360'],
         ], [
             'id_cliente.required' => 'Selecciona o registra el cliente propietario del equipo.',
-            'equipo_descripcion.required' => 'Describe el equipo recibido (tipo, marca, modelo y S/N si aplica).',
+            'tipo_equipo.required' => 'Selecciona el tipo de equipo recibido.',
+            'marca.required' => 'Ingresa la marca del equipo.',
+            'modelo.required' => 'Ingresa el modelo del equipo.',
             'falla_reportada.required' => 'Registra la falla reportada por el cliente.',
+            'estado_fisico_inicial.required' => 'Describe el estado físico inicial del equipo.',
+            'accesorios_recibidos.required' => 'Indica los accesorios entregados (o escribe "Ninguno").',
         ]);
+
+        $tipo = trim($datos['tipo_equipo']);
+        $marca = trim($datos['marca']);
+        $modelo = trim($datos['modelo']);
+        $sn = trim((string) ($datos['numero_serie_equipo'] ?? ''));
+
+        $equipoDescripcion = Str::limit(
+            "{$tipo} · {$marca} {$modelo}" . ($sn !== '' ? " (S/N: {$sn})" : ''),
+            255,
+            ''
+        );
+
+        $accesoriosEstructurados = 'Estado físico inicial: ' . trim($datos['estado_fisico_inicial'])
+            . ' | Accesorios: ' . trim($datos['accesorios_recibidos']);
 
         try {
             $reparacion = $this->reparacionService->registrarRecepcion(
                 Auth::user(),
                 [
                     'id_cliente' => (int) $datos['id_cliente'],
-                    'equipo_descripcion' => $datos['equipo_descripcion'],
-                    'accesorios_recibidos' => $datos['accesorios_recibidos'] ?? null,
-                    'falla_reportada' => $datos['falla_reportada'],
+                    'equipo_descripcion' => $equipoDescripcion,
+                    'accesorios_recibidos' => $accesoriosEstructurados,
+                    'falla_reportada' => trim($datos['falla_reportada']),
                 ],
-                $request->file('fotos_recepcion', [])
+                $request->file('fotos', [])
             );
         } catch (DomainException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        $cliente = Cliente::find((int) $datos['id_cliente']);
+
         return redirect()
-            ->route('preventa.reparaciones.comprobante', $reparacion->codigo_rep)
-            ->with(
-                'success',
-                "Orden de servicio técnico {$reparacion->codigo_rep} registrada e ingresada directamente a Taller para diagnóstico (RN-04)."
-            );
+            ->route('preventa.reparaciones')
+            ->with('rep_creada', [
+                'codigo_rep' => $reparacion->codigo_rep,
+                'cliente' => $cliente?->nombre_razon_social ?? '',
+                'equipo' => "{$marca} · {$modelo}",
+            ]);
     }
 
     public function comprobante(Reparacion $reparacion): View

@@ -75,23 +75,35 @@ class RmaService
      */
     public function crearRma(Usuario $admin, array $datos): GarantiaRma
     {
-        $sn = strtoupper(trim($datos['numero_serie_defectuoso']));
+        $snRaw = strtoupper(trim((string) ($datos['numero_serie_defectuoso'] ?? '')));
         $origen = $datos['origen'];
 
-        return DB::transaction(function () use ($admin, $datos, $sn, $origen): GarantiaRma {
-            $duplicadoActivo = GarantiaRma::where('numero_serie_defectuoso', $sn)
-                ->where('estado', '!=', 'Cerrado')
-                ->lockForUpdate()
-                ->first();
+        return DB::transaction(function () use ($admin, $datos, $snRaw, $origen): GarantiaRma {
+            $producto = Producto::where('sku', $datos['sku'])->lockForUpdate()->firstOrFail();
 
-            if ($duplicadoActivo !== null) {
-                throw new DomainException(
-                    "El número de serie {$sn} ya tiene un expediente RMA activo ({$duplicadoActivo->codigo_rma} — {$duplicadoActivo->estado})."
-                );
+            if ($snRaw === '' && $producto->requiere_serie) {
+                throw new DomainException("El producto {$producto->nombre} requiere un número de serie (S/N) obligatorio.");
             }
 
-            $producto = Producto::where('sku', $datos['sku'])->lockForUpdate()->firstOrFail();
-            $unidad = UnidadSerializada::where('numero_serie', $sn)->lockForUpdate()->first();
+            $sn = $snRaw !== '' ? $snRaw : 'SIN S/N';
+            $tieneSnReal = $sn !== 'SIN S/N';
+
+            if ($tieneSnReal) {
+                $duplicadoActivo = GarantiaRma::where('numero_serie_defectuoso', $sn)
+                    ->where('estado', '!=', 'Cerrado')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($duplicadoActivo !== null) {
+                    throw new DomainException(
+                        "El número de serie {$sn} ya tiene un expediente RMA activo ({$duplicadoActivo->codigo_rma} — {$duplicadoActivo->estado})."
+                    );
+                }
+            }
+
+            $unidad = $tieneSnReal
+                ? UnidadSerializada::where('numero_serie', $sn)->lockForUpdate()->first()
+                : null;
 
             if ($unidad !== null && $unidad->sku !== $producto->sku) {
                 throw new DomainException("El S/N {$sn} está registrado bajo el SKU {$unidad->sku}, no {$producto->sku}.");
@@ -168,17 +180,23 @@ class RmaService
     }
 
     /**
-     * Registra el envío físico de la pieza al proveedor mayorista.
+     * Registra el envío físico de la pieza al proveedor mayorista y deja traza en bitácora.
      */
-    public function registrarEnvioProveedor(Usuario $admin, GarantiaRma $rma, string $referenciaReclamo): void
-    {
+    public function registrarEnvioProveedor(
+        Usuario $admin,
+        GarantiaRma $rma,
+        string $referenciaReclamo,
+        ?int $idProveedor = null,
+        ?string $observaciones = null
+    ): void {
         $refLimpia = trim($referenciaReclamo);
         if ($refLimpia === '') {
             throw new DomainException('Ingresa el código o guía de reclamo del proveedor.');
         }
 
-        DB::transaction(function () use ($rma, $refLimpia): void {
-            $rmaBloqueado = GarantiaRma::where('codigo_rma', $rma->codigo_rma)
+        DB::transaction(function () use ($admin, $rma, $refLimpia, $idProveedor, $observaciones): void {
+            $rmaBloqueado = GarantiaRma::with('proveedor')
+                ->where('codigo_rma', $rma->codigo_rma)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -186,14 +204,42 @@ class RmaService
                 throw new DomainException("Solo se puede despachar al proveedor desde «En Cuarentena» (actual: {$rmaBloqueado->estado}).");
             }
 
-            $rmaBloqueado->update([
+            $actualizacion = [
                 'referencia_reclamo' => $refLimpia,
                 'estado' => 'En Gestión con Proveedor',
-            ]);
+            ];
+
+            if ($idProveedor !== null) {
+                $actualizacion['id_proveedor'] = $idProveedor;
+            }
+
+            $obsLimpia = trim((string) ($observaciones ?? ''));
+            if ($obsLimpia !== '') {
+                $previa = trim((string) ($rmaBloqueado->evaluacion_tecnica ?? ''));
+                $linea = '[Envío a proveedor · ' . now()->format('d/m/Y H:i') . '] ' . $obsLimpia;
+                $actualizacion['evaluacion_tecnica'] = $previa !== '' ? ($previa . "\n" . $linea) : $linea;
+            }
+
+            $rmaBloqueado->update($actualizacion);
+            $rmaBloqueado->load('proveedor');
 
             UnidadSerializada::where('numero_serie', $rmaBloqueado->numero_serie_defectuoso)
                 ->where('codigo_rma', $rmaBloqueado->codigo_rma)
                 ->update(['estado' => 'En Gestión con Proveedor']);
+
+            $producto = Producto::where('sku', $rmaBloqueado->sku)->first();
+            $stockActual = (int) ($producto?->stock_fisico ?? 0);
+
+            $this->bitacoraService->registrar(
+                usuario: $admin,
+                tipoMovimiento: 'Cuarentena RMA',
+                sku: $rmaBloqueado->sku,
+                cantidadVariacion: 0,
+                stockFisicoAnterior: $stockActual,
+                stockFisicoNuevo: $stockActual,
+                documentoOrigen: $rmaBloqueado->codigo_rma,
+                justificacion: 'Envío de unidad a proveedor (' . ($rmaBloqueado->proveedor?->razon_social ?? 'Proveedor') . ", Ref. {$refLimpia}). Estado: En Gestión con Proveedor."
+            );
         });
     }
 
@@ -330,7 +376,7 @@ class RmaService
             $producto = Producto::where('sku', $rmaBloqueado->sku)->lockForUpdate()->firstOrFail();
 
             if ($dictamen === 'Rechazado' || $resolucion === 'Devolución sin solución favorable') {
-                // Queda Resuelto para que CU-19 devuelva la pieza original al cliente (restando cuarentena al entregar)
+                // Queda Resuelto para devolver la pieza original al cliente sin sumar a stock vendible
                 $nuevoCuarentena = $rmaBloqueado->origen === 'Stock Propio'
                     ? max(0, (int) $producto->stock_cuarentena - 1)
                     : (int) $producto->stock_cuarentena;
@@ -343,6 +389,17 @@ class RmaService
                     'evaluacion_tecnica' => $datos['evaluacion_tecnica'] ?? $rmaBloqueado->evaluacion_tecnica,
                     'estado' => 'Resuelto',
                 ]);
+
+                $this->bitacoraService->registrar(
+                    usuario: $admin,
+                    tipoMovimiento: 'Cuarentena RMA',
+                    sku: $producto->sku,
+                    cantidadVariacion: 0,
+                    stockFisicoAnterior: (int) $producto->stock_fisico,
+                    stockFisicoNuevo: (int) $producto->stock_fisico,
+                    documentoOrigen: $rmaBloqueado->codigo_rma,
+                    justificacion: "Dictamen de proveedor rechazado en {$rmaBloqueado->codigo_rma}. Expediente habilitado para devolución al cliente sin alterar stock vendible."
+                );
 
                 return;
             }
@@ -404,11 +461,22 @@ class RmaService
                         justificacion: "Reingreso a stock vendible por resolución favorable de proveedor en RMA de Stock Propio ({$rmaBloqueado->codigo_rma})."
                     );
                 } else {
-                    // Devolución de Cliente: sale de cuarentena y queda lista para entregar al cliente en CU-19
+                    // Devolución de Cliente: sale de cuarentena y queda lista para entregar al cliente sin alterar stock vendible
                     $producto->update(['stock_cuarentena' => $nuevoCuarentena]);
                     UnidadSerializada::where('numero_serie', $rmaBloqueado->numero_serie_defectuoso)
                         ->where('codigo_rma', $rmaBloqueado->codigo_rma)
                         ->update(['estado' => $resolucion === 'Reemplazo' ? 'Reemplazada' : 'Vendida/Instalada']);
+
+                    $this->bitacoraService->registrar(
+                        usuario: $admin,
+                        tipoMovimiento: 'Cuarentena RMA',
+                        sku: $producto->sku,
+                        cantidadVariacion: 0,
+                        stockFisicoAnterior: $anteriorFisico,
+                        stockFisicoNuevo: $anteriorFisico,
+                        documentoOrigen: $rmaBloqueado->codigo_rma,
+                        justificacion: "Respuesta favorable de proveedor ({$resolucion}) en {$rmaBloqueado->codigo_rma}, S/N sustituto: {$snReemplazo}. Unidad vinculada para entrega al cliente sin ingresar a stock vendible."
+                    );
                 }
 
                 $rmaBloqueado->update([
@@ -446,6 +514,17 @@ class RmaService
                         "Reembolso al cliente derivado de Nota de Crédito de proveedor en {$rmaBloqueado->codigo_rma}."
                     );
                 }
+
+                $this->bitacoraService->registrar(
+                    usuario: $admin,
+                    tipoMovimiento: 'Cuarentena RMA',
+                    sku: $producto->sku,
+                    cantidadVariacion: 0,
+                    stockFisicoAnterior: (int) $producto->stock_fisico,
+                    stockFisicoNuevo: (int) $producto->stock_fisico,
+                    documentoOrigen: $rmaBloqueado->codigo_rma,
+                    justificacion: "Resolución por Nota de Crédito del proveedor registrada en {$rmaBloqueado->codigo_rma}. Sin modificación de stock vendible."
+                );
             }
         });
     }

@@ -90,12 +90,18 @@ Route::prefix('admin')
 
         // CU-12: Gestión de Cuarentena y Garantías RMA
         Route::get('/rma', [RmaController::class, 'index'])->name('rma');
+        Route::get('/rma/exportar', [RmaController::class, 'exportar'])->name('rma.exportar');
         Route::get('/rma/trazabilidad', [RmaController::class, 'trazabilidad'])->name('rma.trazabilidad');
         Route::post('/rma', [RmaController::class, 'store'])->name('rma.store');
         Route::get('/rma/{rma}', [RmaController::class, 'show'])->name('rma.show');
+        Route::get('/rma/{rma}/reporte-pdf', [RmaController::class, 'reportePdf'])->name('rma.reporte-pdf');
+        Route::patch('/rma/{rma}/seguimiento', [RmaController::class, 'actualizarSeguimiento'])->name('rma.seguimiento');
         Route::post('/rma/{rma}/enviar-proveedor', [RmaController::class, 'enviarProveedor'])->name('rma.enviar-proveedor');
         Route::post('/rma/{rma}/dictamen', [RmaController::class, 'dictamen'])->name('rma.dictamen');
+        Route::post('/rma/{rma}/registrar-respuesta', [RmaController::class, 'registrarRespuesta'])->name('rma.registrar-respuesta');
         Route::post('/rma/{rma}/solicitar-aut', [RmaController::class, 'solicitarAut'])->name('rma.solicitar-aut');
+        Route::post('/rma/{rma}/solicitar-reemplazo', [RmaController::class, 'solicitarReemplazo'])->name('rma.solicitar-reemplazo');
+        Route::post('/rma/{rma}/preparar-entrega', [RmaController::class, 'prepararEntrega'])->name('rma.preparar-entrega');
         Route::post('/rma/{rma}/reemplazo-aut/{autorizacion}', [RmaController::class, 'ejecutarReemplazoAut'])->name('rma.reemplazo-aut');
         Route::post('/rma/{rma}/cerrar', [RmaController::class, 'cerrar'])->name('rma.cerrar');
 

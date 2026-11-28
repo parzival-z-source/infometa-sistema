@@ -25,7 +25,7 @@
         'Administrador' => 'Panel de Administrador',
         'Asesor de Ventas' => 'Ventas',
         'Cajero' => 'Caja',
-        'Técnico de Ensamblaje' => 'Panel de Taller',
+        'Técnico de Ensamblaje' => 'Módulo técnico',
         default => 'InfoMeta',
     };
 @endphp
@@ -220,11 +220,56 @@
                 </nav>
             @elseif ($rolNombre === 'Técnico de Ensamblaje')
                 <nav class="nav-group">
-                    <div class="nav-group-title">Taller Técnico</div>
-                    <a href="{{ route('taller.dashboard') }}" class="nav-item {{ request()->routeIs('taller.dashboard') ? 'active' : '' }}">Resumen de Taller</a>
-                    <a href="{{ route('taller.ensamblajes') }}" class="nav-item {{ request()->routeIs('taller.ensamblajes*') ? 'active' : '' }}">Tablero Kanban Ensamblajes</a>
-                    <a href="{{ route('taller.reparaciones') }}" class="nav-item {{ request()->routeIs('taller.reparaciones*') ? 'active' : '' }}">Diagnóstico y Reparaciones (REP)</a>
-                    <a href="{{ route('taller.sop') }}" class="nav-item {{ request()->routeIs('taller.sop*') ? 'active' : '' }}">Manuales y Guías (SOP)</a>
+                    <div class="nav-group-title">ESPACIO DE TRABAJO</div>
+
+                    <a href="{{ route('taller.dashboard') }}" class="nav-item {{ request()->routeIs('taller.dashboard') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                            </svg>
+                            <span>Tablero de Órdenes</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('taller.ensamblajes') }}" class="nav-item {{ request()->routeIs('taller.ensamblajes*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                                <rect x="9" y="9" width="6" height="6"></rect>
+                                <line x1="9" y1="1" x2="9" y2="4"></line>
+                                <line x1="15" y1="1" x2="15" y2="4"></line>
+                                <line x1="9" y1="20" x2="9" y2="23"></line>
+                                <line x1="15" y1="20" x2="15" y2="23"></line>
+                                <line x1="20" y1="9" x2="23" y2="9"></line>
+                                <line x1="20" y1="14" x2="23" y2="14"></line>
+                                <line x1="1" y1="9" x2="4" y2="9"></line>
+                                <line x1="1" y1="14" x2="4" y2="14"></line>
+                            </svg>
+                            <span>Ensamblajes</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('taller.reparaciones') }}" class="nav-item {{ request()->routeIs('taller.reparaciones*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                            </svg>
+                            <span>Servicio Técnico</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('taller.sop') }}" class="nav-item {{ request()->routeIs('taller.sop*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                            </svg>
+                            <span>Manuales/Guías</span>
+                        </span>
+                    </a>
                 </nav>
             @endif
         </div>
@@ -267,7 +312,7 @@
                 </button>
                 <div class="breadcrumbs">
                     <span class="breadcrumb-muted">@yield('breadcrumb-parent', $panelRaiz)</span>
-                    <span class="breadcrumb-sep">{{ in_array($rolNombre, ['Asesor de Ventas', 'Cajero'], true) ? '›' : '/' }}</span>
+                    <span class="breadcrumb-sep">{{ in_array($rolNombre, ['Asesor de Ventas', 'Cajero', 'Técnico de Ensamblaje'], true) ? '›' : '/' }}</span>
                     <span class="breadcrumb-current">@yield('breadcrumb-current', 'Inicio')</span>
                 </div>
             </div>
@@ -304,6 +349,18 @@
                             Tasa del día: <strong>{{ number_format((float) $topbarTasaVigente->tasa_usd, 2, ',', '.') }} Bs/USD</strong>
                         </span>
                     @endif
+                    <div class="topbar-divider"></div>
+                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
+                        @csrf
+                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
+                    </form>
+                @elseif ($rolNombre === 'Técnico de Ensamblaje')
+                    <div class="online-indicator">
+                        <span class="online-dot" style="background-color: #25815F;"></span>
+                        <span style="color: #25815F;">Sistema en línea</span>
+                    </div>
+                    <div class="topbar-divider"></div>
+                    <span>{{ $fechaHoyTexto }}</span>
                     <div class="topbar-divider"></div>
                     <form method="POST" action="{{ route('logout') }}" style="display: inline;">
                         @csrf

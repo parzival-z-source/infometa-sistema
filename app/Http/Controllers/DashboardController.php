@@ -15,8 +15,10 @@ use App\Models\Producto;
 use App\Models\Reparacion;
 use App\Models\Usuario;
 use App\Services\CajaService;
+use App\Services\EnsamblajeService;
 use App\Services\PreventaService;
 use App\Services\TasaCambioService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
@@ -217,38 +219,222 @@ class DashboardController extends Controller
         ));
     }
 
-    public function taller(): View
+    public function taller(Request $request): View
     {
-        $tecnicoId = Auth::id();
+        $tipoFiltro = in_array($request->input('tipo'), ['ord', 'rep'], true)
+            ? (string) $request->input('tipo')
+            : 'todos';
 
-        $ensamblajesPendientes = OrdenMaestra::where('tipo_orden', 'Ensamblaje')
+        // RN-04 estricto: solo ORD de Ensamblaje habilitadas por Caja (Anticipo Recibido o Pagada)
+        $ordenesEnsamblaje = OrdenMaestra::with([
+            'cliente',
+            'detalles.producto.categoria',
+            'intervencionesTecnicas' => fn ($q) => $q->with('tecnico')->orderByDesc('id_intervencion'),
+            'unidadesSerializadas',
+        ])
+            ->where('tipo_orden', 'Ensamblaje')
             ->whereIn('estado_financiero', ['Anticipo Recibido', 'Pagada'])
-            ->where('estado_tecnico', 'Pendiente')
-            ->count();
+            ->orderByDesc('fecha_hora')
+            ->get();
 
-        $enProcesoPorMi = OrdenMaestra::where('tipo_orden', 'Ensamblaje')
-            ->whereIn('estado_financiero', ['Anticipo Recibido', 'Pagada'])
-            ->whereIn('estado_tecnico', ['En Ensamblaje', 'Instalación de Programas', 'Control de Calidad'])
-            ->whereHas('intervencionesTecnicas', fn ($q) => $q->where('id_tecnico', $tecnicoId))
-            ->count();
+        // Órdenes REP activas (RN-04: ingresan directo sin pago previo)
+        $reparaciones = Reparacion::with([
+            'cliente',
+            'tecnico',
+            'presupuestos' => fn ($q) => $q->orderByDesc('version'),
+            'intervencionesTecnicas' => fn ($q) => $q->with('tecnico')->orderByDesc('id_intervencion'),
+        ])
+            ->whereNotIn('estado_tecnico', ['Anulada', 'Cancelada'])
+            ->orderByDesc('fecha_ingreso')
+            ->get();
 
-        $listosEntrega = OrdenMaestra::where('tipo_orden', 'Ensamblaje')
-            ->whereIn('estado_financiero', ['Anticipo Recibido', 'Pagada'])
-            ->where('estado_tecnico', 'Lista para Entrega')
-            ->where('estado_entrega', 'Pendiente')
-            ->count();
+        $inicialesDe = static function (?string $nombre): string {
+            $partes = preg_split('/\s+/', trim((string) $nombre));
+            $a = strtoupper(substr($partes[0] ?? 'T', 0, 1));
+            $b = strtoupper(substr($partes[1] ?? ($partes[0] ?? 'E'), 0, 1));
+            return $a . $b;
+        };
 
-        $repPendientesDiagnostico = Reparacion::where('estado_tecnico', 'Pendiente de Diagnóstico')->count();
-        $repEnReparacion = Reparacion::whereIn('estado_tecnico', ['En Diagnóstico', 'En Reparación', 'Control de Calidad'])->count();
-        $manualesDisponibles = DocumentoTecnico::where('titulo', 'not like', '[ARCHIVADO]%')->count();
+        $totalChecklist = max(1, count(EnsamblajeService::CHECKLIST_ITEMS));
+
+        $pendientesAll = collect();
+        $enProcesoAll = collect();
+        $listasEntregaAll = collect();
+        $completadasHoy = 0;
+
+        foreach ($ordenesEnsamblaje as $ord) {
+            $intervencion = $ord->intervencionesTecnicas->first();
+            $tecnicoNombre = $intervencion?->tecnico?->nombre_completo ?? 'Sin asignar';
+            $totalUnidades = (int) $ord->detalles->sum('cantidad');
+
+            // Construir título legible del armado
+            $primerProd = $ord->detalles->first()?->producto?->nombre;
+            $tituloArmado = $primerProd
+                ? ('PC Ensamblada · ' . \Illuminate\Support\Str::limit($primerProd, 28))
+                : 'Ensamblaje de PC Personalizada';
+
+            // Calcular progreso real basado en S/N registrados, fase y QA
+            $seriesRequeridas = 0;
+            foreach ($ord->detalles as $det) {
+                if ($det->producto?->requiere_serie) {
+                    $seriesRequeridas += (int) $det->cantidad;
+                }
+            }
+            $seriesRegistradas = $ord->unidadesSerializadas->count();
+            $ratioSeries = $seriesRequeridas > 0 ? min(1.0, $seriesRegistradas / $seriesRequeridas) : 1.0;
+
+            $scoreFase = match ($ord->estado_tecnico) {
+                'En Ensamblaje' => 0.35,
+                'Instalación de Programas' => 0.70,
+                'Control de Calidad' => 0.95,
+                'Lista para Entrega' => 1.0,
+                default => 0.0,
+            };
+
+            $qaJson = is_array($intervencion?->checklist_calidad_json) ? $intervencion->checklist_calidad_json : [];
+            $qaMarcados = count(array_filter($qaJson, fn ($v) => (bool) $v));
+            $ratioQa = min(1.0, $qaMarcados / $totalChecklist);
+
+            $porcentajeAvance = max(12, min(98, (int) round(($ratioSeries * 45) + ($scoreFase * 35) + ($ratioQa * 20))));
+
+            $seriesPorSku = $ord->unidadesSerializadas->groupBy('sku');
+            $piezasDetalle = $ord->detalles->map(function ($det) use ($seriesPorSku): array {
+                $seriesSku = $seriesPorSku->get($det->sku, collect())->pluck('numero_serie')->values()->all();
+                return [
+                    'sku' => $det->sku,
+                    'nombre' => $det->producto?->nombre ?? $det->sku,
+                    'categoria' => $det->producto?->categoria?->nombre ?? 'Componente',
+                    'cantidad' => (int) $det->cantidad,
+                    'requiere_serie' => (bool) ($det->producto?->requiere_serie ?? false),
+                    'series' => $seriesSku,
+                ];
+            })->values()->all();
+
+            $card = [
+                'tipo' => 'ord',
+                'ts' => $ord->fecha_hora?->timestamp ?? 0,
+                'codigo' => $ord->codigo_ord,
+                'titulo' => $tituloArmado,
+                'estado_tecnico' => $ord->estado_tecnico,
+                'estado_financiero' => $ord->estado_financiero,
+                'estado_entrega' => $ord->estado_entrega,
+                'ingreso_hora' => $ord->fecha_hora?->format('H:i') ?? '—',
+                'egreso_hora' => ($intervencion?->fecha_fin ?? $ord->updated_at)?->format('H:i') ?? '—',
+                'total_unidades' => $totalUnidades,
+                'cliente' => $ord->cliente?->nombre_razon_social ?? '—',
+                'tecnico_nombre' => $tecnicoNombre,
+                'tecnico_iniciales' => $inicialesDe($tecnicoNombre),
+                'porcentaje_avance' => $porcentajeAvance,
+                'url_show' => route('taller.ensamblajes.show', $ord->codigo_ord),
+                'piezas_payload' => [
+                    'codigo' => $ord->codigo_ord,
+                    'titulo' => $tituloArmado,
+                    'cliente' => $ord->cliente?->nombre_razon_social ?? '—',
+                    'estado_tecnico' => $ord->estado_tecnico,
+                    'estado_financiero' => $ord->estado_financiero,
+                    'total_unidades' => $totalUnidades,
+                    'url_show' => route('taller.ensamblajes.show', $ord->codigo_ord),
+                    'piezas' => $piezasDetalle,
+                ],
+            ];
+
+            if ($ord->estado_tecnico === 'Pendiente') {
+                $pendientesAll->push($card);
+            } elseif (in_array($ord->estado_tecnico, ['En Ensamblaje', 'Instalación de Programas', 'Control de Calidad'], true)) {
+                $enProcesoAll->push($card);
+            } elseif ($ord->estado_tecnico === 'Lista para Entrega') {
+                $fechaCierre = $intervencion?->fecha_fin ?? $ord->updated_at;
+                if ($fechaCierre && $fechaCierre->isToday()) {
+                    $completadasHoy++;
+                }
+                if ($ord->estado_entrega !== 'Entregada') {
+                    $listasEntregaAll->push($card);
+                }
+            }
+        }
+
+        foreach ($reparaciones as $rep) {
+            $intervencion = $rep->intervencionesTecnicas->first();
+            $tecnicoNombre = $intervencion?->tecnico?->nombre_completo
+                ?? $rep->tecnico?->nombre_completo
+                ?? 'Sin asignar';
+
+            $ultimoPres = $rep->presupuestos->first();
+            $presBadgeTexto = 'En evaluación técnica';
+            $presBadgeTipo = 'neutral';
+
+            if ($rep->es_sin_cargo) {
+                $presBadgeTexto = 'Servicio sin cargo';
+                $presBadgeTipo = 'info';
+            } elseif ($ultimoPres) {
+                if ($ultimoPres->estado === 'Aprobado') {
+                    $presBadgeTexto = 'Presupuesto aprobado (v' . $ultimoPres->version . ')';
+                    $presBadgeTipo = 'success';
+                } elseif ($ultimoPres->estado === 'Pendiente de Autorización') {
+                    $presBadgeTexto = 'Presupuesto pendiente (v' . $ultimoPres->version . ')';
+                    $presBadgeTipo = 'warning';
+                } elseif ($ultimoPres->estado === 'Rechazado') {
+                    $presBadgeTexto = 'Presupuesto rechazado (v' . $ultimoPres->version . ')';
+                    $presBadgeTipo = 'danger';
+                }
+            }
+
+            $card = [
+                'tipo' => 'rep',
+                'ts' => $rep->fecha_ingreso?->timestamp ?? 0,
+                'codigo' => $rep->codigo_rep,
+                'titulo' => \Illuminate\Support\Str::limit($rep->equipo_descripcion, 42),
+                'estado_tecnico' => $rep->estado_tecnico,
+                'estado_financiero' => $rep->es_sin_cargo ? 'Sin Cargo' : $rep->estado_financiero,
+                'estado_entrega' => $rep->estado_entrega,
+                'es_sin_cargo' => (bool) $rep->es_sin_cargo,
+                'pres_badge_texto' => $presBadgeTexto,
+                'pres_badge_tipo' => $presBadgeTipo,
+                'ingreso_hora' => $rep->fecha_ingreso?->format('H:i') ?? '—',
+                'egreso_hora' => ($intervencion?->fecha_fin ?? $rep->updated_at)?->format('H:i') ?? '—',
+                'cliente' => $rep->cliente?->nombre_razon_social ?? '—',
+                'tecnico_nombre' => $tecnicoNombre,
+                'tecnico_iniciales' => $inicialesDe($tecnicoNombre),
+                'url_show' => route('taller.reparaciones.show', $rep->codigo_rep),
+            ];
+
+            if ($rep->estado_tecnico === 'Pendiente de Diagnóstico') {
+                $pendientesAll->push($card);
+            } elseif (in_array($rep->estado_tecnico, ['En Diagnóstico', 'Pendiente de Autorización', 'En Reparación', 'Control de Calidad'], true)) {
+                $enProcesoAll->push($card);
+            } elseif (in_array($rep->estado_tecnico, ['Lista para Entrega', 'Preparada para Devolución'], true)) {
+                $fechaCierre = $intervencion?->fecha_fin ?? $rep->updated_at;
+                if ($fechaCierre && $fechaCierre->isToday()) {
+                    $completadasHoy++;
+                }
+                if ($rep->estado_entrega !== 'Entregada') {
+                    $listasEntregaAll->push($card);
+                }
+            }
+        }
+
+        // KPIs globales del tablero/día
+        $ordenesHoy = $pendientesAll->count() + $enProcesoAll->count() + $listasEntregaAll->count();
+        $enProceso = $enProcesoAll->count();
+
+        // Aplicar filtro rápido (?tipo=todos|ord|rep)
+        $filtrar = static fn ($col) => ($tipoFiltro === 'todos'
+            ? $col
+            : $col->where('tipo', $tipoFiltro)
+        )->sortByDesc('ts')->values();
+
+        $pendientes = $filtrar($pendientesAll);
+        $enProcesoLista = $filtrar($enProcesoAll);
+        $listasEntrega = $filtrar($listasEntregaAll);
 
         return view('dashboards.taller', compact(
-            'ensamblajesPendientes',
-            'enProcesoPorMi',
-            'listosEntrega',
-            'repPendientesDiagnostico',
-            'repEnReparacion',
-            'manualesDisponibles'
+            'tipoFiltro',
+            'ordenesHoy',
+            'enProceso',
+            'completadasHoy',
+            'pendientes',
+            'enProcesoLista',
+            'listasEntrega'
         ));
     }
 }

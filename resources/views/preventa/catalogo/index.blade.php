@@ -161,7 +161,7 @@
 
 @push('scripts')
 <script>
-    const sustitutosPorCategoria = @json($sustitutosPorCategoria);
+    const sustitutosPorCategoria = {!! json_encode($sustitutosPorCategoria, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
     const cotizarBaseUrl = "{{ route('preventa.cotizaciones.create') }}";
 
     function mostrarSustitutos(idCategoria, nombreAgotado, nombreCategoria) {

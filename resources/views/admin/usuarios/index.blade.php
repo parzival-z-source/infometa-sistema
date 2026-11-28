@@ -119,17 +119,21 @@
                                 @endif
                             </td>
                             <td style="text-align: right; white-space: nowrap;">
+                                @php
+                                    $usuarioPayload = [
+                                        'id_usuario' => $usuario->id_usuario,
+                                        'nombre_completo' => $usuario->nombre_completo,
+                                        'ci' => $usuario->ci,
+                                        'correo' => $usuario->correo,
+                                        'id_rol' => $usuario->id_rol,
+                                    ];
+                                @endphp
                                 <div style="display: inline-flex; gap: 8px; align-items: center;">
                                     <button
                                         type="button"
                                         class="btn btn-secondary btn-sm"
-                                        onclick='abrirModalEditar(@json([
-                                            "id_usuario" => $usuario->id_usuario,
-                                            "nombre_completo" => $usuario->nombre_completo,
-                                            "ci" => $usuario->ci,
-                                            "correo" => $usuario->correo,
-                                            "id_rol" => $usuario->id_rol,
-                                        ]))'
+                                        data-payload="{{ json_encode($usuarioPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                        onclick="abrirModalEditar(JSON.parse(this.dataset.payload))"
                                     >
                                         Editar
                                     </button>

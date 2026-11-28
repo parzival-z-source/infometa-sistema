@@ -223,15 +223,18 @@
 @endsection
 
 @push('scripts')
+@php
+    $productosCatalogoJs = $productosActivos->map(fn ($p) => [
+        'sku' => $p->sku,
+        'nombre' => $p->nombre,
+        'precio_compra' => (float) $p->precio_compra,
+    ])->values();
+@endphp
 <script>
     const tasaUsdHoy = {{ $tasaHoy ? (float) $tasaHoy->tasa_usd : 0 }};
     const tasaUsdtHoy = {{ $tasaHoy ? (float) $tasaHoy->tasa_usdt : 0 }};
     const tieneTasaHoy = {{ $tasaHoy ? 'true' : 'false' }};
-    const productosCatalogo = @json($productosActivos->map(fn ($p) => [
-        'sku' => $p->sku,
-        'nombre' => $p->nombre,
-        'precio_compra' => (float) $p->precio_compra,
-    ])->values());
+    const productosCatalogo = {!! json_encode($productosCatalogoJs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
 
     let indiceLinea = 0;
 

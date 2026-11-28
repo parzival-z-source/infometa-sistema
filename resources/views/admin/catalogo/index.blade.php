@@ -171,23 +171,27 @@
                                 @endif
                             </td>
                             <td style="text-align: right; white-space: nowrap;">
+                                @php
+                                    $prodPayload = [
+                                        'sku' => $prod->sku,
+                                        'id_categoria' => $prod->id_categoria,
+                                        'marca' => $prod->marca,
+                                        'nombre' => $prod->nombre,
+                                        'especificaciones' => $prod->especificaciones,
+                                        'requiere_serie' => (bool) $prod->requiere_serie,
+                                        'moneda_compra' => $prod->moneda_compra,
+                                        'precio_compra' => $prod->precio_compra,
+                                        'moneda_venta' => $prod->moneda_venta,
+                                        'precio_venta' => $prod->precio_venta,
+                                        'stock_minimo' => $prod->stock_minimo,
+                                    ];
+                                @endphp
                                 <div style="display: inline-flex; gap: 6px; align-items: center;">
                                     <button
                                         type="button"
                                         class="btn btn-secondary btn-sm"
-                                        onclick='abrirModalEditarProducto(@json([
-                                            "sku" => $prod->sku,
-                                            "id_categoria" => $prod->id_categoria,
-                                            "marca" => $prod->marca,
-                                            "nombre" => $prod->nombre,
-                                            "especificaciones" => $prod->especificaciones,
-                                            "requiere_serie" => (bool) $prod->requiere_serie,
-                                            "moneda_compra" => $prod->moneda_compra,
-                                            "precio_compra" => $prod->precio_compra,
-                                            "moneda_venta" => $prod->moneda_venta,
-                                            "precio_venta" => $prod->precio_venta,
-                                            "stock_minimo" => $prod->stock_minimo,
-                                        ]))'
+                                        data-payload="{{ json_encode($prodPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                        onclick="abrirModalEditarProducto(JSON.parse(this.dataset.payload))"
                                     >
                                         Editar
                                     </button>

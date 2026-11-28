@@ -62,6 +62,15 @@
                                 </div>
                             </td>
                             <td style="text-align: right; white-space: nowrap;">
+                                @php
+                                    $clientePayload = [
+                                        'id_cliente' => $cli->id_cliente,
+                                        'nombre_razon_social' => $cli->nombre_razon_social,
+                                        'ci_nit' => $cli->ci_nit,
+                                        'telefono' => $cli->telefono,
+                                        'correo' => $cli->correo,
+                                    ];
+                                @endphp
                                 <div style="display: inline-flex; gap: 6px;">
                                     <a href="{{ route('preventa.clientes.show', $cli->id_cliente) }}" class="btn btn-secondary btn-sm">
                                         Historial
@@ -69,13 +78,8 @@
                                     <button
                                         type="button"
                                         class="btn btn-secondary btn-sm"
-                                        onclick='abrirModalEditarCliente(@json([
-                                            "id_cliente" => $cli->id_cliente,
-                                            "nombre_razon_social" => $cli->nombre_razon_social,
-                                            "ci_nit" => $cli->ci_nit,
-                                            "telefono" => $cli->telefono,
-                                            "correo" => $cli->correo,
-                                        ]))'
+                                        data-payload="{{ json_encode($clientePayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                        onclick="abrirModalEditarCliente(JSON.parse(this.dataset.payload))"
                                     >
                                         Editar
                                     </button>

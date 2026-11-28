@@ -95,16 +95,20 @@
                                 @endif
                             </td>
                             <td style="text-align: right;">
+                                @php
+                                    $provPayload = [
+                                        'id_proveedor' => $prov->id_proveedor,
+                                        'razon_social' => $prov->razon_social,
+                                        'nit' => $prov->nit,
+                                        'telefono' => $prov->telefono,
+                                        'estado' => $prov->estado,
+                                    ];
+                                @endphp
                                 <button
                                     type="button"
                                     class="btn btn-secondary btn-sm"
-                                    onclick='abrirModalEditarProveedor(@json([
-                                        "id_proveedor" => $prov->id_proveedor,
-                                        "razon_social" => $prov->razon_social,
-                                        "nit" => $prov->nit,
-                                        "telefono" => $prov->telefono,
-                                        "estado" => $prov->estado,
-                                    ]))'
+                                    data-payload="{{ json_encode($provPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                    onclick="abrirModalEditarProveedor(JSON.parse(this.dataset.payload))"
                                 >
                                     Editar
                                 </button>

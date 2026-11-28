@@ -126,16 +126,20 @@
                             </td>
                             <td style="text-align: right;">
                                 @if ($aut->estado === 'Pendiente')
+                                    @php
+                                        $autPayload = [
+                                            'codigo_aut' => $aut->codigo_aut,
+                                            'tipo_operacion' => $aut->tipo_operacion,
+                                            'documento_origen' => $aut->documento_origen,
+                                            'sku' => $aut->sku,
+                                            'cantidad' => $aut->cantidad,
+                                        ];
+                                    @endphp
                                     <button
                                         type="button"
                                         class="btn btn-primary btn-sm"
-                                        onclick='abrirModalResolver(@json([
-                                            "codigo_aut" => $aut->codigo_aut,
-                                            "tipo_operacion" => $aut->tipo_operacion,
-                                            "documento_origen" => $aut->documento_origen,
-                                            "sku" => $aut->sku,
-                                            "cantidad" => $aut->cantidad,
-                                        ]))'
+                                        data-payload="{{ json_encode($autPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                        onclick="abrirModalResolver(JSON.parse(this.dataset.payload))"
                                     >
                                         Evaluar / Resolver
                                     </button>

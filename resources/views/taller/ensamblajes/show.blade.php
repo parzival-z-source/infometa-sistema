@@ -372,8 +372,11 @@
 @endsection
 
 @push('scripts')
+@php
+    $seriesDispPorSkuJs = $seriesDisponiblesPorSku->map(fn ($col) => $col->pluck('numero_serie')->values());
+@endphp
 <script>
-    const seriesDispPorSku = @json($seriesDisponiblesPorSku->map(fn ($col) => $col->pluck('numero_serie')->values()));
+    const seriesDispPorSku = {!! json_encode($seriesDispPorSkuJs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
 
     function mostrarSugerenciasSn() {
         const sku = document.getElementById('desk_sku')?.value;

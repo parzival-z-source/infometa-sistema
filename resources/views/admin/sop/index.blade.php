@@ -105,14 +105,18 @@
                                     <button type="button" class="btn btn-secondary btn-sm" onclick="previsualizarPdf('{{ $pdfUrl }}', '{{ addslashes($tituloLimpio) }}')">
                                         Ver PDF
                                     </button>
+                                    @php
+                                        $sopPayload = [
+                                            'id_doc' => $doc->id_doc,
+                                            'titulo' => $tituloLimpio,
+                                            'categoria' => $doc->categoria,
+                                        ];
+                                    @endphp
                                     <button
                                         type="button"
                                         class="btn btn-secondary btn-sm"
-                                        onclick='abrirModalEditarSop(@json([
-                                            "id_doc" => $doc->id_doc,
-                                            "titulo" => $tituloLimpio,
-                                            "categoria" => $doc->categoria,
-                                        ]))'
+                                        data-payload="{{ json_encode($sopPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                        onclick="abrirModalEditarSop(JSON.parse(this.dataset.payload))"
                                     >
                                         Reemplazar / Editar
                                     </button>

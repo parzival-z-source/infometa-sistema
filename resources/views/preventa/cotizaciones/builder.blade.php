@@ -250,7 +250,7 @@
 
 @push('scripts')
 <script>
-    const catalogo = @json($catalogoJs);
+    const catalogo = {!! json_encode($catalogoJs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
     const tasaUsdActual = {{ $tasaUsd }};
     const tieneTasaHoy = {{ $tasaHoy ? 'true' : 'false' }};
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
@@ -261,7 +261,7 @@
     catalogo.forEach(p => { mapaCatalogo[p.sku] = p; });
 
     // Estado del carrito: [{ sku, cantidad }]
-    let carrito = @json($itemsIniciales);
+    let carrito = {!! json_encode($itemsIniciales, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
     let estadoCompatibilidad = {
         compatible: true,
         alertas: [],

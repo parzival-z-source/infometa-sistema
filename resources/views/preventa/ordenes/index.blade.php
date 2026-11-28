@@ -120,23 +120,27 @@
                                 @endif
                             </td>
                             <td style="text-align: right; white-space: nowrap;">
+                                @php
+                                    $ordenPayload = [
+                                        'codigo_ord' => $ord->codigo_ord,
+                                        'cliente' => $ord->cliente?->nombre_razon_social,
+                                        'tipo_orden' => $ord->tipo_orden,
+                                        'total_usd' => number_format((float) $ord->total_usd, 2),
+                                        'items' => $ord->detalles->map(fn ($d) => [
+                                            'sku' => $d->sku,
+                                            'nombre' => $d->producto?->nombre,
+                                            'cantidad' => $d->cantidad,
+                                            'precio_unitario_usd' => number_format((float) $d->precio_unitario_usd, 2),
+                                            'subtotal_usd' => number_format((float) $d->subtotal_usd, 2),
+                                        ])->values(),
+                                    ];
+                                @endphp
                                 <div style="display: inline-flex; gap: 6px;">
                                     <button
                                         type="button"
                                         class="btn btn-secondary btn-sm"
-                                        onclick='verDetalleOrden(@json([
-                                            "codigo_ord" => $ord->codigo_ord,
-                                            "cliente" => $ord->cliente?->nombre_razon_social,
-                                            "tipo_orden" => $ord->tipo_orden,
-                                            "total_usd" => number_format((float) $ord->total_usd, 2),
-                                            "items" => $ord->detalles->map(fn ($d) => [
-                                                "sku" => $d->sku,
-                                                "nombre" => $d->producto?->nombre,
-                                                "cantidad" => $d->cantidad,
-                                                "precio_unitario_usd" => number_format((float) $d->precio_unitario_usd, 2),
-                                                "subtotal_usd" => number_format((float) $d->subtotal_usd, 2),
-                                            ])->values(),
-                                        ]))'
+                                        data-payload="{{ json_encode($ordenPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                        onclick="verDetalleOrden(JSON.parse(this.dataset.payload))"
                                     >
                                         Ítems
                                     </button>

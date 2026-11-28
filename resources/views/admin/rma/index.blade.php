@@ -75,15 +75,19 @@
                                     <span class="cell-sub">{{ \Illuminate\Support\Str::limit($rep->diagnostico, 90) }}</span>
                                 </td>
                                 <td style="text-align: right;">
+                                    @php
+                                        $repPayload = [
+                                            'codigo_rep' => $rep->codigo_rep,
+                                            'id_cliente' => $rep->id_cliente,
+                                            'falla' => $rep->falla_reportada,
+                                            'diagnostico' => $rep->diagnostico,
+                                        ];
+                                    @endphp
                                     <button
                                         type="button"
                                         class="btn btn-primary btn-sm"
-                                        onclick='precargarDesdeRep(@json([
-                                            "codigo_rep" => $rep->codigo_rep,
-                                            "id_cliente" => $rep->id_cliente,
-                                            "falla" => $rep->falla_reportada,
-                                            "diagnostico" => $rep->diagnostico,
-                                        ]))'
+                                        data-payload="{{ json_encode($repPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                        onclick="precargarDesdeRep(JSON.parse(this.dataset.payload))"
                                     >
                                         Abrir RMA en 1 clic
                                     </button>
@@ -336,7 +340,7 @@
                         ${r.rma_activo ? `<strong style="color:var(--danger-text)"> · RMA Activo: ${r.rma_activo}</strong>` : ''}
                     </div>
                 </div>
-                ${r.rma_activo ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick='seleccionarTraza(${JSON.stringify(r)})'>Usar</button>`}
+                ${r.rma_activo ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-payload="${JSON.stringify(r).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" onclick="seleccionarTraza(JSON.parse(this.dataset.payload))">Usar</button>`}
             </div>
         `).join('');
     }

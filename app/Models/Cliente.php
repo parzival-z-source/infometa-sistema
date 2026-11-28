@@ -13,9 +13,11 @@ class Cliente extends Model
 
     protected $fillable = [
         'nombre_razon_social',
+        'tipo_documento',
         'ci_nit',
         'telefono',
         'correo',
+        'direccion',
     ];
 
     public function cotizaciones(): HasMany

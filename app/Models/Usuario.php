@@ -19,6 +19,7 @@ class Usuario extends Authenticatable
         'id_rol',
         'nombre_completo',
         'ci',
+        'ubicacion',
         'correo',
         'password_hash',
         'estado',

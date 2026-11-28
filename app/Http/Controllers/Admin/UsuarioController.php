@@ -14,12 +14,14 @@ use Illuminate\View\View;
 
 class UsuarioController extends Controller
 {
+    private const UBICACION_DEFAULT = 'Alto San Pedro · Santa Cruz';
+
     public function index(Request $request): View
     {
         $query = Usuario::with('rol')->orderBy('id_usuario');
 
-        if ($request->filled('buscar')) {
-            $termino = trim((string) $request->input('buscar'));
+        $termino = trim((string) $request->input('q', $request->input('buscar', '')));
+        if ($termino !== '') {
             $query->where(function ($q) use ($termino) {
                 $q->where('nombre_completo', 'like', "%{$termino}%")
                     ->orWhere('ci', 'like', "%{$termino}%")
@@ -27,48 +29,88 @@ class UsuarioController extends Controller
             });
         }
 
-        if ($request->filled('id_rol')) {
-            $query->where('id_rol', $request->input('id_rol'));
+        $rolFiltro = trim((string) $request->input('rol', $request->input('id_rol', '')));
+        if ($rolFiltro !== '' && $rolFiltro !== 'Todos') {
+            if (ctype_digit($rolFiltro)) {
+                $query->where('id_rol', (int) $rolFiltro);
+            } else {
+                $query->whereHas('rol', fn ($r) => $r->where('nombre', $rolFiltro));
+            }
         }
 
-        if ($request->filled('estado')) {
-            $query->where('estado', $request->input('estado'));
+        $estadoFiltro = trim((string) $request->input('estado', ''));
+        if (in_array($estadoFiltro, ['Activo', 'Inactivo'], true)) {
+            $query->where('estado', $estadoFiltro);
         }
 
-        $usuarios = $query->get();
-        $roles = Rol::orderBy('id_rol')->get();
+        $usuarios = $query->paginate(10)->withQueryString();
 
-        $totalUsuarios = Usuario::count();
-        $usuariosActivos = Usuario::where('estado', 'Activo')->count();
-        $usuariosInactivos = Usuario::where('estado', 'Inactivo')->count();
+        $ordenRoles = [
+            'Asesor de Ventas' => 1,
+            'Técnico de Ensamblaje' => 2,
+            'Cajero' => 3,
+            'Administrador' => 4,
+        ];
+        $roles = Rol::all()->sortBy(fn (Rol $r) => $ordenRoles[$r->nombre] ?? 99)->values();
+
+        $totalEmpleados = Usuario::count();
+        $accesosActivos = Usuario::where('estado', 'Activo')->count();
+        $accesosInactivos = Usuario::where('estado', 'Inactivo')->count();
+
+        // Alias de compatibilidad
+        $totalUsuarios = $totalEmpleados;
+        $usuariosActivos = $accesosActivos;
+        $usuariosInactivos = $accesosInactivos;
 
         return view('admin.usuarios.index', compact(
             'usuarios',
             'roles',
+            'totalEmpleados',
+            'accesosActivos',
+            'accesosInactivos',
             'totalUsuarios',
             'usuariosActivos',
-            'usuariosInactivos'
+            'usuariosInactivos',
+            'termino',
+            'rolFiltro',
+            'estadoFiltro'
         ));
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $ciLimpio = trim((string) $request->input('ci', ''));
+        $ubicacionLimpia = trim((string) $request->input('ubicacion', ''));
+
+        $request->merge([
+            'ci' => $ciLimpio !== '' ? $ciLimpio : null,
+            'correo' => strtolower(trim((string) $request->input('correo', ''))),
+            'ubicacion' => $ubicacionLimpia !== '' ? $ubicacionLimpia : self::UBICACION_DEFAULT,
+        ]);
+
         $datos = $request->validate([
             'nombre_completo' => ['required', 'string', 'max:255'],
-            'ci' => ['required', 'string', 'max:30', 'unique:usuario,ci'],
+            'ci' => ['nullable', 'string', 'max:30', 'unique:usuario,ci'],
             'correo' => ['required', 'email', 'max:255', 'unique:usuario,correo'],
             'password' => ['required', 'string', 'min:8'],
             'id_rol' => ['required', 'exists:rol,id_rol'],
+            'ubicacion' => ['nullable', 'string', 'max:120'],
         ], [
-            'ci.unique' => 'Ya existe un usuario registrado con ese CI.',
-            'correo.unique' => 'Ya existe un usuario registrado con ese correo.',
+            'nombre_completo.required' => 'Ingresa el nombre completo del empleado.',
+            'ci.unique' => 'Ya existe un empleado registrado con ese CI.',
+            'correo.required' => 'Ingresa el correo corporativo del empleado.',
+            'correo.email' => 'Ingresa un correo electrónico válido.',
+            'correo.unique' => 'Ya existe un empleado registrado con ese correo.',
+            'password.required' => 'Ingresa una contraseña temporal.',
             'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'id_rol.required' => 'Selecciona un rol asignado para la cuenta.',
         ]);
 
         Usuario::create([
-            'nombre_completo' => $datos['nombre_completo'],
+            'nombre_completo' => trim($datos['nombre_completo']),
             'ci' => $datos['ci'],
-            'correo' => strtolower(trim($datos['correo'])),
+            'ubicacion' => $datos['ubicacion'] ?: self::UBICACION_DEFAULT,
+            'correo' => $datos['correo'],
             'password_hash' => Hash::make($datos['password']),
             'id_rol' => $datos['id_rol'],
             'estado' => 'Activo',
@@ -76,27 +118,42 @@ class UsuarioController extends Controller
 
         return redirect()
             ->route('admin.usuarios.index')
-            ->with('success', "Usuario {$datos['nombre_completo']} creado correctamente con estado Activo.");
+            ->with('success', "Cuenta de {$datos['nombre_completo']} creada correctamente con estado Activo.");
     }
 
     public function update(Request $request, Usuario $usuario): RedirectResponse
     {
+        $ciLimpio = trim((string) $request->input('ci', ''));
+        $ubicacionLimpia = trim((string) $request->input('ubicacion', ''));
+
+        $request->merge([
+            'ci' => $ciLimpio !== '' ? $ciLimpio : null,
+            'correo' => strtolower(trim((string) $request->input('correo', ''))),
+            'ubicacion' => $ubicacionLimpia !== '' ? $ubicacionLimpia : self::UBICACION_DEFAULT,
+        ]);
+
         $datos = $request->validate([
             'nombre_completo' => ['required', 'string', 'max:255'],
-            'ci' => ['required', 'string', 'max:30', Rule::unique('usuario', 'ci')->ignore($usuario->id_usuario, 'id_usuario')],
+            'ci' => ['nullable', 'string', 'max:30', Rule::unique('usuario', 'ci')->ignore($usuario->id_usuario, 'id_usuario')],
             'correo' => ['required', 'email', 'max:255', Rule::unique('usuario', 'correo')->ignore($usuario->id_usuario, 'id_usuario')],
             'password' => ['nullable', 'string', 'min:8'],
             'id_rol' => ['required', 'exists:rol,id_rol'],
+            'ubicacion' => ['nullable', 'string', 'max:120'],
         ], [
-            'ci.unique' => 'Ya existe otro usuario con ese CI.',
-            'correo.unique' => 'Ya existe otro usuario con ese correo.',
+            'nombre_completo.required' => 'Ingresa el nombre completo del empleado.',
+            'ci.unique' => 'Ya existe otro empleado con ese CI.',
+            'correo.required' => 'Ingresa el correo corporativo del empleado.',
+            'correo.email' => 'Ingresa un correo electrónico válido.',
+            'correo.unique' => 'Ya existe otro empleado con ese correo.',
             'password.min' => 'La nueva contraseña debe tener al menos 8 caracteres.',
+            'id_rol.required' => 'Selecciona un rol asignado para la cuenta.',
         ]);
 
         $actualizacion = [
-            'nombre_completo' => $datos['nombre_completo'],
+            'nombre_completo' => trim($datos['nombre_completo']),
             'ci' => $datos['ci'],
-            'correo' => strtolower(trim($datos['correo'])),
+            'ubicacion' => $datos['ubicacion'] ?: self::UBICACION_DEFAULT,
+            'correo' => $datos['correo'],
             'id_rol' => $datos['id_rol'],
         ];
 
@@ -116,13 +173,13 @@ class UsuarioController extends Controller
         if ($usuario->id_usuario === Auth::id()) {
             return redirect()
                 ->route('admin.usuarios.index')
-                ->with('error', 'No puedes inactivar tu propia cuenta de Administrador mientras tienes sesión activa.');
+                ->with('error', 'No puedes desactivar tu propia cuenta mientras tienes sesión activa.');
         }
 
         $nuevoEstado = $usuario->estado === 'Activo' ? 'Inactivo' : 'Activo';
         $usuario->update(['estado' => $nuevoEstado]);
 
-        $accion = $nuevoEstado === 'Activo' ? 'reactivada' : 'inactivada (baja lógica)';
+        $accion = $nuevoEstado === 'Activo' ? 'activada' : 'desactivada';
 
         return redirect()
             ->route('admin.usuarios.index')

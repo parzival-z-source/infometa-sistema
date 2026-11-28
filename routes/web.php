@@ -69,10 +69,13 @@ Route::prefix('admin')
 
         // CU-10: Gestión de Catálogo y Alertas de Stock
         Route::get('/catalogo', [CatalogoController::class, 'index'])->name('catalogo');
+        Route::get('/catalogo/exportar', [CatalogoController::class, 'exportar'])->name('catalogo.exportar');
         Route::post('/catalogo', [CatalogoController::class, 'store'])->name('catalogo.store');
         Route::put('/catalogo/{producto}', [CatalogoController::class, 'update'])->name('catalogo.update');
         Route::patch('/catalogo/{producto}/estado', [CatalogoController::class, 'toggleEstado'])->name('catalogo.toggle-estado');
+        Route::patch('/catalogo/{producto}/stock-minimo', [CatalogoController::class, 'actualizarStockMinimo'])->name('catalogo.stock-minimo');
         Route::post('/catalogo/solicitar-ajuste', [CatalogoController::class, 'solicitarAjuste'])->name('catalogo.solicitar-ajuste');
+        Route::redirect('/productos', '/admin/catalogo')->name('productos.redirect');
 
         // Proveedores
         Route::get('/proveedores', [ProveedorController::class, 'index'])->name('proveedores.index');

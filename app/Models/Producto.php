@@ -22,6 +22,7 @@ class Producto extends Model
         'nombre',
         'marca',
         'especificaciones',
+        'imagen_url',
         'requiere_serie',
         'moneda_compra',
         'precio_compra',

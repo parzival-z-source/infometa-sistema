@@ -22,31 +22,162 @@ class EnsamblajeController extends Controller
         private readonly QrSvgService $qrSvgService
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        // RN-04 estricto: solo órdenes de Ensamblaje con pago o anticipo confirmado en Caja
-        $ordenes = OrdenMaestra::with([
-            'cliente',
-            'salidasComerciales',
-            'intervencionesTecnicas' => fn ($q) => $q->with('tecnico')->orderByDesc('id_intervencion'),
-        ])
-            ->where('tipo_orden', 'Ensamblaje')
-            ->whereIn('estado_financiero', ['Anticipo Recibido', 'Pagada'])
-            ->orderByDesc('fecha_hora')
-            ->get();
+        $q = trim((string) $request->input('q', ''));
+        $mes = trim((string) $request->input('mes', ''));
+        $ordenParam = trim((string) $request->input('orden', ''));
 
-        $pendientes = $ordenes->where('estado_tecnico', 'Pendiente')->values();
-        $enProceso = $ordenes->whereIn('estado_tecnico', [
-            'En Ensamblaje',
-            'Instalación de Programas',
-            'Control de Calidad',
-        ])->values();
-        $listasEntrega = $ordenes->where('estado_tecnico', 'Lista para Entrega')->values();
+        $baseRelations = [
+            'cliente',
+            'detalles.producto.categoria',
+            'unidadesSerializadas.producto',
+            'intervencionesTecnicas' => fn ($iq) => $iq->with('tecnico')->orderByDesc('id_intervencion'),
+            'entregasActas' => fn ($eq) => $eq->orderByDesc('id_entrega'),
+        ];
+
+        $query = OrdenMaestra::with($baseRelations)
+            ->where('tipo_orden', 'Ensamblaje')
+            ->where(function ($w): void {
+                $w->where('estado_tecnico', 'Lista para Entrega')
+                    ->orWhere('estado_entrega', 'Entregada');
+            });
+
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $query->where(function ($sub) use ($like): void {
+                $sub->where('codigo_ord', 'like', $like)
+                    ->orWhereHas('cliente', function ($cq) use ($like): void {
+                        $cq->where('nombre_razon_social', 'like', $like)
+                            ->orWhere('ci_nit', 'like', $like);
+                    })
+                    ->orWhereHas('unidadesSerializadas', function ($uq) use ($like): void {
+                        $uq->where('numero_serie', 'like', $like);
+                    });
+            });
+        }
+
+        if (preg_match('/^(\d{4})-(\d{2})$/', $mes, $m)) {
+            $query->whereYear('fecha_hora', (int) $m[1])
+                ->whereMonth('fecha_hora', (int) $m[2]);
+        } else {
+            $mes = '';
+        }
+
+        $ordenes = $query->orderByDesc('fecha_hora')
+            ->paginate(5)
+            ->withQueryString();
+
+        $ordenActiva = null;
+        if ($ordenParam !== '') {
+            $ordenActiva = $ordenes->getCollection()->firstWhere('codigo_ord', $ordenParam);
+            if ($ordenActiva === null) {
+                $ordenActiva = OrdenMaestra::with($baseRelations)
+                    ->where('codigo_ord', $ordenParam)
+                    ->where('tipo_orden', 'Ensamblaje')
+                    ->where(function ($w): void {
+                        $w->where('estado_tecnico', 'Lista para Entrega')
+                            ->orWhere('estado_entrega', 'Entregada');
+                    })
+                    ->first();
+            }
+        }
+        if ($ordenActiva === null) {
+            $ordenActiva = $ordenes->first();
+        }
+
+        $detalleActivo = null;
+        if ($ordenActiva !== null) {
+            $intervencion = $ordenActiva->intervencionesTecnicas->first();
+            $entregaActa = $ordenActiva->entregasActas->first();
+
+            $evidenciasRaw = EvidenciaFotografica::where('tipo_origen', 'ORD')
+                ->where('codigo_origen', $ordenActiva->codigo_ord)
+                ->orderBy('id_evidencia')
+                ->get();
+
+            $evidenciasFiltradas = $evidenciasRaw
+                ->filter(fn (EvidenciaFotografica $e) => ! str_contains(strtolower((string) $e->tipo_foto), 'etiqueta'))
+                ->values();
+
+            if ($evidenciasFiltradas->isEmpty()) {
+                $evidenciasFiltradas = $evidenciasRaw;
+            }
+
+            $evidenciasGenerales = $evidenciasFiltradas->map(fn (EvidenciaFotografica $e): array => [
+                'url' => asset('storage/' . $e->ruta_archivo_webp),
+                'hora' => $e->fecha_hora?->format('H:i') ?? '—',
+                'tipo_foto' => $e->tipo_foto,
+                'peso_kb' => (int) $e->peso_kb,
+            ])->values();
+
+            $primeraFotoMontaje = $evidenciasGenerales->first()['url'] ?? null;
+            $seriesPorSku = $ordenActiva->unidadesSerializadas->groupBy('sku');
+
+            $componentes = $ordenActiva->detalles->map(function ($det) use ($seriesPorSku, $ordenActiva, $primeraFotoMontaje): array {
+                $prod = $det->producto;
+                $catNombre = $prod?->categoria?->nombre ?? 'Componente';
+                $nombreProd = $prod?->nombre ?? $det->sku;
+                $espec = trim((string) ($prod?->especificaciones ?? ''));
+                $marca = trim((string) ($prod?->marca ?? ''));
+                $modeloEsp = $nombreProd;
+                if ($espec !== '') {
+                    $modeloEsp .= ' · ' . \Illuminate\Support\Str::limit($espec, 52);
+                } elseif ($marca !== '') {
+                    $modeloEsp .= ' (' . $marca . ')';
+                }
+
+                $unidades = $seriesPorSku->get($det->sku, collect())->values();
+                $seriesItems = $unidades->map(function (UnidadSerializada $u) use ($ordenActiva, $catNombre, $det, $nombreProd, $primeraFotoMontaje): array {
+                    $urlSn = ! empty($u->url_foto_etiqueta) ? asset('storage/' . $u->url_foto_etiqueta) : null;
+                    return [
+                        'numero_serie' => $u->numero_serie,
+                        'url_foto_sn' => $urlSn,
+                        'payload' => [
+                            'codigo_ord' => $ordenActiva->codigo_ord,
+                            'categoria' => $catNombre,
+                            'sku' => $det->sku,
+                            'modelo' => $nombreProd,
+                            'numero_serie' => $u->numero_serie,
+                            'foto_montaje' => $primeraFotoMontaje,
+                            'foto_sn' => $urlSn,
+                        ],
+                    ];
+                })->values()->all();
+
+                return [
+                    'categoria' => $catNombre,
+                    'sku' => $det->sku,
+                    'modelo' => $modeloEsp,
+                    'cantidad' => (int) $det->cantidad,
+                    'requiere_serie' => (bool) ($prod?->requiere_serie ?? false),
+                    'series' => $seriesItems,
+                ];
+            })->values();
+
+            $fechaCierreObj = $entregaActa?->fecha_hora ?? $intervencion?->fecha_fin ?? $ordenActiva->updated_at ?? $ordenActiva->fecha_hora;
+
+            $detalleActivo = [
+                'codigo_ord' => $ordenActiva->codigo_ord,
+                'estado_etiqueta' => $ordenActiva->estado_entrega === 'Entregada' ? 'Entregada' : 'Lista para Entrega',
+                'cliente' => $ordenActiva->cliente?->nombre_razon_social ?? '—',
+                'cliente_doc' => ($ordenActiva->cliente?->tipo_documento ?: 'CI') . ': ' . ($ordenActiva->cliente?->ci_nit ?? '—'),
+                'servicio' => 'Ensamblaje de PC a medida',
+                'fecha_cierre' => $fechaCierreObj?->format('d/m/Y · H:i') ?? '—',
+                'tecnico' => $intervencion?->tecnico?->nombre_completo ?? 'Técnico de Taller',
+                'total_piezas' => (int) $ordenActiva->detalles->sum('cantidad'),
+                'componentes' => $componentes,
+                'evidencias' => $evidenciasGenerales,
+                'url_show' => route('taller.ensamblajes.show', $ordenActiva->codigo_ord),
+            ];
+        }
 
         return view('taller.ensamblajes.index', compact(
-            'pendientes',
-            'enProceso',
-            'listasEntrega'
+            'ordenes',
+            'ordenActiva',
+            'detalleActivo',
+            'q',
+            'mes'
         ));
     }
 

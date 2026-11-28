@@ -1,206 +1,63 @@
 @extends('layouts.app')
 
-@section('title', 'Registrar Entrega ' . $codigo . ' (CU-19) — InfoMeta')
+@section('title', 'Registrar Entrega ' . $codigo . ' — InfoMeta')
 @section('breadcrumb-parent', 'Entregas')
 @section('breadcrumb-current', $codigo)
 
 @section('content')
-    @php
-        $seriesListas = $progresoSeries ? $progresoSeries['completo'] : true;
-        $puedeConfirmar = $diagnostico['habilitado'] && $seriesListas;
-    @endphp
+    <style>
+        .ent-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E5E9EF;
+            border-radius: 11px;
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+        }
+        .ent-card-header {
+            padding: 16px 22px;
+            border-bottom: 1px solid #E5E9EF;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .ent-card-body {
+            padding: 20px 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .ent-detail-section { display: flex; flex-direction: column; gap: 16px; }
+        .ent-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .ent-selected-pill { padding: 6px 14px; border-radius: 9999px; background-color: #EFF6FF; border: 1px solid #D8E7FD; color: #2264E5; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+        .ent-detail-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(360px, 1fr); gap: 24px; align-items: start; }
+        .ent-meta-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 14px 16px; background-color: #F8FAFC; border: 1px solid #E5E9EF; border-radius: 8px; }
+        .ent-meta-kicker { font-size: 10.5px; font-weight: 700; color: #697586; letter-spacing: 0.5px; text-transform: uppercase; }
+        .ent-meta-val { font-size: 13.5px; font-weight: 600; color: #172333; margin-top: 3px; }
+        .ent-meta-sub { font-size: 11.5px; color: #697586; margin-top: 2px; }
+        .ent-subtable { width: 100%; border-collapse: collapse; }
+        .ent-subtable thead tr { background-color: #F7F9FB; border-bottom: 1px solid #E5E9EF; }
+        .ent-subtable th { padding: 11px 14px; text-align: left; font-size: 11.5px; font-weight: 600; color: #697586; white-space: nowrap; }
+        .ent-subtable td { padding: 12px 14px; border-bottom: 1px solid #EEF2F6; font-size: 12.5px; vertical-align: middle; }
+        .ent-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+        .ent-dot { width: 6px; height: 6px; border-radius: 9999px; flex-shrink: 0; }
+        .ent-pill-ok { background-color: #E9F7EF; color: #16805E; }
+        .ent-pill-warn { background-color: #FFF5E4; color: #A46B11; }
+        .ent-pill-neutral { background-color: #F1F5F9; color: #475569; }
+        .ent-info-blue { background-color: #F4F8FF; border: 1px solid #DAE8FF; border-radius: 8px; padding: 12px 14px; color: #275A9A; font-size: 12.5px; display: flex; align-items: flex-start; gap: 8px; }
+        .ent-ok-banner { background-color: #EDFAF3; border: 1px solid #CDEBDC; border-radius: 8px; padding: 12px 14px; color: #247457; font-size: 12.5px; font-weight: 600; }
+        .ent-readonly { height: 38px; padding: 0 10px; border: 1px solid #E5E9EF; border-radius: 8px; background-color: #F8FAFC; color: #475569; font-family: var(--font-mono); font-size: 12.5px; display: flex; align-items: center; }
+        .ent-confirm-btn { width: 100%; height: 43px; border-radius: 8px; border: none; background-color: #2264E5; color: #FFFFFF; font-family: var(--font-sans); font-size: 14px; font-weight: 600; cursor: pointer; }
+        @media (max-width: 1024px) { .ent-detail-grid, .ent-meta-3 { grid-template-columns: 1fr; } }
+    </style>
 
-    <div class="page-header">
-        <div class="page-title-group">
-            <span class="page-eyebrow">Formalización de Entrega · CU-19 · RN-01 · RN-12</span>
-            <h1 class="page-title">Entrega de <span class="code-mono" style="font-size: 26px; color: var(--primary);">{{ $codigo }}</span></h1>
-            <p class="page-subtitle">Titular: <strong>{{ $clienteNombre }}</strong> (CI/NIT: <span class="code-mono">{{ $clienteCi }}</span>)</p>
-        </div>
-        <div class="header-actions">
-            <a href="{{ route('preventa.entregas') }}" class="btn btn-secondary">← Volver a Entregas</a>
-        </div>
+    <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
+        <a href="{{ route('preventa.entregas') }}" class="btn btn-secondary btn-sm">← Volver a Entregas</a>
     </div>
 
-    @if (! $diagnostico['habilitado'])
-        <div class="banner-danger">
-            <strong>Entrega bloqueada:</strong> {{ $diagnostico['motivo'] }}
-        </div>
-    @endif
-
-    <!-- RF-07.4 / RN-01: Trazabilidad S/N + WebP obligatoria en Venta Directa antes de entregar -->
-    @if ($orden && $orden->tipo_orden === 'Venta Directa' && $progresoSeries['total_requeridos'] > 0 && $diagnostico['habilitado'])
-        <div class="form-grid-2" style="align-items: start;">
-            <section class="card">
-                <div class="toolbar">
-                    <div>
-                        <span class="cell-main" style="font-size: 15px;">Registro Obligatorio de S/N y Foto Etiqueta (Venta Directa)</span>
-                        <span class="cell-sub">Progreso: {{ $progresoSeries['total_registrados'] }} de {{ $progresoSeries['total_requeridos'] }} unidades serializadas respaldadas.</span>
-                    </div>
-                    <span class="badge {{ $progresoSeries['completo'] ? 'badge-success' : 'badge-warning' }}">
-                        {{ $progresoSeries['completo'] ? '● Completo' : 'Pendiente' }}
-                    </span>
-                </div>
-
-                @if (! $progresoSeries['completo'])
-                    <form method="POST" action="{{ route('preventa.entregas.ord.series', $orden->codigo_ord) }}" enctype="multipart/form-data" class="card-body" style="display: flex; flex-direction: column; gap: 14px;">
-                        @csrf
-                        <div class="form-group">
-                            <label class="form-label">Producto Serializado *</label>
-                            <select id="ent_sku" name="sku" class="input-control" onchange="cargarDatalistEntrega()" required>
-                                @foreach ($progresoSeries['items'] as $it)
-                                    @if ($it['requiere_serie'] && $it['pendientes'] > 0)
-                                        <option value="{{ $it['sku'] }}">{{ $it['sku'] }} — {{ $it['nombre'] }} (Faltan {{ $it['pendientes'] }})</option>
-                                    @endif
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="form-grid-2">
-                            <div class="form-group">
-                                <label class="form-label">Número de Serie (S/N) *</label>
-                                <input type="text" name="numero_serie" list="dlEntSeries" class="input-control code-mono" placeholder="Escanear S/N..." required />
-                                <datalist id="dlEntSeries"></datalist>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Fotografía Etiqueta (&lt; 500 KB WebP) *</label>
-                                <input type="file" name="foto_etiqueta" accept="image/*" class="input-control" style="padding-top: 7px;" required />
-                            </div>
-                        </div>
-
-                        <div style="display: flex; justify-content: flex-end;">
-                            <button type="submit" class="btn btn-primary btn-sm">Vincular S/N y Foto WebP</button>
-                        </div>
-                    </form>
-                @else
-                    <div class="card-body">
-                        <div class="banner-success">Todas las unidades serializadas de esta Venta Directa ya tienen S/N y fotografía WebP registrada.</div>
-                    </div>
-                @endif
-            </section>
-
-            @if ($urlMovil && $qrSvg)
-                <section class="card">
-                    <div class="toolbar">
-                        <span class="cell-main" style="font-size: 15px;">Captura Móvil Opcional por QR</span>
-                    </div>
-                    <div class="card-body" style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
-                        <div style="padding: 6px; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: #FFF;">
-                            {!! $qrSvg !!}
-                        </div>
-                        <div style="flex: 1; min-width: 190px;">
-                            <p class="cell-sub" style="margin-bottom: 10px;">Escanea el QR para tomar fotos de etiquetas S/N en mostrador desde tu celular.</p>
-                            <a href="{{ $urlMovil }}" target="_blank" class="btn btn-secondary btn-sm">Abrir vista móvil</a>
-                        </div>
-                    </div>
-                </section>
-            @endif
-        </div>
-    @endif
-
-    <!-- Resumen de Ítems / Equipo a Entregar -->
-    <section class="card">
-        <div class="toolbar">
-            <span class="cell-main" style="font-size: 15px;">Detalle Físico a Entregar</span>
-        </div>
-        <div class="card-body">
-            @if ($orden && $progresoSeries)
-                <div class="table-responsive">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>SKU</th>
-                                <th>Producto</th>
-                                <th>Cant.</th>
-                                <th>Series Respaldadas</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($progresoSeries['items'] as $it)
-                                <tr>
-                                    <td><span class="code-mono">{{ $it['sku'] }}</span></td>
-                                    <td>{{ $it['nombre'] }}</td>
-                                    <td><strong>{{ $it['cantidad_requerida'] }}</strong></td>
-                                    <td>
-                                        @if (! $it['requiere_serie'])
-                                            <span class="cell-sub">Sin serie</span>
-                                        @elseif (! empty($it['unidades_registradas']))
-                                            @foreach ($it['unidades_registradas'] as $u)
-                                                <span class="badge badge-info code-mono">{{ $u->numero_serie }}</span>
-                                            @endforeach
-                                        @else
-                                            <span class="badge badge-warning">Falta S/N</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @elseif ($reparacion)
-                <p><strong>Equipo:</strong> {{ $reparacion->equipo_descripcion }} · <strong>Estado Técnico:</strong> {{ $reparacion->estado_tecnico }}</p>
-            @elseif ($rma)
-                <p>
-                    <strong>Producto RMA:</strong> {{ $rma->producto?->nombre }} ({{ $rma->sku }}) ·
-                    <strong>Resolución:</strong> {{ $rma->tipo_resolucion }} ·
-                    <strong>S/N entregado:</strong> <span class="code-mono">{{ $rma->numero_serie_reemplazo ?? $rma->numero_serie_defectuoso }}</span>
-                </p>
-            @endif
-        </div>
-    </section>
-
-    <!-- Formulario de Confirmación de Receptor -->
-    @if ($diagnostico['habilitado'])
-        <section class="card">
-            <div class="toolbar">
-                <span class="cell-main" style="font-size: 15px;">Datos del Receptor y Emisión de Acta</span>
-            </div>
-            <form method="POST" action="{{ route('preventa.entregas.confirmar', [$tipo, $codigo]) }}" class="card-body" style="display: flex; flex-direction: column; gap: 16px;">
-                @csrf
-                @if (! $seriesListas)
-                    <div class="banner-warning">
-                        <strong>Requisito previo (RN-01):</strong> Completa arriba el escaneo de S/N y fotografía WebP de cada producto serializado para habilitar «Confirmar Entrega».
-                    </div>
-                @endif
-
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <label class="form-label">Nombre Completo del Receptor *</label>
-                        <input type="text" name="receptor_nombre" value="{{ old('receptor_nombre', $clienteNombre) }}" class="input-control" required />
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Cédula de Identidad (CI) del Receptor *</label>
-                        <input type="text" name="receptor_ci" value="{{ old('receptor_ci', $clienteCi) }}" class="input-control code-mono" required />
-                    </div>
-                </div>
-
-                <div style="display: flex; justify-content: flex-end;">
-                    <button
-                        type="submit"
-                        class="btn btn-primary"
-                        @disabled(! $puedeConfirmar)
-                        style="{{ ! $puedeConfirmar ? 'opacity: 0.5; cursor: not-allowed;' : '' }}"
-                    >
-                        Confirmar Entrega y Emitir Acta Imprimible
-                    </button>
-                </div>
-            </form>
-        </section>
-    @endif
+    @include('preventa.entregas._detalle-panel', [
+        'detalle' => $detalle,
+        'returnUrlSeries' => route('preventa.entregas.show', [$tipo, $codigo]),
+    ])
 @endsection
-
-@push('scripts')
-@php
-    $seriesDispEntregaJs = $seriesDisponiblesPorSku->map(fn ($c) => $c->pluck('numero_serie')->values());
-@endphp
-<script>
-    const seriesDispEntrega = {!! json_encode($seriesDispEntregaJs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
-    function cargarDatalistEntrega() {
-        const sku = document.getElementById('ent_sku')?.value;
-        const dl = document.getElementById('dlEntSeries');
-        if (!dl) return;
-        const arr = (sku && seriesDispEntrega[sku]) ? seriesDispEntrega[sku] : [];
-        dl.innerHTML = arr.map(s => `<option value="${s}"></option>`).join('');
-    }
-    cargarDatalistEntrega();
-</script>
-@endpush

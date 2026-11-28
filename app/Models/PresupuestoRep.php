@@ -22,6 +22,7 @@ class PresupuestoRep extends Model
         'estado',
         'id_asesor_decision',
         'fecha_decision',
+        'medio_comunicacion',
         'observacion_cliente',
     ];
 

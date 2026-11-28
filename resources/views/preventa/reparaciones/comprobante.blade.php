@@ -15,7 +15,7 @@
 
     <div class="page-header no-print">
         <div class="page-title-group">
-            <span class="page-eyebrow">Constancia de Ingreso a Servicio Técnico · CU-18</span>
+            <span class="page-eyebrow">Constancia de Ingreso a Servicio Técnico</span>
             <h1 class="page-title">Orden <span class="code-mono" style="font-size: 26px; color: var(--primary);">{{ $reparacion->codigo_rep }}</span></h1>
         </div>
         <div class="header-actions">
@@ -29,7 +29,7 @@
             <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-light); padding-bottom: 14px; flex-wrap: wrap; gap: 12px;">
                 <div>
                     <strong style="font-size: 20px;">INFOMETA — ORDEN DE RECEPCIÓN DE SERVICIO TÉCNICO</strong>
-                    <span class="cell-sub">Alto San Pedro · Santa Cruz, Bolivia · Control Interno (RN-08)</span>
+                    <span class="cell-sub">Alto San Pedro · Santa Cruz, Bolivia · Documento de uso interno</span>
                 </div>
                 <div style="text-align: right;">
                     <span class="code-mono" style="font-size: 16px; color: var(--primary);">{{ $reparacion->codigo_rep }}</span>
@@ -47,7 +47,7 @@
                 <div>
                     <span class="cell-sub">Estado Inicial</span>
                     <span class="cell-main">Técnico: {{ $reparacion->estado_tecnico }}</span>
-                    <span class="cell-sub">Todo trabajo con costo requerirá aprobación previa del presupuesto (RN-13).</span>
+                    <span class="cell-sub">Todo trabajo con costo requerirá aprobación previa del presupuesto por parte del cliente.</span>
                 </div>
             </div>
 

@@ -7,7 +7,7 @@
 @section('content')
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Historial Consolidado (Solo Lectura) · CU-17</span>
+            <span class="page-eyebrow">Historial Consolidado de Operaciones</span>
             <h1 class="page-title">{{ $cliente->nombre_razon_social }}</h1>
             <p class="page-subtitle">
                 CI/NIT: <span class="code-mono">{{ $cliente->ci_nit }}</span> ·

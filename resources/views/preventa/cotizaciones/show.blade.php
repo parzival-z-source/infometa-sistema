@@ -22,7 +22,7 @@
 
     <div class="page-header no-print">
         <div class="page-title-group">
-            <span class="page-eyebrow">Proforma Comercial (Control Interno RN-08) · CU-02</span>
+            <span class="page-eyebrow">Proforma Comercial</span>
             <h1 class="page-title">Cotización <span class="code-mono" style="font-size: 26px; color: var(--primary);">{{ $cotizacion->codigo_cot }}</span></h1>
             <p class="page-subtitle">Modalidad sugerida: <strong>{{ $modalidad }}</strong> · Estado: <strong>{{ $cotizacion->estado }}</strong></p>
         </div>
@@ -49,7 +49,7 @@
                         <span style="font-family: var(--font-brand); font-size: 30px; color: #121D30;">InfoMeta</span>
                     </div>
                     <span class="cell-sub">Alto San Pedro · Santa Cruz de la Sierra, Bolivia</span>
-                    <span class="cell-sub">Proforma de Uso Interno (No constituye factura fiscal — RN-08)</span>
+                    <span class="cell-sub">Proforma comercial de uso interno (no constituye factura fiscal)</span>
                 </div>
 
                 <div style="text-align: right;">

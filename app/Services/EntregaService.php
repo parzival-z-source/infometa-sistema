@@ -247,9 +247,11 @@ class EntregaService
         Usuario $asesor,
         OrdenMaestra $orden,
         string $receptorNombre,
-        string $receptorCi
+        string $receptorCi,
+        string $tipoReceptor = 'Titular',
+        ?string $observaciones = null
     ): EntregaActa {
-        return DB::transaction(function () use ($asesor, $orden, $receptorNombre, $receptorCi): EntregaActa {
+        return DB::transaction(function () use ($asesor, $orden, $receptorNombre, $receptorCi, $tipoReceptor, $observaciones): EntregaActa {
             $ordBloqueada = OrdenMaestra::with('detalles.producto')
                 ->where('codigo_ord', $orden->codigo_ord)
                 ->lockForUpdate()
@@ -282,7 +284,9 @@ class EntregaService
                 'fecha_hora' => now(),
                 'receptor_nombre' => trim($receptorNombre),
                 'receptor_ci' => trim($receptorCi),
+                'tipo_receptor' => $tipoReceptor,
                 'tipo_acta' => 'Entrega Comercial/Técnica',
+                'observaciones' => $observaciones !== null && trim($observaciones) !== '' ? trim($observaciones) : null,
             ]);
 
             $ordBloqueada->update([
@@ -300,9 +304,11 @@ class EntregaService
         Usuario $asesor,
         Reparacion $reparacion,
         string $receptorNombre,
-        string $receptorCi
+        string $receptorCi,
+        string $tipoReceptor = 'Titular',
+        ?string $observaciones = null
     ): EntregaActa {
-        return DB::transaction(function () use ($asesor, $reparacion, $receptorNombre, $receptorCi): EntregaActa {
+        return DB::transaction(function () use ($asesor, $reparacion, $receptorNombre, $receptorCi, $tipoReceptor, $observaciones): EntregaActa {
             $repBloqueada = Reparacion::where('codigo_rep', $reparacion->codigo_rep)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -334,7 +340,9 @@ class EntregaService
                 'fecha_hora' => now(),
                 'receptor_nombre' => trim($receptorNombre),
                 'receptor_ci' => trim($receptorCi),
+                'tipo_receptor' => $tipoReceptor,
                 'tipo_acta' => $tipoActa,
+                'observaciones' => $observaciones !== null && trim($observaciones) !== '' ? trim($observaciones) : null,
             ]);
 
             $repBloqueada->update([
@@ -352,9 +360,11 @@ class EntregaService
         Usuario $asesor,
         GarantiaRma $rma,
         string $receptorNombre,
-        string $receptorCi
+        string $receptorCi,
+        string $tipoReceptor = 'Titular',
+        ?string $observaciones = null
     ): EntregaActa {
-        return DB::transaction(function () use ($asesor, $rma, $receptorNombre, $receptorCi): EntregaActa {
+        return DB::transaction(function () use ($asesor, $rma, $receptorNombre, $receptorCi, $tipoReceptor, $observaciones): EntregaActa {
             $rmaBloqueado = GarantiaRma::where('codigo_rma', $rma->codigo_rma)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -398,7 +408,9 @@ class EntregaService
                 'fecha_hora' => now(),
                 'receptor_nombre' => trim($receptorNombre),
                 'receptor_ci' => trim($receptorCi),
+                'tipo_receptor' => $tipoReceptor,
                 'tipo_acta' => 'Entrega Garantía RMA',
+                'observaciones' => $observaciones !== null && trim($observaciones) !== '' ? trim($observaciones) : null,
             ]);
         });
     }

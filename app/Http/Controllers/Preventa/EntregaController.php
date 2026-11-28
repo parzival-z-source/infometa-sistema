@@ -14,7 +14,9 @@ use App\Services\QrSvgService;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class EntregaController extends Controller
@@ -26,54 +28,232 @@ class EntregaController extends Controller
 
     public function index(Request $request): View
     {
-        // 1. Órdenes ORD listas según RN-12
-        $ordenesListas = OrdenMaestra::with(['cliente', 'detalles.producto'])
-            ->where('estado_financiero', 'Pagada')
+        $operaciones = collect();
+
+        // 1. Órdenes ORD pendientes de entrega (no anuladas)
+        $ordenes = OrdenMaestra::with(['cliente', 'detalles.producto', 'unidadesSerializadas'])
             ->where('estado_entrega', 'Pendiente')
-            ->where(function ($q) {
-                $q->where('tipo_orden', 'Venta Directa')
-                    ->orWhere(function ($q2) {
-                        $q2->where('tipo_orden', 'Ensamblaje')
-                            ->where('estado_tecnico', 'Lista para Entrega');
-                    });
-            })
+            ->where('estado_financiero', '!=', 'Anulada')
             ->orderByDesc('fecha_hora')
             ->get();
 
-        // 2. Reparaciones REP listas según RN-12
-        $reparacionesListas = Reparacion::with('cliente')
+        foreach ($ordenes as $ord) {
+            $esEnsamblaje = $ord->tipo_orden === 'Ensamblaje';
+            $finOk = $ord->estado_financiero === 'Pagada';
+            $tecOk = ! $esEnsamblaje || $ord->estado_tecnico === 'Lista para Entrega';
+            $habilitada = $finOk && $tecOk;
+
+            $motivos = [];
+            $acciones = [];
+            if (! $finOk) {
+                $motivos[] = "Saldo pendiente en Caja (estado: {$ord->estado_financiero}, saldo: \$us " . number_format((float) $ord->saldo_pendiente_usd, 2) . ').';
+                $acciones[] = 'El cliente debe liquidar el 100% del saldo en Caja (CU-07).';
+            }
+            if (! $tecOk) {
+                $motivos[] = "Ensamblaje inconcluso en Taller (estado técnico: {$ord->estado_tecnico}).";
+                $acciones[] = 'Esperar a que el Técnico finalice el ensamblaje y pase a «Lista para Entrega».';
+            }
+
+            $seriesTxt = $ord->unidadesSerializadas->pluck('numero_serie')->implode(' ');
+
+            $operaciones->push([
+                'ts' => $ord->fecha_hora?->timestamp ?? 0,
+                'seleccion_key' => 'ord:' . $ord->codigo_ord,
+                'codigo' => $ord->codigo_ord,
+                'tipo_clave' => 'ord',
+                'cliente' => $ord->cliente?->nombre_razon_social ?? '—',
+                'cliente_ci' => $ord->cliente?->ci_nit ?? '—',
+                'fecha_hora' => $ord->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                'tipo_operacion' => $esEnsamblaje ? 'Ensamblaje' : 'Venta directa',
+                'estado_tecnico' => $esEnsamblaje ? $ord->estado_tecnico : 'No aplica',
+                'estado_financiero' => $ord->estado_financiero,
+                'habilitada' => $habilitada,
+                'condicion_financiera_ok' => $finOk,
+                'condicion_tecnica_ok' => $tecOk,
+                'requiere_tecnico' => $esEnsamblaje,
+                'motivos_bloqueo' => $motivos,
+                'accion_requerida' => implode(' ', $acciones),
+                'series_busqueda' => $seriesTxt,
+            ]);
+        }
+
+        // 2. Reparaciones REP pendientes de entrega (no anuladas ni derivadas a RMA)
+        $reparaciones = Reparacion::with(['cliente', 'unidadesSerializadas'])
             ->where('estado_entrega', 'Pendiente')
-            ->whereIn('estado_financiero', ['Pagada', 'Sin Cargo'])
-            ->whereIn('estado_tecnico', ['Lista para Entrega', 'Preparada para Devolución'])
+            ->where('estado_tecnico', '!=', 'Derivada a RMA')
+            ->where('estado_financiero', '!=', 'Anulada')
             ->orderByDesc('fecha_ingreso')
             ->get();
 
-        // 3. Garantías RMA listas para entrega física a cliente
-        $rmasListos = GarantiaRma::with(['cliente', 'producto'])
+        foreach ($reparaciones as $rep) {
+            $finOk = in_array($rep->estado_financiero, ['Pagada', 'Sin Cargo'], true);
+            $tecOk = in_array($rep->estado_tecnico, ['Lista para Entrega', 'Preparada para Devolución'], true);
+            $habilitada = $finOk && $tecOk;
+
+            $motivos = [];
+            $acciones = [];
+            if (! $finOk) {
+                $motivos[] = "Saldo pendiente en Caja (estado financiero: {$rep->estado_financiero}).";
+                $acciones[] = 'Regularizar el cobro del presupuesto aprobado en Caja (CU-07).';
+            }
+            if (! $tecOk) {
+                $motivos[] = "Equipo en proceso técnico (estado: {$rep->estado_tecnico}).";
+                $acciones[] = 'Esperar conclusión técnica en Taller («Lista para Entrega» o «Preparada para Devolución»).';
+            }
+
+            $seriesTxt = $rep->unidadesSerializadas->pluck('numero_serie')->implode(' ');
+
+            $operaciones->push([
+                'ts' => $rep->fecha_ingreso?->timestamp ?? 0,
+                'seleccion_key' => 'rep:' . $rep->codigo_rep,
+                'codigo' => $rep->codigo_rep,
+                'tipo_clave' => 'rep',
+                'cliente' => $rep->cliente?->nombre_razon_social ?? '—',
+                'cliente_ci' => $rep->cliente?->ci_nit ?? '—',
+                'fecha_hora' => $rep->fecha_ingreso?->format('d/m/Y H:i') ?? '—',
+                'tipo_operacion' => $rep->estado_tecnico === 'Preparada para Devolución' ? 'Devolución sin reparación' : 'Reparación',
+                'estado_tecnico' => $rep->estado_tecnico,
+                'estado_financiero' => $rep->estado_financiero,
+                'habilitada' => $habilitada,
+                'condicion_financiera_ok' => $finOk,
+                'condicion_tecnica_ok' => $tecOk,
+                'requiere_tecnico' => true,
+                'motivos_bloqueo' => $motivos,
+                'accion_requerida' => implode(' ', $acciones),
+                'series_busqueda' => $seriesTxt,
+            ]);
+        }
+
+        // 3. Garantías RMA activas con cliente (sin acta emitida y no Nota de Crédito)
+        $rmas = GarantiaRma::with(['cliente', 'producto'])
             ->where('origen', 'Devolución de Cliente')
-            ->where('estado', 'Resuelto')
-            ->where('tipo_resolucion', '!=', 'Nota de Crédito')
+            ->where('estado', '!=', 'Cerrado')
+            ->where(function ($q) {
+                $q->whereNull('tipo_resolucion')
+                    ->orWhere('tipo_resolucion', '!=', 'Nota de Crédito');
+            })
             ->whereDoesntHave('entregasActas')
             ->orderByDesc('codigo_rma')
             ->get();
 
-        // Consulta diagnóstica de por qué cualquier documento está bloqueado (flujos 4a y 4b)
-        $diagnosticoBusqueda = null;
-        if ($request->filled('verificar_codigo')) {
-            $cod = strtoupper(trim((string) $request->input('verificar_codigo')));
-            $pref = substr($cod, 0, 3);
-            if (in_array($pref, ['ORD', 'REP', 'RMA'], true)) {
-                $diagnosticoBusqueda = array_merge(
-                    ['tipo' => strtolower($pref), 'codigo' => $cod],
-                    $this->entregaService->diagnosticarEstadoEntrega($pref, $cod)
-                );
-            } else {
-                $diagnosticoBusqueda = [
-                    'tipo' => '',
-                    'codigo' => $cod,
-                    'habilitado' => false,
-                    'motivo' => 'Ingresa un código oficial que inicie con ORD-, REP- o RMA-.',
-                ];
+        foreach ($rmas as $rma) {
+            $tecOk = $rma->estado === 'Resuelto';
+            $finOk = true;
+            $habilitada = $tecOk;
+
+            $motivos = [];
+            $acciones = [];
+            if (! $tecOk) {
+                $motivos[] = "Expediente RMA aún en trámite ({$rma->estado}).";
+                $acciones[] = 'El Administrador debe registrar la resolución del proveedor o reemplazo en CU-12 hasta estado «Resuelto».';
+            }
+
+            $seriesTxt = trim(($rma->numero_serie_defectuoso ?? '') . ' ' . ($rma->numero_serie_reemplazo ?? ''));
+
+            $operaciones->push([
+                'ts' => $rma->created_at?->timestamp ?? 0,
+                'seleccion_key' => 'rma:' . $rma->codigo_rma,
+                'codigo' => $rma->codigo_rma,
+                'tipo_clave' => 'rma',
+                'cliente' => $rma->cliente?->nombre_razon_social ?? '—',
+                'cliente_ci' => $rma->cliente?->ci_nit ?? '—',
+                'fecha_hora' => $rma->created_at?->format('d/m/Y H:i') ?? '—',
+                'tipo_operacion' => 'Garantía RMA',
+                'estado_tecnico' => $rma->estado,
+                'estado_financiero' => 'Garantía',
+                'habilitada' => $habilitada,
+                'condicion_financiera_ok' => $finOk,
+                'condicion_tecnica_ok' => $tecOk,
+                'requiere_tecnico' => true,
+                'motivos_bloqueo' => $motivos,
+                'accion_requerida' => implode(' ', $acciones),
+                'series_busqueda' => $seriesTxt,
+            ]);
+        }
+
+        // Ordenar: habilitadas primero, luego más recientes
+        $operaciones = $operaciones->sort(function (array $a, array $b) {
+            if ($a['habilitada'] !== $b['habilitada']) {
+                return $a['habilitada'] ? -1 : 1;
+            }
+            return $b['ts'] <=> $a['ts'];
+        })->values();
+
+        // KPIs globales reales
+        $totalPendientes = $operaciones->count();
+        $totalHabilitadas = $operaciones->where('habilitada', true)->count();
+        $totalBloqueadas = $operaciones->where('habilitada', false)->count();
+
+        // Filtros de la barra superior
+        $q = trim((string) $request->input('q', ''));
+        $tipoFiltro = (string) $request->input('tipo', '');
+        $estadoValFiltro = (string) $request->input('estado_validacion', '');
+
+        $filtradas = $operaciones->filter(function (array $op) use ($q, $tipoFiltro, $estadoValFiltro) {
+            if ($q !== '') {
+                $needle = mb_strtolower($q);
+                $hay = str_contains(mb_strtolower($op['codigo']), $needle)
+                    || str_contains(mb_strtolower($op['cliente']), $needle)
+                    || str_contains(mb_strtolower($op['cliente_ci']), $needle)
+                    || str_contains(mb_strtolower($op['series_busqueda']), $needle);
+                if (! $hay) {
+                    return false;
+                }
+            }
+
+            if ($tipoFiltro !== '') {
+                if ($tipoFiltro === 'Reparación') {
+                    if (! in_array($op['tipo_operacion'], ['Reparación', 'Devolución sin reparación'], true)) {
+                        return false;
+                    }
+                } elseif ($op['tipo_operacion'] !== $tipoFiltro) {
+                    return false;
+                }
+            }
+
+            if ($estadoValFiltro === 'Habilitada' && ! $op['habilitada']) {
+                return false;
+            }
+            if ($estadoValFiltro === 'Bloqueada' && $op['habilitada']) {
+                return false;
+            }
+
+            return true;
+        })->values();
+
+        // Paginación limpia (10 por página)
+        $perPage = 10;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $pageItems = $filtradas->slice(($currentPage - 1) * $perPage, $perPage)->values();
+        $operacionesPaginadas = new LengthAwarePaginator(
+            $pageItems,
+            $filtradas->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        // Determinar operación seleccionada para el panel inferior
+        $seleccionDetalle = null;
+        $seleccionKeyActiva = null;
+
+        if ($request->filled('seleccion')) {
+            $partes = explode(':', (string) $request->input('seleccion'), 2);
+            if (count($partes) === 2 && in_array(strtolower($partes[0]), ['ord', 'rep', 'rma'], true)) {
+                $seleccionDetalle = $this->construirDetalleOperacion(strtolower($partes[0]), strtoupper(trim($partes[1])));
+                if ($seleccionDetalle) {
+                    $seleccionKeyActiva = $seleccionDetalle['tipo'] . ':' . $seleccionDetalle['codigo'];
+                }
+            }
+        }
+
+        if (! $seleccionDetalle) {
+            $primeraHabilitada = $filtradas->firstWhere('habilitada', true);
+            if ($primeraHabilitada) {
+                $seleccionDetalle = $this->construirDetalleOperacion($primeraHabilitada['tipo_clave'], $primeraHabilitada['codigo']);
+                if ($seleccionDetalle) {
+                    $seleccionKeyActiva = $seleccionDetalle['tipo'] . ':' . $seleccionDetalle['codigo'];
+                }
             }
         }
 
@@ -83,73 +263,38 @@ class EntregaController extends Controller
             ->get();
 
         return view('preventa.entregas.index', compact(
-            'ordenesListas',
-            'reparacionesListas',
-            'rmasListos',
-            'diagnosticoBusqueda',
+            'operacionesPaginadas',
+            'totalPendientes',
+            'totalHabilitadas',
+            'totalBloqueadas',
+            'seleccionDetalle',
+            'seleccionKeyActiva',
             'ultimasActas'
         ));
     }
 
     public function show(string $tipo, string $codigo): View
     {
-        $tipo = strtolower($tipo);
-        $codigo = strtoupper(trim($codigo));
-        $diagnostico = $this->entregaService->diagnosticarEstadoEntrega($tipo, $codigo);
-
-        $orden = null;
-        $reparacion = null;
-        $rma = null;
-        $progresoSeries = null;
-        $seriesDisponiblesPorSku = collect();
-        $urlMovil = null;
-        $qrSvg = null;
-        $clienteNombre = '';
-        $clienteCi = '';
-
-        if ($tipo === 'ord') {
-            $orden = OrdenMaestra::with(['cliente', 'detalles.producto'])->where('codigo_ord', $codigo)->firstOrFail();
-            $clienteNombre = $orden->cliente?->nombre_razon_social ?? '';
-            $clienteCi = $orden->cliente?->ci_nit ?? '';
-            $progresoSeries = $this->entregaService->calcularProgresoSeriesVentaDirecta($orden);
-
-            if ($orden->tipo_orden === 'Venta Directa' && ! $progresoSeries['completo'] && $diagnostico['habilitado']) {
-                $skus = collect($progresoSeries['items'])->where('requiere_serie', true)->pluck('sku')->all();
-                $seriesDisponiblesPorSku = UnidadSerializada::whereIn('sku', $skus)
-                    ->where('estado', 'Disponible')
-                    ->whereNull('codigo_ord')
-                    ->get()
-                    ->groupBy('sku');
-
-                $urlMovil = $this->entregaService->generarUrlMovilEntrega($orden, Auth::user());
-                $qrSvg = $this->qrSvgService->generarSvg($urlMovil, 190);
-            }
-        } elseif ($tipo === 'rep') {
-            $reparacion = Reparacion::with('cliente')->where('codigo_rep', $codigo)->firstOrFail();
-            $clienteNombre = $reparacion->cliente?->nombre_razon_social ?? '';
-            $clienteCi = $reparacion->cliente?->ci_nit ?? '';
-        } elseif ($tipo === 'rma') {
-            $rma = GarantiaRma::with(['cliente', 'producto'])->where('codigo_rma', $codigo)->firstOrFail();
-            $clienteNombre = $rma->cliente?->nombre_razon_social ?? '';
-            $clienteCi = $rma->cliente?->ci_nit ?? '';
-        } else {
+        $detalle = $this->construirDetalleOperacion($tipo, $codigo);
+        if (! $detalle) {
             abort(404);
         }
 
-        return view('preventa.entregas.show', compact(
-            'tipo',
-            'codigo',
-            'diagnostico',
-            'orden',
-            'reparacion',
-            'rma',
-            'progresoSeries',
-            'seriesDisponiblesPorSku',
-            'urlMovil',
-            'qrSvg',
-            'clienteNombre',
-            'clienteCi'
-        ));
+        return view('preventa.entregas.show', [
+            'detalle' => $detalle,
+            'tipo' => $detalle['tipo'],
+            'codigo' => $detalle['codigo'],
+            'diagnostico' => $detalle['diagnostico'],
+            'orden' => $detalle['orden'],
+            'reparacion' => $detalle['reparacion'],
+            'rma' => $detalle['rma'],
+            'progresoSeries' => $detalle['progresoSeries'],
+            'seriesDisponiblesPorSku' => $detalle['seriesDisponiblesPorSku'],
+            'urlMovil' => $detalle['urlMovil'],
+            'qrSvg' => $detalle['qrSvg'],
+            'clienteNombre' => $detalle['clienteNombre'],
+            'clienteCi' => $detalle['clienteCi'],
+        ]);
     }
 
     public function movilOrden(Request $request, OrdenMaestra $orden): View
@@ -200,7 +345,7 @@ class EntregaController extends Controller
         }
 
         return redirect()
-            ->route('preventa.entregas.show', ['ord', $orden->codigo_ord])
+            ->route('preventa.entregas', ['seleccion' => 'ord:' . $orden->codigo_ord])
             ->with('success', "S/N {$unidad->numero_serie} y etiqueta WebP registrados.");
     }
 
@@ -209,39 +354,111 @@ class EntregaController extends Controller
         $datos = $request->validate([
             'receptor_nombre' => ['required', 'string', 'max:255'],
             'receptor_ci' => ['required', 'string', 'max:30'],
+            'tipo_receptor' => ['required', Rule::in(['Titular', 'Tercero autorizado'])],
+            'observaciones' => ['nullable', 'string', 'max:1000'],
+            'confirmacion_verificada' => ['accepted'],
         ], [
             'receptor_nombre.required' => 'Ingresa el nombre completo de la persona que recibe.',
             'receptor_ci.required' => 'Ingresa la cédula de identidad del receptor.',
+            'tipo_receptor.required' => 'Selecciona el tipo de receptor.',
+            'confirmacion_verificada.accepted' => 'Debes marcar la casilla de verificación de identidad y productos antes de confirmar.',
         ]);
 
         $tipo = strtolower($tipo);
         $codigo = strtoupper(trim($codigo));
 
+        $tipoLabel = '';
+        $itemsSerializados = [];
+        $resumenSinSerie = [];
+
         try {
             if ($tipo === 'ord') {
-                $orden = OrdenMaestra::where('codigo_ord', $codigo)->firstOrFail();
+                $orden = OrdenMaestra::with(['detalles.producto', 'unidadesSerializadas'])
+                    ->where('codigo_ord', $codigo)
+                    ->firstOrFail();
+
                 $acta = $this->entregaService->confirmarEntregaOrden(
                     Auth::user(),
                     $orden,
                     $datos['receptor_nombre'],
-                    $datos['receptor_ci']
+                    $datos['receptor_ci'],
+                    $datos['tipo_receptor'],
+                    $datos['observaciones'] ?? null
                 );
+
+                $tipoLabel = $orden->tipo_orden === 'Ensamblaje' ? 'Ensamblaje' : 'Venta directa';
+                $unidades = UnidadSerializada::with('producto')
+                    ->where('codigo_ord', $orden->codigo_ord)
+                    ->get();
+
+                foreach ($unidades as $u) {
+                    $itemsSerializados[] = [
+                        'nombre' => $u->producto?->nombre ?? $u->sku,
+                        'sku' => $u->sku,
+                        'numero_serie' => $u->numero_serie,
+                    ];
+                }
+
+                foreach ($orden->detalles as $det) {
+                    if (! $det->producto?->requiere_serie) {
+                        $resumenSinSerie[] = [
+                            'nombre' => $det->producto?->nombre ?? $det->sku,
+                            'sku' => $det->sku,
+                            'cantidad' => (int) $det->cantidad,
+                        ];
+                    }
+                }
             } elseif ($tipo === 'rep') {
-                $rep = Reparacion::where('codigo_rep', $codigo)->firstOrFail();
+                $rep = Reparacion::with('unidadesSerializadas.producto')
+                    ->where('codigo_rep', $codigo)
+                    ->firstOrFail();
+
+                $tipoLabel = $rep->estado_tecnico === 'Preparada para Devolución'
+                    ? 'Devolución sin reparación'
+                    : 'Reparación';
+
                 $acta = $this->entregaService->confirmarEntregaReparacion(
                     Auth::user(),
                     $rep,
                     $datos['receptor_nombre'],
-                    $datos['receptor_ci']
+                    $datos['receptor_ci'],
+                    $datos['tipo_receptor'],
+                    $datos['observaciones'] ?? null
                 );
+
+                foreach ($rep->unidadesSerializadas as $u) {
+                    $itemsSerializados[] = [
+                        'nombre' => $u->producto?->nombre ?? $u->sku,
+                        'sku' => $u->sku,
+                        'numero_serie' => $u->numero_serie,
+                    ];
+                }
+
+                $resumenSinSerie[] = [
+                    'nombre' => $rep->equipo_descripcion,
+                    'sku' => $rep->codigo_rep,
+                    'cantidad' => 1,
+                ];
             } elseif ($tipo === 'rma') {
-                $rma = GarantiaRma::where('codigo_rma', $codigo)->firstOrFail();
+                $rma = GarantiaRma::with('producto')
+                    ->where('codigo_rma', $codigo)
+                    ->firstOrFail();
+
                 $acta = $this->entregaService->confirmarEntregaRma(
                     Auth::user(),
                     $rma,
                     $datos['receptor_nombre'],
-                    $datos['receptor_ci']
+                    $datos['receptor_ci'],
+                    $datos['tipo_receptor'],
+                    $datos['observaciones'] ?? null
                 );
+
+                $tipoLabel = 'Garantía RMA';
+                $itemsSerializados[] = [
+                    'nombre' => $rma->producto?->nombre ?? $rma->sku,
+                    'sku' => $rma->sku,
+                    'numero_serie' => $rma->numero_serie_reemplazo ?? $rma->numero_serie_defectuoso,
+                ];
             } else {
                 abort(404);
             }
@@ -250,8 +467,19 @@ class EntregaController extends Controller
         }
 
         return redirect()
-            ->route('preventa.entregas.acta', $acta->id_entrega)
-            ->with('success', "Acta de entrega #{$acta->id_entrega} registrada exitosamente.");
+            ->route('preventa.entregas')
+            ->with('entrega_registrada', [
+                'id_entrega' => $acta->id_entrega,
+                'codigo' => $codigo,
+                'tipo_label' => $tipoLabel,
+                'receptor_nombre' => $acta->receptor_nombre,
+                'receptor_ci' => $acta->receptor_ci,
+                'tipo_receptor' => $acta->tipo_receptor,
+                'fecha_hora' => $acta->fecha_hora->format('d/m/Y H:i'),
+                'asesor' => Auth::user()?->nombre_completo ?? 'Asesor de Ventas',
+                'items_serializados' => $itemsSerializados,
+                'resumen_sin_serie' => $resumenSinSerie,
+            ]);
     }
 
     public function acta(EntregaActa $entrega): View
@@ -268,5 +496,172 @@ class EntregaController extends Controller
         ]);
 
         return view('preventa.entregas.acta', compact('entrega'));
+    }
+
+    private function construirDetalleOperacion(string $tipo, string $codigo): ?array
+    {
+        $tipo = strtolower($tipo);
+        $codigo = strtoupper(trim($codigo));
+        $diagnostico = $this->entregaService->diagnosticarEstadoEntrega($tipo, $codigo);
+
+        $orden = null;
+        $reparacion = null;
+        $rma = null;
+        $progresoSeries = null;
+        $seriesDisponiblesPorSku = collect();
+        $urlMovil = null;
+        $qrSvg = null;
+        $clienteNombre = '';
+        $clienteCi = '';
+        $tipoOperacionLabel = '';
+        $estadoFinanciero = '';
+        $estadoTecnico = '';
+        $filasProductos = [];
+
+        if ($tipo === 'ord') {
+            $orden = OrdenMaestra::with(['cliente', 'detalles.producto'])->where('codigo_ord', $codigo)->first();
+            if (! $orden) {
+                return null;
+            }
+            $clienteNombre = $orden->cliente?->nombre_razon_social ?? '';
+            $clienteCi = $orden->cliente?->ci_nit ?? '';
+            $tipoOperacionLabel = $orden->tipo_orden === 'Ensamblaje' ? 'Ensamblaje' : 'Venta directa';
+            $estadoFinanciero = $orden->estado_financiero;
+            $estadoTecnico = $orden->tipo_orden === 'Ensamblaje' ? $orden->estado_tecnico : 'No aplica';
+            $progresoSeries = $this->entregaService->calcularProgresoSeriesVentaDirecta($orden);
+
+            foreach ($progresoSeries['items'] as $it) {
+                if (! $it['requiere_serie']) {
+                    $filasProductos[] = [
+                        'nombre' => $it['nombre'],
+                        'sku' => $it['sku'],
+                        'cantidad' => $it['cantidad_requerida'],
+                        'sn' => 'No aplica',
+                        'verificacion' => 'Revisado',
+                        'verificacion_ok' => true,
+                        'tiene_foto' => false,
+                        'foto_aplica' => false,
+                    ];
+                } else {
+                    $regs = $it['unidades_registradas'];
+                    foreach ($regs as $u) {
+                        $filasProductos[] = [
+                            'nombre' => $it['nombre'],
+                            'sku' => $it['sku'],
+                            'cantidad' => 1,
+                            'sn' => $u->numero_serie,
+                            'verificacion' => 'Coincide',
+                            'verificacion_ok' => true,
+                            'tiene_foto' => ! empty($u->url_foto_etiqueta),
+                            'foto_aplica' => true,
+                        ];
+                    }
+                    for ($p = 0; $p < $it['pendientes']; $p++) {
+                        $filasProductos[] = [
+                            'nombre' => $it['nombre'],
+                            'sku' => $it['sku'],
+                            'cantidad' => 1,
+                            'sn' => 'Pendiente de escaneo',
+                            'verificacion' => 'Pendiente S/N',
+                            'verificacion_ok' => false,
+                            'tiene_foto' => false,
+                            'foto_aplica' => true,
+                        ];
+                    }
+                }
+            }
+
+            if ($orden->tipo_orden === 'Venta Directa' && ! $progresoSeries['completo'] && $diagnostico['habilitado']) {
+                $skus = collect($progresoSeries['items'])->where('requiere_serie', true)->pluck('sku')->all();
+                $seriesDisponiblesPorSku = UnidadSerializada::whereIn('sku', $skus)
+                    ->where('estado', 'Disponible')
+                    ->whereNull('codigo_ord')
+                    ->get()
+                    ->groupBy('sku');
+
+                $urlMovil = $this->entregaService->generarUrlMovilEntrega($orden, Auth::user());
+                $qrSvg = $this->qrSvgService->generarSvg($urlMovil, 170);
+            }
+        } elseif ($tipo === 'rep') {
+            $reparacion = Reparacion::with(['cliente', 'unidadesSerializadas.producto'])
+                ->where('codigo_rep', $codigo)
+                ->first();
+            if (! $reparacion) {
+                return null;
+            }
+            $clienteNombre = $reparacion->cliente?->nombre_razon_social ?? '';
+            $clienteCi = $reparacion->cliente?->ci_nit ?? '';
+            $tipoOperacionLabel = $reparacion->estado_tecnico === 'Preparada para Devolución'
+                ? 'Devolución sin reparación'
+                : 'Reparación';
+            $estadoFinanciero = $reparacion->estado_financiero;
+            $estadoTecnico = $reparacion->estado_tecnico;
+
+            $filasProductos[] = [
+                'nombre' => $reparacion->equipo_descripcion,
+                'sku' => $reparacion->codigo_rep,
+                'cantidad' => 1,
+                'sn' => 'Equipo de cliente',
+                'verificacion' => 'Revisado',
+                'verificacion_ok' => true,
+                'tiene_foto' => false,
+                'foto_aplica' => false,
+            ];
+
+            foreach ($reparacion->unidadesSerializadas as $u) {
+                $filasProductos[] = [
+                    'nombre' => 'Repuesto: ' . ($u->producto?->nombre ?? $u->sku),
+                    'sku' => $u->sku,
+                    'cantidad' => 1,
+                    'sn' => $u->numero_serie,
+                    'verificacion' => 'Coincide',
+                    'verificacion_ok' => true,
+                    'tiene_foto' => ! empty($u->url_foto_etiqueta),
+                    'foto_aplica' => true,
+                ];
+            }
+        } elseif ($tipo === 'rma') {
+            $rma = GarantiaRma::with(['cliente', 'producto'])->where('codigo_rma', $codigo)->first();
+            if (! $rma) {
+                return null;
+            }
+            $clienteNombre = $rma->cliente?->nombre_razon_social ?? '';
+            $clienteCi = $rma->cliente?->ci_nit ?? '';
+            $tipoOperacionLabel = 'Garantía RMA';
+            $estadoFinanciero = 'Garantía';
+            $estadoTecnico = $rma->estado;
+
+            $filasProductos[] = [
+                'nombre' => ($rma->producto?->nombre ?? $rma->sku) . ' (' . ($rma->tipo_resolucion ?? 'Resuelto') . ')',
+                'sku' => $rma->sku,
+                'cantidad' => 1,
+                'sn' => $rma->numero_serie_reemplazo ?? $rma->numero_serie_defectuoso,
+                'verificacion' => 'Coincide',
+                'verificacion_ok' => true,
+                'tiene_foto' => false,
+                'foto_aplica' => false,
+            ];
+        } else {
+            return null;
+        }
+
+        return compact(
+            'tipo',
+            'codigo',
+            'diagnostico',
+            'orden',
+            'reparacion',
+            'rma',
+            'progresoSeries',
+            'seriesDisponiblesPorSku',
+            'urlMovil',
+            'qrSvg',
+            'clienteNombre',
+            'clienteCi',
+            'tipoOperacionLabel',
+            'estadoFinanciero',
+            'estadoTecnico',
+            'filasProductos'
+        );
     }
 }

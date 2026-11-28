@@ -23,7 +23,7 @@
 
     <div class="page-header no-print">
         <div class="page-title-group">
-            <span class="page-eyebrow">Comprobante Interno de Entrega · CU-19</span>
+            <span class="page-eyebrow">Comprobante Interno de Entrega</span>
             <h1 class="page-title">Acta de Entrega #{{ $entrega->id_entrega }}</h1>
         </div>
         <div class="header-actions">

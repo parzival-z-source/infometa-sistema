@@ -19,7 +19,9 @@ class EntregaActa extends Model
         'fecha_hora',
         'receptor_nombre',
         'receptor_ci',
+        'tipo_receptor',
         'tipo_acta',
+        'observaciones',
     ];
 
     protected function casts(): array

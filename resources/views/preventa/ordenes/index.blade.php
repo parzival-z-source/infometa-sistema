@@ -1,13 +1,13 @@
 @extends('layouts.app')
 
-@section('title', 'Órdenes Maestras (CU-03) — InfoMeta')
-@section('breadcrumb-parent', 'Panel de Preventa')
+@section('title', 'Órdenes Maestras — InfoMeta')
+@section('breadcrumb-parent', 'Ventas')
 @section('breadcrumb-current', 'Órdenes Maestras')
 
 @section('content')
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Seguimiento Comercial · CU-03 · RN-12</span>
+            <span class="page-eyebrow">Seguimiento Comercial</span>
             <h1 class="page-title">Órdenes Maestras</h1>
             <p class="page-subtitle">
                 Control de órdenes con separación estricta de estado financiero, estado técnico y estado de entrega.
@@ -170,7 +170,7 @@
     </section>
 
     <div class="banner-info">
-        <strong>Separación estricta de estados (RN-12):</strong> Pagar en Caja o concluir el ensamblaje técnico nunca marca la orden como entregada. Toda entrega requiere acta formal en CU-19.
+        <strong>Control de estados independiente:</strong> Pagar en Caja o concluir el ensamblaje técnico nunca marca la orden como entregada; toda entrega se formaliza en el módulo de Entregas.
     </div>
 
     <!-- MODAL DETALLE DE ÍTEMS -->
@@ -210,7 +210,7 @@
             <div class="modal-header">
                 <div>
                     <h2 class="modal-title">Anular Orden <span id="anu_codigo_ord" class="code-mono"></span></h2>
-                    <p class="cell-sub">Disponible únicamente antes de registrar pagos en Caja (CU-03 flujo 6b).</p>
+                    <p class="cell-sub">Disponible únicamente antes de registrar pagos en Caja.</p>
                 </div>
                 <button type="button" class="modal-close" onclick="cerrarModalesOrden()">×</button>
             </div>

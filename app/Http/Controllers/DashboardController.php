@@ -77,6 +77,8 @@ class DashboardController extends Controller
         $this->preventaService->liberarReservasVencidas(Auth::user());
 
         $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+        $tasaUsd = $tasaVigente ? (float) $tasaVigente->tasa_usd : 0.0;
+
         $cotizacionesBorrador = Cotizacion::where('estado', 'Borrador')->count();
         $ordenesPendientesCobro = OrdenMaestra::where('estado_financiero', 'Pendiente de Cobro')->count();
         $clientesRegistrados = Cliente::count();
@@ -85,13 +87,50 @@ class DashboardController extends Controller
             ->count();
         $presupuestosPendientesRep = PresupuestoRep::where('estado', 'Pendiente de Autorización')->count();
 
+        $ultimasCots = Cotizacion::with('cliente')
+            ->orderByDesc('fecha_hora')
+            ->limit(5)
+            ->get()
+            ->map(fn (Cotizacion $c) => [
+                'ts' => $c->fecha_hora?->timestamp ?? 0,
+                'tipo' => 'COT',
+                'codigo' => $c->codigo_cot,
+                'cliente' => $c->cliente?->nombre_razon_social ?? '—',
+                'fecha' => $c->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                'monto_bs' => number_format((float) $c->total_bs_ref, 2, ',', '.'),
+                'estado' => $c->estado,
+                'url' => route('preventa.cotizaciones.show', $c->codigo_cot),
+            ]);
+
+        $ultimasOrds = OrdenMaestra::with('cliente')
+            ->orderByDesc('fecha_hora')
+            ->limit(5)
+            ->get()
+            ->map(fn (OrdenMaestra $o) => [
+                'ts' => $o->fecha_hora?->timestamp ?? 0,
+                'tipo' => 'ORD',
+                'codigo' => $o->codigo_ord,
+                'cliente' => $o->cliente?->nombre_razon_social ?? '—',
+                'fecha' => $o->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                'monto_bs' => number_format((float) $o->total_usd * $tasaUsd, 2, ',', '.'),
+                'estado' => $o->estado_financiero,
+                'url' => route('preventa.ordenes', ['buscar' => $o->codigo_ord]),
+            ]);
+
+        $actividadReciente = $ultimasCots
+            ->concat($ultimasOrds)
+            ->sortByDesc('ts')
+            ->take(5)
+            ->values();
+
         return view('dashboards.preventa', compact(
             'tasaVigente',
             'cotizacionesBorrador',
             'ordenesPendientesCobro',
             'clientesRegistrados',
             'productosAgotados',
-            'presupuestosPendientesRep'
+            'presupuestosPendientesRep',
+            'actividadReciente'
         ));
     }
 

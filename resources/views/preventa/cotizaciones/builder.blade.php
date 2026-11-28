@@ -696,7 +696,7 @@
 
         @if (! $tasaHoy)
             <div class="banner-warning">
-                <strong>Aviso de tasa diaria:</strong> El Administrador aún no ha fijado la tasa USD de hoy. Puedes guardar borradores con la tasa vigente de referencia, pero <strong>Confirmar y Enviar a Caja</strong> requerirá que la tasa de hoy esté registrada en CU-14.
+                <strong>Aviso de tasa diaria:</strong> El Administrador aún no ha fijado la tasa USD de hoy. Puedes guardar borradores con la tasa vigente de referencia, pero <strong>Confirmar y Enviar a Caja</strong> requerirá que la tasa de hoy esté registrada.
             </div>
         @endif
 
@@ -967,12 +967,12 @@
         </div>
     </div>
 
-    <!-- MODAL CREAR CLIENTE INLINE (CU-17 / AJAX) -->
+    <!-- MODAL CREAR CLIENTE INLINE (AJAX) -->
     <div id="modalClienteRapido" class="modal-backdrop" onclick="if (event.target === this) cerrarModalClienteRapido()">
         <div class="modal-card">
             <div class="modal-header">
                 <div>
-                    <h2 class="modal-title">Alta Rápida de Cliente (CU-17)</h2>
+                    <h2 class="modal-title">Registrar Nuevo Cliente</h2>
                     <p class="cell-sub">Se guardará y quedará seleccionado automáticamente en esta cotización.</p>
                 </div>
                 <button type="button" class="modal-close" onclick="cerrarModalClienteRapido()">×</button>
@@ -1003,6 +1003,52 @@
                     <button type="button" class="btn btn-secondary" onclick="cerrarModalClienteRapido()">Cancelar</button>
                     <button type="button" class="btn btn-primary" onclick="guardarClienteRapido()">Guardar y Seleccionar</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL INCOMPATIBILIDAD DE HARDWARE DETECTADA -->
+    <div id="modalIncompatibilidadHardware" class="modal-backdrop" onclick="if (event.target === this) cerrarModalIncompatibilidad()">
+        <div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 16px; width: 100%; max-width: 560px; padding: 28px; box-shadow: 0 12px 32px rgba(17, 24, 39, 0.12); display: flex; flex-direction: column; gap: 18px;">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+                <div style="display: flex; align-items: flex-start; gap: 12px;">
+                    <div style="width: 40px; height: 40px; border-radius: 9999px; background: #FEE2E2; color: #DC2626; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                        !
+                    </div>
+                    <div>
+                        <h2 style="font-size: 17px; font-weight: 700; color: #111827; line-height: 1.25;">Incompatibilidad de Hardware Detectada</h2>
+                        <p style="font-size: 12px; color: #6B7280; margin-top: 2px;">
+                            Validación automática de armado · {{ $cotizacion ? $cotizacion->codigo_cot : 'Nueva Proforma' }}
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onclick="cerrarModalIncompatibilidad()"
+                    aria-label="Cerrar"
+                    style="width: 28px; height: 28px; border-radius: 8px; border: none; background: #F3F4F6; color: #4B5563; font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;"
+                >
+                    ×
+                </button>
+            </div>
+
+            <div id="incAlertBox" style="background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; padding: 15px 17px; display: flex; flex-direction: column; gap: 6px;"></div>
+
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div style="font-size: 12px; font-weight: 600; color: #374151;">
+                    Alternativa compatible disponible en stock:
+                </div>
+                <div id="incAlternativasBox" style="display: flex; flex-direction: column; gap: 10px;"></div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end;">
+                <button
+                    type="button"
+                    onclick="cancelarSeleccionIncompatible()"
+                    style="background: #F3F4F6; color: #374151; border: none; border-radius: 8px; height: 40px; padding: 0 18px; font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;"
+                >
+                    Cancelar selección
+                </button>
             </div>
         </div>
     </div>
@@ -1208,9 +1254,122 @@
         }).join('');
     }
 
+    let ultimoSkuAgregado = null;
+    let abrirModalSiConflicto = false;
+
     function agregarDesdeModal(sku) {
+        ultimoSkuAgregado = sku;
+        abrirModalSiConflicto = true;
         agregarAlCarrito(sku);
         cerrarModalAgregarComponente();
+    }
+
+    function tituloConflictoHardware(tipo) {
+        if (tipo === 'memoria') return 'Generación de memoria RAM incompatible';
+        if (tipo === 'socket') return 'Socket de procesador incompatible';
+        return 'Incompatibilidad de hardware detectada';
+    }
+
+    function abrirModalIncompatibilidad() {
+        const alertas = estadoCompatibilidad.alertas || [];
+        if (alertas.length === 0) return;
+
+        const alertBox = document.getElementById('incAlertBox');
+        const altBox = document.getElementById('incAlternativasBox');
+
+        alertBox.innerHTML = alertas.map(al => `
+            <div>
+                <div style="font-size: 13px; font-weight: 600; color: #991B1B;">
+                    ${escaparHtml(tituloConflictoHardware(al.tipo))}
+                </div>
+                <div style="font-size: 12px; color: #7F1D1D; margin-top: 3px; line-height: 1.45;">
+                    ${escaparHtml(al.mensaje)}
+                </div>
+            </div>
+        `).join('<div style="height: 1px; background: #FECACA; margin: 4px 0;"></div>');
+
+        const sugerenciasUnicas = [];
+        const skusVistos = new Set();
+        alertas.forEach(al => {
+            if (al.sugerencia && al.sugerencia.sku && !skusVistos.has(al.sugerencia.sku)) {
+                skusVistos.add(al.sugerencia.sku);
+                sugerenciasUnicas.push(al.sugerencia);
+            }
+        });
+
+        if (sugerenciasUnicas.length === 0) {
+            altBox.innerHTML = `
+                <div style="background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 10px; padding: 14px 16px; font-size: 12.5px; color: #6B7280;">
+                    No hay alternativas compatibles con stock disponible en este momento para reemplazar el componente en conflicto.
+                </div>
+            `;
+        } else {
+            altBox.innerHTML = sugerenciasUnicas.map(sug => {
+                const prodCat = mapaCatalogo[sug.sku];
+                const specs = prodCat?.especificaciones ? `${escaparHtml(prodCat.especificaciones)} · ` : '';
+                const precioBs = prodCat
+                    ? (prodCat.precio_usd * tasaUsdActual)
+                    : (sug.moneda_venta === 'BOB' ? parseFloat(sug.precio_venta || 0) : parseFloat(sug.precio_venta || 0) * tasaUsdActual);
+                const stock = prodCat ? prodCat.stock_disponible : (sug.stock_disponible || 0);
+                const skuEsc = escaparHtml(sug.sku);
+
+                return `
+                    <div style="background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 10px; padding: 15px 17px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+                        <div style="min-width: 0; flex: 1;">
+                            <div style="font-size: 13px; font-weight: 600; color: #111827; line-height: 1.35;">${escaparHtml(sug.nombre)}</div>
+                            <div style="font-size: 11px; color: #6B7280; margin-top: 2px;">
+                                ${specs}<span class="code-mono" style="font-size: 10.5px;">${skuEsc}</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
+                                <span style="font-size: 13px; font-weight: 700; color: #111827;">Bs. ${fmtNumBo(precioBs)}</span>
+                                <span style="padding: 3px 9px; border-radius: 9999px; background: #ECFDF3; color: #167647; font-size: 11px; font-weight: 600;">
+                                    ${stock} disponibles
+                                </span>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            data-sku="${skuEsc}"
+                            onclick="usarAlternativaCompatible(this.dataset.sku)"
+                            style="background: #2563EB; color: #FFFFFF; border: none; border-radius: 7px; height: 34px; padding: 0 14px; font-family: var(--font-sans); font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0;"
+                        >
+                            Usar compatible
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('modalIncompatibilidadHardware').classList.add('open');
+    }
+
+    function cerrarModalIncompatibilidad() {
+        document.getElementById('modalIncompatibilidadHardware').classList.remove('open');
+    }
+
+    function usarAlternativaCompatible(skuSugerido) {
+        cerrarModalIncompatibilidad();
+        ultimoSkuAgregado = null;
+        reemplazarPorSugerencia(skuSugerido);
+    }
+
+    function cancelarSeleccionIncompatible() {
+        cerrarModalIncompatibilidad();
+        if (ultimoSkuAgregado) {
+            const idx = carrito.findIndex(item => item.sku === ultimoSkuAgregado);
+            if (idx !== -1) {
+                if (carrito[idx].cantidad > 1) {
+                    carrito[idx].cantidad -= 1;
+                } else {
+                    carrito.splice(idx, 1);
+                }
+            }
+            ultimoSkuAgregado = null;
+            renderizarCarrito();
+            ejecutarValidacionCompatibilidad();
+            actualizarBotonVaciarDraft();
+        }
     }
 
     function agregarAlCarrito(sku) {
@@ -1383,6 +1542,13 @@
             }
         } catch (e) {}
         actualizarInterfazCotizador();
+
+        if (abrirModalSiConflicto) {
+            abrirModalSiConflicto = false;
+            if (!estadoCompatibilidad.compatible && (estadoCompatibilidad.alertas || []).length > 0) {
+                abrirModalIncompatibilidad();
+            }
+        }
     }
 
     function actualizarInterfazCotizador() {
@@ -1444,17 +1610,22 @@
             bannerCont.style.display = 'block';
             bannerCont.innerHTML = `
                 <div class="bld-compat-banner danger">
-                    <div style="font-size: 13px; font-weight: 700; color: #B91C1C;">
-                        ✕ Conflicto de compatibilidad técnica detectado (RF-08)
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                        <div style="font-size: 13px; font-weight: 700; color: #B91C1C;">
+                            ✕ Incompatibilidad de hardware detectada
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalIncompatibilidad()">
+                            Ver detalle / compatible
+                        </button>
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 10px;">
                         ${alertas.map(al => `
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #991B1B;">
                                 <div>
-                                    <strong>${escaparHtml(al.titulo)}:</strong> ${escaparHtml(al.mensaje)}
-                                    ${al.sugerencia ? `<div style="margin-top: 3px; color: #7F1D1D;">Sustituto sugerido: <span class="code-mono">${escaparHtml(al.sugerencia.sku)}</span> — ${escaparHtml(al.sugerencia.nombre)}</div>` : ''}
+                                    <strong>${escaparHtml(tituloConflictoHardware(al.tipo))}:</strong> ${escaparHtml(al.mensaje)}
+                                    ${al.sugerencia ? `<div style="margin-top: 3px; color: #7F1D1D;">Alternativa sugerida: <span class="code-mono">${escaparHtml(al.sugerencia.sku)}</span> — ${escaparHtml(al.sugerencia.nombre)}</div>` : ''}
                                 </div>
-                                ${al.sugerencia ? `<button type="button" class="btn btn-secondary btn-sm" data-sku="${escaparHtml(al.sugerencia.sku)}" onclick="reemplazarPorSugerencia(this.dataset.sku)">Reemplazar por compatible</button>` : ''}
+                                ${al.sugerencia ? `<button type="button" class="btn btn-secondary btn-sm" data-sku="${escaparHtml(al.sugerencia.sku)}" onclick="reemplazarPorSugerencia(this.dataset.sku)">Usar compatible</button>` : ''}
                             </div>
                         `).join('')}
                     </div>

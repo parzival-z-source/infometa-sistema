@@ -348,9 +348,10 @@ class ReparacionService
     public function aprobarPresupuesto(
         Usuario $asesor,
         PresupuestoRep $presupuesto,
-        ?string $observacionCliente = null
+        ?string $observacionCliente = null,
+        ?string $medioComunicacion = null
     ): void {
-        DB::transaction(function () use ($asesor, $presupuesto, $observacionCliente): void {
+        DB::transaction(function () use ($asesor, $presupuesto, $observacionCliente, $medioComunicacion): void {
             $presBloqueado = PresupuestoRep::with('detallesRepuestos')
                 ->where('id_presupuesto', $presupuesto->id_presupuesto)
                 ->lockForUpdate()
@@ -401,6 +402,7 @@ class ReparacionService
                 'estado' => 'Aprobado',
                 'id_asesor_decision' => $asesor->id_usuario,
                 'fecha_decision' => now(),
+                'medio_comunicacion' => $medioComunicacion,
                 'observacion_cliente' => $observacionCliente ? trim($observacionCliente) : 'Presupuesto aprobado por el cliente.',
             ]);
 
@@ -417,14 +419,15 @@ class ReparacionService
     public function rechazarPresupuesto(
         Usuario $asesor,
         PresupuestoRep $presupuesto,
-        string $observacionCliente
+        string $observacionCliente,
+        ?string $medioComunicacion = null
     ): void {
         $obsLimpia = trim($observacionCliente);
         if (mb_strlen($obsLimpia) < 5) {
             throw new DomainException('Debes registrar el motivo u observación del rechazo del cliente.');
         }
 
-        DB::transaction(function () use ($asesor, $presupuesto, $obsLimpia): void {
+        DB::transaction(function () use ($asesor, $presupuesto, $obsLimpia, $medioComunicacion): void {
             $presBloqueado = PresupuestoRep::where('id_presupuesto', $presupuesto->id_presupuesto)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -441,6 +444,7 @@ class ReparacionService
                 'estado' => 'Rechazado',
                 'id_asesor_decision' => $asesor->id_usuario,
                 'fecha_decision' => now(),
+                'medio_comunicacion' => $medioComunicacion,
                 'observacion_cliente' => $obsLimpia,
             ]);
 

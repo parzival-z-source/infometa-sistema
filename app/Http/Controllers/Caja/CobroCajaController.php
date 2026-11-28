@@ -101,13 +101,22 @@ class CobroCajaController extends Controller
 
         // Historial de cobros del turno abierto actual
         $cobrosRaw = $turnoAbierto
-            ? CobroPago::with(['salidasComerciales', 'ordenMaestra.cliente', 'reparacion.cliente', 'autorizacionExcepcional'])
+            ? CobroPago::with([
+                'cajaSesion.cajero',
+                'salidasComerciales',
+                'ordenMaestra.cliente',
+                'ordenMaestra.cotizacion',
+                'ordenMaestra.detalles.producto',
+                'reparacion.cliente',
+                'reparacion.presupuestos' => fn ($q) => $q->where('estado', 'Aprobado')->with('detallesRepuestos.producto'),
+                'autorizacionExcepcional',
+            ])
                 ->where('id_sesion', $turnoAbierto->id_sesion)
                 ->orderByDesc('id_cobro')
                 ->get()
             : collect();
 
-        $cobrosTurno = $cobrosRaw->map(function (CobroPago $c) {
+        $cobrosTurno = $cobrosRaw->map(function (CobroPago $c) use ($tasaUsd) {
             $cliente = $c->ordenMaestra?->cliente ?? $c->reparacion?->cliente;
             $codigoOrden = $c->codigo_ord ?? $c->codigo_rep ?? $c->codigo_rma ?? $c->codigo_aut ?? ('#' . $c->id_cobro);
             $codigoSal = $c->salidasComerciales->first()?->codigo_sal;
@@ -149,6 +158,13 @@ class CobroCajaController extends Controller
                     ?? ($c->tipo_operacion === 'Anticipo' ? 'Anticipo Recibido' : 'Pagada');
             }
 
+            $estadoTecnico = $c->ordenMaestra?->estado_tecnico
+                ?? $c->reparacion?->estado_tecnico
+                ?? 'No aplica';
+            $estadoEntrega = $c->ordenMaestra?->estado_entrega
+                ?? $c->reparacion?->estado_entrega
+                ?? 'Pendiente';
+
             return [
                 'id_cobro' => $c->id_cobro,
                 'codigo_orden' => $codigoOrden,
@@ -161,7 +177,10 @@ class CobroCajaController extends Controller
                 'monto_bs' => (float) $c->total_consolidado_bs,
                 'es_reembolso' => $c->tipo_operacion === 'Reembolso',
                 'estado_financiero' => $estadoFin,
+                'estado_tecnico' => $estadoTecnico,
+                'estado_entrega' => $estadoEntrega,
                 'puede_solicitar_reembolso' => $c->tipo_operacion !== 'Reembolso' && ($c->codigo_ord !== null || $c->codigo_rep !== null),
+                'ticket_payload' => $this->buildTicketPayload($c, $tasaUsd),
             ];
         })->values();
 
@@ -387,6 +406,7 @@ class CobroCajaController extends Controller
         $cobro->load([
             'cajaSesion.cajero',
             'ordenMaestra.cliente',
+            'ordenMaestra.cotizacion',
             'ordenMaestra.detalles.producto',
             'reparacion.cliente',
             'reparacion.presupuestos' => fn ($q) => $q->where('estado', 'Aprobado')->with('detallesRepuestos.producto'),
@@ -394,10 +414,146 @@ class CobroCajaController extends Controller
             'salidasComerciales',
         ]);
 
-        $resumenRep = $cobro->reparacion
-            ? $this->cajaService->obtenerResumenFinancieroRep($cobro->reparacion)
-            : null;
+        $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+        $tasaFallback = $tasaVigente ? (float) $tasaVigente->tasa_usd : 0.0;
+        $ticket = $this->buildTicketPayload($cobro, $tasaFallback);
 
-        return view('caja.comprobantes.ticket', compact('cobro', 'resumenRep'));
+        return view('caja.comprobantes.ticket', compact('cobro', 'ticket'));
+    }
+
+    /**
+     * Construye el payload unificado para la Vista Previa de Ticket (80mm) y la vista imprimible.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildTicketPayload(CobroPago $cobro, float $tasaFallback = 0.0): array
+    {
+        $orden = $cobro->ordenMaestra;
+        $rep = $cobro->reparacion;
+        $cliente = $orden?->cliente ?? $rep?->cliente;
+        $salida = $cobro->salidasComerciales->first();
+        $docCodigo = $cobro->codigo_ord ?? $cobro->codigo_rep ?? $cobro->codigo_rma ?? $cobro->codigo_aut ?? ('#' . $cobro->id_cobro);
+        $docLabel = $cobro->codigo_ord
+            ? 'Orden Maestra'
+            : ($cobro->codigo_rep ? 'Orden Servicio' : 'Documento');
+
+        $tasaUsada = (float) $cobro->tasa_usd_aplicada > 0
+            ? (float) $cobro->tasa_usd_aplicada
+            : $tasaFallback;
+
+        $items = [];
+        $subtotalBs = 0.0;
+        $descuentoBs = 0.0;
+        $totalPagarBs = (float) $cobro->total_consolidado_bs;
+        $saldoPendienteBs = 0.0;
+
+        if ($cobro->tipo_operacion === 'Reembolso') {
+            $items[] = [
+                'cantidad' => 1,
+                'descripcion' => 'Reembolso autorizado (' . ($cobro->codigo_aut ?? 'AUT') . ')',
+                'sku' => $docCodigo,
+                'importe_bs' => (float) $cobro->total_consolidado_bs,
+            ];
+            $subtotalBs = (float) $cobro->total_consolidado_bs;
+            $totalPagarBs = (float) $cobro->total_consolidado_bs;
+            $saldoPendienteBs = 0.0;
+        } elseif ($orden) {
+            $sumaDetallesUsd = 0.0;
+            foreach ($orden->detalles as $det) {
+                $detSubUsd = (float) $det->subtotal_usd;
+                $sumaDetallesUsd += $detSubUsd;
+                $items[] = [
+                    'cantidad' => (int) $det->cantidad,
+                    'descripcion' => $det->producto?->nombre ?? $det->sku,
+                    'sku' => $det->sku,
+                    'importe_bs' => round($detSubUsd * $tasaUsada, 2),
+                ];
+            }
+
+            $totalOrdenUsd = (float) $orden->total_usd;
+            $descUsd = $orden->cotizacion
+                ? (float) $orden->cotizacion->descuento_usd
+                : max(0.0, round($sumaDetallesUsd - $totalOrdenUsd, 2));
+            $subUsd = $orden->cotizacion && (float) $orden->cotizacion->subtotal_usd > 0
+                ? (float) $orden->cotizacion->subtotal_usd
+                : ($sumaDetallesUsd > 0 ? $sumaDetallesUsd : $totalOrdenUsd);
+
+            $subtotalBs = round($subUsd * $tasaUsada, 2);
+            $descuentoBs = round($descUsd * $tasaUsada, 2);
+            $totalPagarBs = round($totalOrdenUsd * $tasaUsada, 2);
+            $saldoPendienteBs = round((float) $orden->saldo_pendiente_usd * $tasaUsada, 2);
+        } elseif ($rep) {
+            $resumenRep = $this->cajaService->obtenerResumenFinancieroRep($rep);
+            $presAprobados = $rep->presupuestos->where('estado', 'Aprobado');
+
+            foreach ($presAprobados as $pres) {
+                foreach ($pres->detallesRepuestos as $detRep) {
+                    $subRepBs = round((float) $detRep->subtotal_bs, 2);
+                    $items[] = [
+                        'cantidad' => (int) $detRep->cantidad,
+                        'descripcion' => $detRep->producto?->nombre ?? $detRep->sku,
+                        'sku' => $detRep->sku,
+                        'importe_bs' => $subRepBs,
+                    ];
+                }
+
+                if ((float) $pres->costo_mano_obra_bs > 0) {
+                    $items[] = [
+                        'cantidad' => 1,
+                        'descripcion' => 'Mano de obra técnica (' . $rep->equipo_descripcion . ')',
+                        'sku' => 'SERV-TEC',
+                        'importe_bs' => round((float) $pres->costo_mano_obra_bs, 2),
+                    ];
+                }
+            }
+
+            if (empty($items)) {
+                $items[] = [
+                    'cantidad' => 1,
+                    'descripcion' => 'Servicio Técnico — ' . $rep->equipo_descripcion,
+                    'sku' => $rep->codigo_rep,
+                    'importe_bs' => (float) ($resumenRep['total_bs'] ?? $cobro->total_consolidado_bs),
+                ];
+            }
+
+            $totalPagarBs = round((float) ($resumenRep['total_bs'] ?? $cobro->total_consolidado_bs), 2);
+            $subtotalBs = $totalPagarBs;
+            $descuentoBs = 0.0;
+            $saldoPendienteBs = round((float) ($resumenRep['saldo_bs'] ?? 0), 2);
+        }
+
+        $usdFisico = (float) $cobro->monto_usd_fisico;
+        $bobEfectivo = (float) $cobro->monto_bs_efectivo;
+        $qrBs = (float) $cobro->monto_qr_bs;
+        $transfBs = (float) $cobro->monto_transferencia_bs;
+        $cambioBs = (float) $cobro->cambio_entregado_bs;
+
+        return [
+            'id_cobro' => $cobro->id_cobro,
+            'recibo_nro' => '#' . str_pad((string) $cobro->id_cobro, 6, '0', STR_PAD_LEFT),
+            'doc_label' => $docLabel,
+            'doc_codigo' => $docCodigo,
+            'codigo_sal' => $salida?->codigo_sal,
+            'fecha_hora' => $cobro->fecha_hora?->format('d/m/Y H:i') ?? '—',
+            'cajero' => $cobro->cajaSesion?->cajero?->nombre_completo ?? (Auth::user()?->nombre_completo ?? 'Cajero'),
+            'cliente_nombre' => $cliente?->nombre_razon_social ?? 'Cliente en caja',
+            'cliente_ci_nit' => $cliente ? (($cliente->tipo_documento ?: 'CI') . ': ' . $cliente->ci_nit) : '—',
+            'tipo_operacion' => strtoupper((string) $cobro->tipo_operacion),
+            'items' => $items,
+            'subtotal_bs' => $subtotalBs,
+            'descuento_bs' => $descuentoBs,
+            'total_pagar_bs' => $totalPagarBs,
+            'total_cobrado_bs' => (float) $cobro->total_consolidado_bs,
+            'tasa_usd' => $tasaUsada,
+            'monto_usd_fisico' => $usdFisico,
+            'monto_usd_en_bs' => round($usdFisico * $tasaUsada, 2),
+            'monto_bs_efectivo' => $bobEfectivo,
+            'monto_qr_bs' => $qrBs,
+            'monto_transferencia_bs' => $transfBs,
+            'referencia_electronica' => $cobro->referencia_electronica,
+            'cambio_entregado_bs' => $cambioBs,
+            'saldo_pendiente_bs' => $saldoPendienteBs,
+            'url_imprimir' => route('caja.comprobantes.show', ['cobro' => $cobro->id_cobro, 'auto_print' => 1]),
+        ];
     }
 }

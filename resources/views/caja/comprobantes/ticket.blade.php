@@ -1,44 +1,92 @@
 @extends('layouts.app')
 
 @section('title', 'Ticket Térmico #' . $cobro->id_cobro . ' — InfoMeta')
-@section('breadcrumb-parent', 'Cobros y Comprobantes')
+@section('breadcrumb-parent', 'Caja')
 @section('breadcrumb-current', 'Ticket #' . $cobro->id_cobro)
 
 @section('content')
     @php
-        $orden = $cobro->ordenMaestra;
-        $rep = $cobro->reparacion;
-        $cliente = $orden?->cliente ?? $rep?->cliente;
-        $salida = $cobro->salidasComerciales->first();
-        $docCodigo = $cobro->codigo_ord ?? $cobro->codigo_rep ?? $cobro->codigo_rma ?? $cobro->codigo_aut;
+        $fmtBs = static fn (float $v): string => 'Bs. ' . number_format($v, 2, ',', '.');
+        $fmtUsd = static fn (float $v): string => '$us ' . number_format($v, 2, ',', '.');
+        $saldoPositivo = ($ticket['saldo_pendiente_bs'] ?? 0) >= 0.01;
     @endphp
 
     <style>
-        .ticket-wrapper {
+        .tkp-page {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .tkp-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .tkp-title {
+            font-size: 26px;
+            font-weight: 700;
+            color: #192D3D;
+            margin: 0;
+        }
+
+        .tkp-subtitle {
+            font-size: 13px;
+            color: #6B7280;
+            margin: 4px 0 0 0;
+        }
+
+        .tkp-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .tkp-wrapper {
             display: flex;
             justify-content: center;
+            padding: 8px 0 24px 0;
         }
+
         .ticket-80mm {
-            width: 315px;
-            background: #FFFFFF;
-            border: 1px solid var(--border-light);
-            border-radius: var(--radius-md);
-            box-shadow: var(--shadow-card);
-            padding: 18px 16px;
+            width: 100%;
+            max-width: 302px;
+            background: #FAFAFA;
+            border: 1px solid #D1D5DB;
+            border-radius: 4px;
+            box-shadow: 0 8px 24px rgba(17, 24, 39, 0.06);
+            padding: 20px 18px;
             font-family: var(--font-mono);
-            font-size: 11.5px;
+            font-size: 11px;
             color: #111827;
             line-height: 1.45;
         }
+
+        .ticket-brand {
+            font-family: var(--font-display, var(--font-sans));
+            font-size: 22px;
+            font-weight: 700;
+            color: #172B38;
+            letter-spacing: 0.04em;
+            line-height: 1.1;
+        }
+
         .ticket-sep {
             border-top: 1px dashed #9CA3AF;
             margin: 10px 0;
         }
+
         .ticket-row {
             display: flex;
             justify-content: space-between;
+            align-items: baseline;
             gap: 8px;
         }
+
         @media print {
             @page {
                 size: 80mm auto;
@@ -53,122 +101,183 @@
             .content-area {
                 padding: 0 !important;
             }
+            .tkp-wrapper {
+                padding: 0 !important;
+            }
             .ticket-80mm {
                 width: 100% !important;
+                max-width: none !important;
+                background: #FFFFFF !important;
                 border: none !important;
+                border-radius: 0 !important;
                 box-shadow: none !important;
                 padding: 4px !important;
             }
         }
     </style>
 
-    <div class="page-header no-print">
-        <div class="page-title-group">
-            <span class="page-eyebrow">Comprobante Térmico 80 mm · RF-16.1 · RN-08</span>
-            <h1 class="page-title">Recibo de Caja #{{ $cobro->id_cobro }}</h1>
-            <p class="page-subtitle">Formato optimizado para impresora térmica POS de 80 mm.</p>
-        </div>
-        <div class="header-actions">
-            <a href="{{ route('caja.cobros') }}" class="btn btn-secondary">← Volver a Cobros</a>
-            <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Ticket 80 mm</button>
-        </div>
-    </div>
-
-    <div class="ticket-wrapper">
-        <div class="ticket-80mm">
-            <div style="text-align: center;">
-                <div style="font-size: 16px; font-weight: 700; letter-spacing: 0.5px;">INFOMETA</div>
-                <div>Alto San Pedro · Santa Cruz, Bolivia</div>
-                <div style="font-size: 10px; margin-top: 2px;">RECIBO INTERNO DE TESORERÍA</div>
-                <div style="font-size: 9.5px; color: #4B5563;">(Sin valor fiscal — Control Interno V1.0)</div>
+    <div class="tkp-page">
+        <div class="tkp-header no-print">
+            <div>
+                <h1 class="tkp-title">Comprobante Térmico {{ $ticket['recibo_nro'] }}</h1>
+                <p class="tkp-subtitle">Comprobante de control interno en formato 80 mm · {{ $ticket['doc_codigo'] }}</p>
             </div>
+            <div class="tkp-actions">
+                <a href="{{ route('caja.cobros', ['tab' => 'historial']) }}" class="btn btn-secondary">← Volver al Historial</a>
+                <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Ticket (80mm)</button>
+            </div>
+        </div>
 
-            <div class="ticket-sep"></div>
+        <div class="tkp-wrapper">
+            <div class="ticket-80mm">
+                {{-- Cabecera centrada --}}
+                <div style="text-align: center;">
+                    <div class="ticket-brand">INFOMETA</div>
+                    <div style="font-size: 11px; font-weight: 600; color: #172B38; margin-top: 2px;">Tecnología, Hardware y Ensamblaje</div>
+                    <div style="font-size: 10px; color: #6B7280; margin-top: 2px;">Av. Alto San Pedro · Santa Cruz, Bolivia</div>
+                </div>
 
-            <div class="ticket-row"><span>RECIBO NRO:</span><strong>#{{ str_pad((string) $cobro->id_cobro, 6, '0', STR_PAD_LEFT) }}</strong></div>
-            <div class="ticket-row"><span>OPERACIÓN:</span><strong>{{ strtoupper($cobro->tipo_operacion) }}</strong></div>
-            <div class="ticket-row"><span>DOCUMENTO:</span><strong>{{ $docCodigo }}</strong></div>
-            @if ($salida)
-                <div class="ticket-row"><span>SALIDA STOCK:</span><strong>{{ $salida->codigo_sal }}</strong></div>
-            @endif
-            <div class="ticket-row"><span>FECHA/HORA:</span><span>{{ $cobro->fecha_hora->format('d/m/Y H:i') }}</span></div>
-            <div class="ticket-row"><span>CAJERO:</span><span>{{ $cobro->cajaSesion?->cajero?->nombre_completo }}</span></div>
-
-            @if ($cliente)
                 <div class="ticket-sep"></div>
-                <div><strong>CLIENTE:</strong> {{ $cliente->nombre_razon_social }}</div>
-                <div><strong>CI/NIT:</strong> {{ $cliente->ci_nit }}</div>
-            @endif
 
-            @if ($orden && $orden->detalles->isNotEmpty())
-                <div class="ticket-sep"></div>
-                <div style="font-weight: 700; margin-bottom: 4px;">DETALLE DE ORDEN</div>
-                @foreach ($orden->detalles as $det)
-                    <div style="margin-bottom: 4px;">
-                        <div>{{ $det->cantidad }}x {{ $det->producto?->nombre }}</div>
-                        <div class="ticket-row" style="color: #4B5563;">
-                            <span>{{ $det->sku }}</span>
-                            <span>$us {{ number_format((float) $det->subtotal_usd, 2) }}</span>
-                        </div>
+                {{-- Datos clave (2 columnas) --}}
+                <div style="display: flex; flex-direction: column; gap: 3px;">
+                    <div class="ticket-row">
+                        <span style="color: #6B7280;">{{ $ticket['doc_label'] }}:</span>
+                        <strong>{{ $ticket['doc_codigo'] }}</strong>
                     </div>
-                @endforeach
-            @elseif ($rep)
+                    @if (! empty($ticket['codigo_sal']))
+                        <div class="ticket-row">
+                            <span style="color: #6B7280;">Salida Almacén:</span>
+                            <strong>{{ $ticket['codigo_sal'] }}</strong>
+                        </div>
+                    @endif
+                    <div class="ticket-row">
+                        <span style="color: #6B7280;">Fecha y Hora:</span>
+                        <span>{{ $ticket['fecha_hora'] }}</span>
+                    </div>
+                    <div class="ticket-row">
+                        <span style="color: #6B7280;">Cajera / Cajero:</span>
+                        <span style="text-align: right;">{{ $ticket['cajero'] }}</span>
+                    </div>
+                    <div class="ticket-row">
+                        <span style="color: #6B7280;">Cliente:</span>
+                        <strong style="text-align: right;">{{ $ticket['cliente_nombre'] }}</strong>
+                    </div>
+                    <div class="ticket-row">
+                        <span style="color: #6B7280;">CI / NIT:</span>
+                        <span>{{ $ticket['cliente_ci_nit'] }}</span>
+                    </div>
+                </div>
+
                 <div class="ticket-sep"></div>
-                <div><strong>EQUIPO:</strong> {{ $rep->equipo_descripcion }}</div>
-            @endif
 
-            <div class="ticket-sep"></div>
-            <div style="font-weight: 700; margin-bottom: 4px;">DESGLOSE BIMONETARIO</div>
-            @if ((float) $cobro->monto_bs_efectivo > 0)
-                <div class="ticket-row"><span>Efectivo BOB:</span><span>Bs. {{ number_format((float) $cobro->monto_bs_efectivo, 2) }}</span></div>
-            @endif
-            @if ((float) $cobro->monto_usd_fisico > 0)
-                <div class="ticket-row"><span>Efectivo USD:</span><span>$us {{ number_format((float) $cobro->monto_usd_fisico, 2) }}</span></div>
-            @endif
-            @if ((float) $cobro->monto_qr_bs > 0)
-                <div class="ticket-row"><span>Pago QR:</span><span>Bs. {{ number_format((float) $cobro->monto_qr_bs, 2) }}</span></div>
-            @endif
-            @if ((float) $cobro->monto_transferencia_bs > 0)
-                <div class="ticket-row"><span>Transferencia:</span><span>Bs. {{ number_format((float) $cobro->monto_transferencia_bs, 2) }}</span></div>
-            @endif
-            @if ($cobro->referencia_electronica)
-                <div class="ticket-row"><span>Ref. Elec.:</span><span>{{ $cobro->referencia_electronica }}</span></div>
-            @endif
-            <div class="ticket-row"><span>TC USD Aplicada:</span><span>Bs. {{ number_format((float) $cobro->tasa_usd_aplicada, 2) }}</span></div>
+                {{-- Detalle de ítems --}}
+                <div class="ticket-row" style="font-size: 9.5px; font-weight: 700; color: #6B7280; margin-bottom: 6px;">
+                    <span>CANT. / DESCRIPCIÓN</span>
+                    <span>IMPORTE</span>
+                </div>
 
-            <div class="ticket-sep"></div>
-            <div class="ticket-row" style="font-size: 13px; font-weight: 700;">
-                <span>TOTAL CONSOLIDADO:</span>
-                <span>Bs. {{ number_format((float) $cobro->total_consolidado_bs, 2) }}</span>
-            </div>
-            @if ((float) $cobro->cambio_entregado_bs > 0)
-                <div class="ticket-row">
-                    <span>CAMBIO ENTREGADO:</span>
-                    <span>Bs. {{ number_format((float) $cobro->cambio_entregado_bs, 2) }}</span>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    @foreach ($ticket['items'] as $item)
+                        <div>
+                            <div class="ticket-row">
+                                <span style="font-weight: 600;">{{ $item['cantidad'] }}x {{ $item['descripcion'] }}</span>
+                                <span style="white-space: nowrap; font-weight: 600;">{{ $fmtBs((float) $item['importe_bs']) }}</span>
+                            </div>
+                            <div style="font-size: 9px; color: #6B7280;">{{ $item['sku'] }}</div>
+                        </div>
+                    @endforeach
                 </div>
-            @endif
 
-            @if ($orden)
-                <div class="ticket-row" style="margin-top: 4px;">
-                    <span>SALDO RESTANTE:</span>
-                    <strong>$us {{ number_format((float) $orden->saldo_pendiente_usd, 2) }}</strong>
-                </div>
-                <div class="ticket-row">
-                    <span>EST. ENTREGA:</span>
-                    <span>{{ $orden->estado_entrega }} (CU-19)</span>
-                </div>
-            @elseif ($resumenRep)
-                <div class="ticket-row" style="margin-top: 4px;">
-                    <span>SALDO RESTANTE:</span>
-                    <strong>Bs. {{ number_format($resumenRep['saldo_bs'], 2) }}</strong>
-                </div>
-            @endif
+                <div class="ticket-sep"></div>
 
-            <div class="ticket-sep"></div>
-            <div style="text-align: center; font-size: 10px;">
-                Conserve este comprobante para recepción en mostrador.<br>
-                ¡Gracias por su preferencia!
+                {{-- Totales --}}
+                <div style="display: flex; flex-direction: column; gap: 3px;">
+                    <div class="ticket-row">
+                        <span style="color: #4B5563;">Subtotal</span>
+                        <span>{{ $fmtBs((float) $ticket['subtotal_bs']) }}</span>
+                    </div>
+                    @if ((float) $ticket['descuento_bs'] > 0)
+                        <div class="ticket-row">
+                            <span style="color: #4B5563;">Descuento comercial</span>
+                            <span>-{{ $fmtBs((float) $ticket['descuento_bs']) }}</span>
+                        </div>
+                    @endif
+                    <div class="ticket-row" style="font-size: 13px; font-weight: 700; margin-top: 3px;">
+                        <span>TOTAL A PAGAR</span>
+                        <span>{{ $fmtBs((float) $ticket['total_pagar_bs']) }}</span>
+                    </div>
+                </div>
+
+                <div class="ticket-sep"></div>
+
+                {{-- Desglose de pago --}}
+                <div style="font-size: 10px; font-weight: 700; color: #374151; margin-bottom: 5px;">
+                    OPERACIÓN: {{ $ticket['tipo_operacion'] }}
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 3px;">
+                    @if ((float) $ticket['monto_usd_fisico'] > 0)
+                        <div class="ticket-row">
+                            <span>Efectivo USD ({{ $fmtUsd((float) $ticket['monto_usd_fisico']) }} × {{ number_format((float) $ticket['tasa_usd'], 2, ',', '.') }})</span>
+                            <span>{{ $fmtBs((float) $ticket['monto_usd_en_bs']) }}</span>
+                        </div>
+                    @endif
+                    @if ((float) $ticket['monto_bs_efectivo'] > 0)
+                        <div class="ticket-row">
+                            <span>Efectivo BOB</span>
+                            <span>{{ $fmtBs((float) $ticket['monto_bs_efectivo']) }}</span>
+                        </div>
+                    @endif
+                    @if ((float) $ticket['monto_qr_bs'] > 0)
+                        <div class="ticket-row">
+                            <span>Pago QR</span>
+                            <span>{{ $fmtBs((float) $ticket['monto_qr_bs']) }}</span>
+                        </div>
+                    @endif
+                    @if ((float) $ticket['monto_transferencia_bs'] > 0)
+                        <div class="ticket-row">
+                            <span>Transferencia</span>
+                            <span>{{ $fmtBs((float) $ticket['monto_transferencia_bs']) }}</span>
+                        </div>
+                    @endif
+                    @if (! empty($ticket['referencia_electronica']))
+                        <div class="ticket-row" style="font-size: 9.5px; color: #6B7280;">
+                            <span>Ref. Electrónica</span>
+                            <span>{{ $ticket['referencia_electronica'] }}</span>
+                        </div>
+                    @endif
+                    @if ((float) $ticket['cambio_entregado_bs'] > 0)
+                        <div class="ticket-row">
+                            <span>Cambio entregado</span>
+                            <span>{{ $fmtBs((float) $ticket['cambio_entregado_bs']) }}</span>
+                        </div>
+                    @endif
+                    <div class="ticket-row" style="font-weight: 700; margin-top: 3px; color: {{ $saldoPositivo ? '#B65D12' : '#167647' }};">
+                        <span>Saldo Pendiente</span>
+                        <span>{{ $fmtBs((float) $ticket['saldo_pendiente_bs']) }}</span>
+                    </div>
+                </div>
+
+                <div class="ticket-sep"></div>
+
+                {{-- Pie centrado --}}
+                <div style="text-align: center; font-size: 9.5px; color: #6B7280; line-height: 1.45;">
+                    <strong style="color: #374151;">COMPROBANTE DE CONTROL INTERNO</strong><br>
+                    No válido para crédito fiscal (SIN).<br>
+                    Presente este ticket en mostrador para el retiro y verificación de garantía (S/N).
+                </div>
             </div>
         </div>
     </div>
+
+    @if (request()->boolean('auto_print'))
+        @push('scripts')
+            <script>
+                window.addEventListener('load', function () {
+                    window.print();
+                });
+            </script>
+        @endpush
+    @endif
 @endsection

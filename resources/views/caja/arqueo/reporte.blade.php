@@ -15,7 +15,7 @@
 
     <div class="page-header no-print">
         <div class="page-title-group">
-            <span class="page-eyebrow">Acta Interna de Cierre de Turno · CU-09</span>
+            <span class="page-eyebrow">Acta Interna de Cierre de Turno</span>
             <h1 class="page-title">Reporte de Arqueo — Sesión #{{ $sesion->id_sesion }}</h1>
             <p class="page-subtitle">Cajero: {{ $sesion->cajero?->nombre_completo }} · Estado: {{ $sesion->estado }}</p>
         </div>

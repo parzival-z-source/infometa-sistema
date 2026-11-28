@@ -151,12 +151,69 @@ class DashboardController extends Controller
             ->whereIn('estado_tecnico', ['Lista para Entrega', 'Preparada para Devolución'])
             ->count();
 
+        $cobrosRecientes = $turnoAbierto
+            ? CobroPago::with(['ordenMaestra.cliente', 'reparacion.cliente'])
+                ->where('id_sesion', $turnoAbierto->id_sesion)
+                ->orderByDesc('id_cobro')
+                ->limit(5)
+                ->get()
+                ->map(function (CobroPago $c): array {
+                    $cliente = $c->ordenMaestra?->cliente ?? $c->reparacion?->cliente;
+                    $codigoOrden = $c->codigo_ord ?? $c->codigo_rep ?? $c->codigo_rma ?? $c->codigo_aut ?? ('#' . $c->id_cobro);
+
+                    if ($c->tipo_operacion === 'Reembolso') {
+                        $metodoPago = 'Reembolso';
+                    } else {
+                        $metodos = [];
+                        if ((float) $c->monto_usd_fisico > 0) {
+                            $metodos[] = 'USD';
+                        }
+                        if ((float) $c->monto_bs_efectivo > 0) {
+                            $metodos[] = 'BOB';
+                        }
+                        if ((float) $c->monto_qr_bs > 0) {
+                            $metodos[] = 'QR';
+                        }
+                        if ((float) $c->monto_transferencia_bs > 0) {
+                            $metodos[] = 'Transferencia';
+                        }
+
+                        if (count($metodos) > 1) {
+                            $metodoPago = 'Mixto (' . implode(' + ', $metodos) . ')';
+                        } elseif (count($metodos) === 1) {
+                            $metodoPago = match ($metodos[0]) {
+                                'BOB' => 'Efectivo BOB',
+                                'USD' => 'Efectivo USD',
+                                'QR' => 'QR',
+                                'Transferencia' => 'Transferencia',
+                                default => $metodos[0],
+                            };
+                        } else {
+                            $metodoPago = 'Efectivo BOB';
+                        }
+                    }
+
+                    return [
+                        'id_cobro' => $c->id_cobro,
+                        'codigo_orden' => $codigoOrden,
+                        'cliente_nombre' => $cliente?->nombre_razon_social ?? 'Cliente en caja',
+                        'metodo_pago' => $metodoPago,
+                        'monto_bs' => (float) $c->total_consolidado_bs,
+                        'es_reembolso' => $c->tipo_operacion === 'Reembolso',
+                        'hora' => $c->fecha_hora?->format('H:i') ?? '—',
+                        'url_ticket' => route('caja.comprobantes.show', $c->id_cobro),
+                    ];
+                })
+                ->values()
+            : collect();
+
         return view('dashboards.caja', compact(
             'tasaHoy',
             'tasaVigente',
             'turnoAbierto',
             'ordenesPorCobrar',
-            'reparacionesPorCobrar'
+            'reparacionesPorCobrar',
+            'cobrosRecientes'
         ));
     }
 

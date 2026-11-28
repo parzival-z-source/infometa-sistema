@@ -24,7 +24,7 @@
     $panelRaiz = match ($rolNombre) {
         'Administrador' => 'Panel de Administrador',
         'Asesor de Ventas' => 'Ventas',
-        'Cajero' => 'Panel de Caja',
+        'Cajero' => 'Caja',
         'Técnico de Ensamblaje' => 'Panel de Taller',
         default => 'InfoMeta',
     };
@@ -157,12 +157,66 @@
                     </a>
                 </nav>
             @elseif ($rolNombre === 'Cajero')
+                @php
+                    $cajaBloqueada = ! ($sidebarCajaTurnoAbierto ?? false);
+                @endphp
                 <nav class="nav-group">
-                    <div class="nav-group-title">Tesorería y Caja</div>
-                    <a href="{{ route('caja.dashboard') }}" class="nav-item {{ request()->routeIs('caja.dashboard') ? 'active' : '' }}">Resumen de Caja</a>
-                    <a href="{{ route('caja.turno') }}" class="nav-item {{ request()->routeIs('caja.turno*') ? 'active' : '' }}">Apertura y Turno de Caja</a>
-                    <a href="{{ route('caja.cobros') }}" class="nav-item {{ request()->routeIs('caja.cobros*') || request()->routeIs('caja.comprobantes*') ? 'active' : '' }}">Cobros y Comprobantes</a>
-                    <a href="{{ route('caja.arqueo') }}" class="nav-item {{ request()->routeIs('caja.arqueo*') ? 'active' : '' }}">Arqueo Diario</a>
+                    <div class="nav-group-title">TESORERÍA Y CAJA</div>
+
+                    <a href="{{ route('caja.dashboard') }}" class="nav-item {{ request()->routeIs('caja.dashboard') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                            </svg>
+                            <span>Panel de Caja</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('caja.turno') }}" class="nav-item {{ request()->routeIs('caja.turno*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+                            </svg>
+                            <span>Apertura / Turno</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('caja.cobros') }}" class="nav-item {{ request()->routeIs('caja.cobros*') || request()->routeIs('caja.comprobantes*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                                <line x1="2" y1="10" x2="22" y2="10"></line>
+                            </svg>
+                            <span>Órdenes y Cobros</span>
+                        </span>
+                        @if ($cajaBloqueada)
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8B95A3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" title="Requiere apertura de turno">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                        @endif
+                    </a>
+
+                    <a href="{{ route('caja.arqueo') }}" class="nav-item {{ request()->routeIs('caja.arqueo*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                                <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+                                <path d="M9 14l2 2 4-4"></path>
+                            </svg>
+                            <span>Arqueo de Caja</span>
+                        </span>
+                        @if ($cajaBloqueada)
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8B95A3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" title="Requiere apertura de turno">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                        @endif
+                    </a>
                 </nav>
             @elseif ($rolNombre === 'Técnico de Ensamblaje')
                 <nav class="nav-group">
@@ -213,7 +267,7 @@
                 </button>
                 <div class="breadcrumbs">
                     <span class="breadcrumb-muted">@yield('breadcrumb-parent', $panelRaiz)</span>
-                    <span class="breadcrumb-sep">{{ $rolNombre === 'Asesor de Ventas' ? '>' : '/' }}</span>
+                    <span class="breadcrumb-sep">{{ in_array($rolNombre, ['Asesor de Ventas', 'Cajero'], true) ? '›' : '/' }}</span>
                     <span class="breadcrumb-current">@yield('breadcrumb-current', 'Inicio')</span>
                 </div>
             </div>
@@ -228,7 +282,25 @@
                     <span>{{ $fechaHoyTexto }}</span>
                     @if (isset($topbarTasaVigente) && $topbarTasaVigente)
                         <div class="topbar-divider"></div>
-                        <span class="tc-pill-neutral" title="Tasa de cambio vigente de solo lectura (RN-09)">
+                        <span class="tc-pill-neutral" title="Tasa de cambio vigente de solo lectura">
+                            Tasa del día: <strong>{{ number_format((float) $topbarTasaVigente->tasa_usd, 2, ',', '.') }} Bs/USD</strong>
+                        </span>
+                    @endif
+                    <div class="topbar-divider"></div>
+                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
+                        @csrf
+                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
+                    </form>
+                @elseif ($rolNombre === 'Cajero')
+                    <div class="online-indicator">
+                        <span class="online-dot" style="background-color: {{ ($sidebarCajaTurnoAbierto ?? false) ? '#25815F' : '#B65D12' }};"></span>
+                        <span>{{ ($sidebarCajaTurnoAbierto ?? false) ? 'Turno Abierto' : 'Turno Cerrado' }}</span>
+                    </div>
+                    <div class="topbar-divider"></div>
+                    <span>{{ $fechaHoyTexto }}</span>
+                    @if (isset($topbarTasaVigente) && $topbarTasaVigente)
+                        <div class="topbar-divider"></div>
+                        <span class="tc-pill-neutral" title="Tasa de cambio vigente de solo lectura">
                             Tasa del día: <strong>{{ number_format((float) $topbarTasaVigente->tasa_usd, 2, ',', '.') }} Bs/USD</strong>
                         </span>
                     @endif

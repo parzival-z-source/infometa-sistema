@@ -1,0 +1,104 @@
+@extends('layouts.app')
+
+@section('title', 'Reporte de Arqueo #' . $sesion->id_sesion . ' — InfoMeta')
+@section('breadcrumb-parent', 'Arqueo Diario')
+@section('breadcrumb-current', 'Sesión #' . $sesion->id_sesion)
+
+@section('content')
+    <style>
+        @media print {
+            .sidebar, .topbar, .no-print, .banner-success { display: none !important; }
+            .content-area { padding: 0 !important; }
+            .card { border: none !important; box-shadow: none !important; }
+        }
+    </style>
+
+    <div class="page-header no-print">
+        <div class="page-title-group">
+            <span class="page-eyebrow">Acta Interna de Cierre de Turno · CU-09</span>
+            <h1 class="page-title">Reporte de Arqueo — Sesión #{{ $sesion->id_sesion }}</h1>
+            <p class="page-subtitle">Cajero: {{ $sesion->cajero?->nombre_completo }} · Estado: {{ $sesion->estado }}</p>
+        </div>
+        <div class="header-actions">
+            <a href="{{ route('caja.arqueo') }}" class="btn btn-secondary">← Volver</a>
+            <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Acta de Cierre</button>
+        </div>
+    </div>
+
+    <section class="card">
+        <div class="card-body" style="display: flex; flex-direction: column; gap: 20px;">
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-light); padding-bottom: 14px; flex-wrap: wrap; gap: 12px;">
+                <div>
+                    <strong style="font-size: 18px;">INFOMETA — ACTA DE ARQUEO DIARIO DE CAJA</strong>
+                    <span class="cell-sub">Alto San Pedro · Santa Cruz, Bolivia</span>
+                </div>
+                <div style="text-align: right;">
+                    <span class="code-mono">Sesión #{{ $sesion->id_sesion }}</span>
+                    <span class="cell-sub">Fecha: {{ $sesion->fecha->format('d/m/Y') }} ({{ substr($sesion->hora_apertura, 0, 5) }} - {{ substr((string) $sesion->hora_cierre, 0, 5) }})</span>
+                </div>
+            </div>
+
+            <div class="form-grid-2">
+                <div style="padding: 14px; background: var(--bg-subtle); border-radius: var(--radius-md);">
+                    <span class="form-label">Conciliación Efectivo BOB</span>
+                    <div class="cell-sub" style="margin-top: 6px;">Inicial: Bs. {{ number_format((float) $sesion->monto_inicial_bob, 2) }}</div>
+                    <div class="cell-sub">Esperado en gaveta: Bs. {{ number_format($resumen['efectivo_esperado_bob'], 2) }}</div>
+                    <div class="cell-main" style="margin-top: 4px;">Declarado físico: Bs. {{ number_format((float) $sesion->efectivo_declarado_bob, 2) }}</div>
+                    <div class="code-mono" style="margin-top: 4px;">Diferencia: Bs. {{ number_format((float) $sesion->diferencia_bob, 2) }}</div>
+                </div>
+
+                <div style="padding: 14px; background: var(--bg-subtle); border-radius: var(--radius-md);">
+                    <span class="form-label">Conciliación Efectivo USD y Bancos</span>
+                    <div class="cell-sub" style="margin-top: 6px;">Esperado USD: $us {{ number_format($resumen['efectivo_esperado_usd'], 2) }}</div>
+                    <div class="cell-main">Declarado físico USD: $us {{ number_format((float) $sesion->efectivo_declarado_usd, 2) }}</div>
+                    <div class="code-mono" style="margin-top: 4px;">Diferencia USD: $us {{ number_format((float) $sesion->diferencia_usd, 2) }}</div>
+                    <div class="cell-sub" style="margin-top: 4px;">QR: Bs. {{ number_format($resumen['qr_bs_cobrado'], 2) }} · Transf: Bs. {{ number_format($resumen['transferencia_bs_cobrado'], 2) }}</div>
+                </div>
+            </div>
+
+            @if ($sesion->justificacion_descuadre)
+                <div class="banner-warning">
+                    <strong>Justificación de Descuadre Declarada:</strong> {{ $sesion->justificacion_descuadre }}
+                </div>
+            @endif
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Recibo</th>
+                            <th>Hora</th>
+                            <th>Documento</th>
+                            <th>Operación</th>
+                            <th style="text-align: right;">Consolidado Bs.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($movimientos as $m)
+                            <tr>
+                                <td><span class="code-mono">#{{ $m->id_cobro }}</span></td>
+                                <td><span class="code-mono">{{ $m->fecha_hora->format('H:i') }}</span></td>
+                                <td><span class="code-mono">{{ $m->codigo_ord ?? $m->codigo_rep ?? $m->codigo_rma ?? $m->codigo_aut }}</span></td>
+                                <td>{{ $m->tipo_operacion }}</td>
+                                <td style="text-align: right;"><span class="code-mono">{{ $m->tipo_operacion === 'Reembolso' ? '-' : '' }}Bs. {{ number_format((float) $m->total_consolidado_bs, 2) }}</span></td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" style="text-align: center; padding: 16px;">Sin movimientos en la sesión.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="display: flex; justify-content: space-around; margin-top: 36px; text-align: center; font-size: 12px;">
+                <div style="border-top: 1px solid #374151; width: 200px; padding-top: 6px;">
+                    Firma Cajero<br>{{ $sesion->cajero?->nombre_completo }}
+                </div>
+                <div style="border-top: 1px solid #374151; width: 200px; padding-top: 6px;">
+                    Firma Conformidad Administración
+                </div>
+            </div>
+        </div>
+    </section>
+@endsection

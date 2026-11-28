@@ -6,6 +6,9 @@ use App\Http\Controllers\Admin\ProveedorController;
 use App\Http\Controllers\Admin\TasaCambioController;
 use App\Http\Controllers\Admin\UsuarioController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Caja\ArqueoCajaController;
+use App\Http\Controllers\Caja\CobroCajaController;
+use App\Http\Controllers\Caja\TurnoCajaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Preventa\CatalogoPreventaController;
 use App\Http\Controllers\Preventa\ClienteController;
@@ -126,10 +129,31 @@ Route::prefix('caja')
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'caja'])->name('dashboard');
 
-        // Placeholders de fases futuras
-        Route::get('/turno', fn () => app(DashboardController::class)->placeholder('Apertura y Turno de Caja', 'Tesorería'))->name('turno');
-        Route::get('/cobros', fn () => app(DashboardController::class)->placeholder('Cobros y Comprobantes', 'Liquidación ACID'))->name('cobros');
-        Route::get('/arqueo', fn () => app(DashboardController::class)->placeholder('Arqueo Diario', 'Cierre de Caja'))->name('arqueo');
+        // CU-16: Apertura y Turno de Caja
+        Route::get('/turno', [TurnoCajaController::class, 'index'])->name('turno');
+        Route::post('/turno/abrir', [TurnoCajaController::class, 'abrir'])->name('turno.abrir');
+
+        // Comprobantes térmicos 80mm (RF-16.1)
+        Route::get('/comprobantes/{cobro}', [CobroCajaController::class, 'comprobante'])->name('comprobantes.show');
+
+        // CU-09: Arqueo Diario y Reporte de Cierre
+        Route::get('/arqueo', [ArqueoCajaController::class, 'index'])->name('arqueo');
+        Route::post('/arqueo/cerrar', [ArqueoCajaController::class, 'cerrar'])->name('arqueo.cerrar');
+        Route::get('/arqueo/{sesion}/reporte', [ArqueoCajaController::class, 'reporte'])->name('arqueo.reporte');
+
+        // CU-07 + CU-08: Cobros protegidos por bloqueo de turno abierto (RF-16.2)
+        Route::middleware('caja.abierta')->group(function (): void {
+            Route::get('/cobros', [CobroCajaController::class, 'index'])->name('cobros');
+            Route::get('/cobros/ord/{orden}', [CobroCajaController::class, 'posOrden'])->name('cobros.pos-orden');
+            Route::post('/cobros/ord/{orden}', [CobroCajaController::class, 'cobrarOrden'])->name('cobros.cobrar-orden');
+            Route::patch('/cobros/ord/{orden}/anular', [CobroCajaController::class, 'anularOrden'])->name('cobros.anular-orden');
+
+            Route::get('/cobros/rep/{reparacion}', [CobroCajaController::class, 'posReparacion'])->name('cobros.pos-rep');
+            Route::post('/cobros/rep/{reparacion}', [CobroCajaController::class, 'cobrarReparacion'])->name('cobros.cobrar-rep');
+
+            Route::post('/cobros/solicitar-reembolso', [CobroCajaController::class, 'solicitarReembolso'])->name('cobros.solicitar-reembolso');
+            Route::post('/cobros/reembolsos/{autorizacion}/ejecutar', [CobroCajaController::class, 'ejecutarReembolso'])->name('cobros.ejecutar-reembolso');
+        });
     });
 
 // =========================================================================

@@ -7,7 +7,9 @@ use App\Models\Cliente;
 use App\Models\Cotizacion;
 use App\Models\OrdenMaestra;
 use App\Models\Producto;
+use App\Models\Reparacion;
 use App\Models\Usuario;
+use App\Services\CajaService;
 use App\Services\PreventaService;
 use App\Services\TasaCambioService;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +19,8 @@ class DashboardController extends Controller
 {
     public function __construct(
         private readonly TasaCambioService $tasaCambioService,
-        private readonly PreventaService $preventaService
+        private readonly PreventaService $preventaService,
+        private readonly CajaService $cajaService
     ) {}
 
     public function admin(): View
@@ -70,9 +73,28 @@ class DashboardController extends Controller
 
     public function caja(): View
     {
-        $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+        $cajero = Auth::user();
+        $this->preventaService->liberarReservasVencidas($cajero);
 
-        return view('dashboards.caja', compact('tasaVigente'));
+        $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
+        $tasaVigente = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
+        $turnoAbierto = $this->cajaService->obtenerTurnoAbierto($cajero);
+
+        $ordenesPorCobrar = OrdenMaestra::whereIn('estado_financiero', ['Pendiente de Cobro', 'Anticipo Recibido'])
+            ->where('saldo_pendiente_usd', '>', 0)
+            ->count();
+
+        $reparacionesPorCobrar = Reparacion::whereIn('estado_financiero', ['Pendiente de Cobro', 'Anticipo Recibido'])
+            ->whereIn('estado_tecnico', ['Lista para Entrega', 'Preparada para Devolución'])
+            ->count();
+
+        return view('dashboards.caja', compact(
+            'tasaHoy',
+            'tasaVigente',
+            'turnoAbierto',
+            'ordenesPorCobrar',
+            'reparacionesPorCobrar'
+        ));
     }
 
     public function taller(): View

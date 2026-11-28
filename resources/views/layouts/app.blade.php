@@ -78,9 +78,9 @@
                 <nav class="nav-group">
                     <div class="nav-group-title">Tesorería y Caja</div>
                     <a href="{{ route('caja.dashboard') }}" class="nav-item {{ request()->routeIs('caja.dashboard') ? 'active' : '' }}">Resumen de Caja</a>
-                    <a href="{{ route('caja.turno') }}" class="nav-item {{ request()->routeIs('caja.turno') ? 'active' : '' }}">Apertura y Turno de Caja</a>
-                    <a href="{{ route('caja.cobros') }}" class="nav-item {{ request()->routeIs('caja.cobros') ? 'active' : '' }}">Cobros y Comprobantes</a>
-                    <a href="{{ route('caja.arqueo') }}" class="nav-item {{ request()->routeIs('caja.arqueo') ? 'active' : '' }}">Arqueo Diario</a>
+                    <a href="{{ route('caja.turno') }}" class="nav-item {{ request()->routeIs('caja.turno*') ? 'active' : '' }}">Apertura y Turno de Caja</a>
+                    <a href="{{ route('caja.cobros') }}" class="nav-item {{ request()->routeIs('caja.cobros*') || request()->routeIs('caja.comprobantes*') ? 'active' : '' }}">Cobros y Comprobantes</a>
+                    <a href="{{ route('caja.arqueo') }}" class="nav-item {{ request()->routeIs('caja.arqueo*') ? 'active' : '' }}">Arqueo Diario</a>
                 </nav>
             @elseif ($rolNombre === 'Técnico de Ensamblaje')
                 <nav class="nav-group">
@@ -158,6 +158,12 @@
             @if (session('success'))
                 <div class="banner-success">
                     <strong>Operación exitosa:</strong> {{ session('success') }}
+                </div>
+            @endif
+
+            @if (session('warning'))
+                <div class="banner-warning">
+                    <strong>Aviso operativo:</strong> {{ session('warning') }}
                 </div>
             @endif
 

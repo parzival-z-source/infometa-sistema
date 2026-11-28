@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Cotizacion extends Model
 {
@@ -59,5 +60,10 @@ class Cotizacion extends Model
     public function ordenesMaestras(): HasMany
     {
         return $this->hasMany(OrdenMaestra::class, 'codigo_cot', 'codigo_cot');
+    }
+
+    public function ordenMaestra(): HasOne
+    {
+        return $this->hasOne(OrdenMaestra::class, 'codigo_cot', 'codigo_cot');
     }
 }

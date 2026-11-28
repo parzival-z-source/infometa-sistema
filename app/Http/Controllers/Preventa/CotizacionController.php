@@ -9,6 +9,7 @@ use App\Models\Producto;
 use App\Services\CompatibilidadService;
 use App\Services\PreventaService;
 use App\Services\TasaCambioService;
+use Carbon\Carbon;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,9 +31,30 @@ class CotizacionController extends Controller
     {
         $this->preventaService->liberarReservasVencidas(Auth::user());
 
-        $query = Cotizacion::with(['cliente', 'asesor', 'ordenesMaestras'])
+        $viendoTodoHistorial = $request->has('mes') && trim((string) $request->input('mes')) === '';
+        $mesInput = trim((string) $request->input('mes', ''));
+
+        if (! $viendoTodoHistorial && preg_match('/^\d{4}-\d{2}$/', $mesInput)) {
+            $mesSeleccionado = $mesInput;
+        } else {
+            $mesSeleccionado = now()->format('Y-m');
+        }
+
+        $fechaMesKpi = Carbon::createFromFormat('Y-m', $mesSeleccionado)->startOfMonth();
+        $mesesNombreEs = [
+            'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+            'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+        ];
+        $etiquetaMesKpi = $mesesNombreEs[(int) $fechaMesKpi->format('n') - 1] . ' ' . $fechaMesKpi->format('Y');
+
+        $query = Cotizacion::with(['cliente', 'asesor', 'ordenMaestra'])
             ->orderByDesc('fecha_hora')
             ->orderByDesc('codigo_cot');
+
+        if (! $viendoTodoHistorial) {
+            $query->whereYear('fecha_hora', $fechaMesKpi->year)
+                ->whereMonth('fecha_hora', $fechaMesKpi->month);
+        }
 
         if ($request->filled('buscar')) {
             $termino = trim((string) $request->input('buscar'));
@@ -46,9 +68,25 @@ class CotizacionController extends Controller
             $query->where('estado', $request->input('estado'));
         }
 
-        $cotizaciones = $query->get();
+        $cotizaciones = $query->paginate(10)->withQueryString();
 
-        return view('preventa.cotizaciones.index', compact('cotizaciones'));
+        $proformasDelMes = Cotizacion::whereYear('fecha_hora', $fechaMesKpi->year)
+            ->whereMonth('fecha_hora', $fechaMesKpi->month)
+            ->count();
+
+        $confirmadasDelMes = Cotizacion::whereYear('fecha_hora', $fechaMesKpi->year)
+            ->whereMonth('fecha_hora', $fechaMesKpi->month)
+            ->where('estado', 'Confirmada')
+            ->count();
+
+        return view('preventa.cotizaciones.index', compact(
+            'cotizaciones',
+            'proformasDelMes',
+            'confirmadasDelMes',
+            'mesSeleccionado',
+            'viendoTodoHistorial',
+            'etiquetaMesKpi'
+        ));
     }
 
     public function create(Request $request): View

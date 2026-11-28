@@ -119,3 +119,11 @@
         </div>
     </section>
 @endsection
+
+@if (request()->boolean('print'))
+@push('scripts')
+<script>
+    window.addEventListener('load', () => window.print());
+</script>
+@endpush
+@endif

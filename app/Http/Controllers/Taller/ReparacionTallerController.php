@@ -9,6 +9,7 @@ use App\Models\EvidenciaFotografica;
 use App\Models\Producto;
 use App\Models\Reparacion;
 use App\Models\UnidadSerializada;
+use App\Models\Usuario;
 use App\Services\ReparacionService;
 use App\Services\TasaCambioService;
 use DomainException;
@@ -42,7 +43,7 @@ class ReparacionTallerController extends Controller
         return view('taller.reparaciones.index', compact('grupos'));
     }
 
-    public function show(Reparacion $reparacion): View
+    public function show(Request $request, Reparacion $reparacion): View
     {
         $reparacion->load([
             'cliente',
@@ -79,6 +80,7 @@ class ReparacionTallerController extends Controller
                 return [
                     'sku' => $p->sku,
                     'nombre' => $p->nombre,
+                    'categoria' => $p->categoria?->nombre ?? 'Repuesto',
                     'stock_disponible' => (int) $p->stock_disponible,
                     'precio_bs' => number_format($precioBs, 2, '.', ''),
                     'requiere_serie' => (bool) $p->requiere_serie,
@@ -107,6 +109,12 @@ class ReparacionTallerController extends Controller
                 ->get()
                 ->groupBy('sku');
 
+        $asesoresVentas = Usuario::whereHas('rol', fn ($q) => $q->where('nombre', 'Asesor de Ventas'))
+            ->where('estado', 'Activo')
+            ->orderBy('nombre_completo')
+            ->get();
+
+        $paso = $request->input('paso') === 'presupuesto' ? 'presupuesto' : 'diagnostico';
         $esMiOrden = (int) $reparacion->id_tecnico === (int) Auth::id();
         $checklistDefinicion = ReparacionService::CHECKLIST_ITEMS_REP;
 
@@ -118,6 +126,9 @@ class ReparacionTallerController extends Controller
             'repuestosCatalogo',
             'detallesAprobados',
             'seriesPorSku',
+            'asesoresVentas',
+            'tasaUsd',
+            'paso',
             'esMiOrden',
             'checklistDefinicion'
         ));
@@ -179,7 +190,7 @@ class ReparacionTallerController extends Controller
             ->route('taller.reparaciones.show', $reparacion->codigo_rep)
             ->with(
                 'success',
-                "Presupuesto {$pres->version} (Bs. {$pres->total_bs}) emitido y enviado a Preventa para autorización del cliente (CU-22)."
+                "Presupuesto {$pres->version} (Bs. {$pres->total_bs}) emitido y enviado a Preventa para autorización del cliente."
             );
     }
 
@@ -272,6 +283,33 @@ class ReparacionTallerController extends Controller
 
     public function subirFoto(Request $request, Reparacion $reparacion): RedirectResponse
     {
+        if ($request->hasFile('fotos_diagnostico')) {
+            $request->validate([
+                'fotos_diagnostico' => ['required', 'array', 'min:1', 'max:10'],
+                'fotos_diagnostico.*' => ['required', 'file', 'image', 'max:15360'],
+            ]);
+
+            $subidas = 0;
+            try {
+                foreach ($request->file('fotos_diagnostico') as $archivo) {
+                    $this->reparacionService->subirFotoTrabajo(
+                        Auth::user(),
+                        $reparacion,
+                        $archivo
+                    );
+                    $subidas++;
+                }
+            } catch (DomainException $e) {
+                return back()->with('error', $e->getMessage());
+            }
+
+            return redirect()
+                ->route('taller.reparaciones.show', $reparacion->codigo_rep)
+                ->with('success', $subidas === 1
+                    ? '1 fotografía comprimida en WebP guardada correctamente.'
+                    : "{$subidas} fotografías comprimidas en WebP guardadas correctamente.");
+        }
+
         $request->validate([
             'foto_trabajo' => ['required', 'file', 'image', 'max:15360'],
         ]);
@@ -331,6 +369,6 @@ class ReparacionTallerController extends Controller
 
         return redirect()
             ->route('taller.reparaciones')
-            ->with('success', "Reparación {$reparacion->codigo_rep} finalizada como «Lista para Entrega» (RN-12).");
+            ->with('success', "Reparación {$reparacion->codigo_rep} finalizada como «Lista para Entrega».");
     }
 }

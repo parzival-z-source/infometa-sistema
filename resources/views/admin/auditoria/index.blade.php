@@ -1,118 +1,699 @@
 @extends('layouts.app')
 
-@section('title', 'Reportes y Bitácora de Auditoría (CU-20) — InfoMeta')
+@section('title', 'Reportes y Auditoría — InfoMeta')
 @section('breadcrumb-parent', 'Panel de Administrador')
 @section('breadcrumb-current', 'Reportes y Auditoría')
 
 @section('content')
-    <div class="page-header">
-        <div class="page-title-group">
-            <span class="page-eyebrow">Trazabilidad Inmutable y Reportes Operativos · CU-20 · RNF-08 · RF-23</span>
-            <h1 class="page-title">Reportes y Bitácora de Auditoría</h1>
-            <p class="page-subtitle">
-                Consulta estrictamente en modo solo lectura (prohibido editar o eliminar movimientos históricos) con exportación limpia a CSV/Excel.
-            </p>
-        </div>
-        <div class="header-actions">
-            <a href="{{ route('admin.auditoria', ['seccion' => 'bitacora', 'desde' => $desde, 'hasta' => $hasta]) }}" class="btn {{ $seccion === 'bitacora' ? 'btn-primary' : 'btn-secondary' }}">
-                Bitácora de Auditoría
-            </a>
-            <a href="{{ route('admin.auditoria', ['seccion' => 'reportes', 'desde' => $desde, 'hasta' => $hasta]) }}" class="btn {{ $seccion === 'reportes' ? 'btn-primary' : 'btn-secondary' }}">
-                Reportes Operativos (RF-23)
-            </a>
-        </div>
-    </div>
+    @php
+        use Illuminate\Support\Str;
 
-    @if ($seccion === 'bitacora')
-        <!-- SECCIÓN 1: BITÁCORA DE AUDITORÍA INMUTABLE -->
-        <section class="card">
-            <form method="GET" action="{{ route('admin.auditoria') }}" class="toolbar">
-                <input type="hidden" name="seccion" value="bitacora" />
-                <div class="toolbar-filters" style="width: 100%; justify-content: space-between;">
-                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                        <input type="date" name="desde" value="{{ request('desde') }}" class="input-control" title="Desde" />
-                        <input type="date" name="hasta" value="{{ request('hasta') }}" class="input-control" title="Hasta" />
-                        <select name="id_usuario" class="input-control">
-                            <option value="">Todos los usuarios</option>
-                            @foreach ($usuarios as $u)
-                                <option value="{{ $u->id_usuario }}" @selected((string) request('id_usuario') === (string) $u->id_usuario)>
-                                    {{ $u->nombre_completo }}
-                                </option>
-                            @endforeach
-                        </select>
-                        <select name="tipo_movimiento" class="input-control">
-                            <option value="">Todos los movimientos</option>
-                            @foreach ([
-                                'Entrada de Stock',
-                                'Reserva de Stock',
-                                'Salida de Stock',
-                                'Cuarentena RMA',
-                                'Ajuste / Consumo Interno',
-                            ] as $tm)
-                                <option value="{{ $tm }}" @selected(request('tipo_movimiento') === $tm)>{{ $tm }}</option>
-                            @endforeach
-                        </select>
+        $mesesCortos = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        $ahora = now();
+        $ultimaActualizacion = $ahora->format('d') . ' ' . $mesesCortos[(int) $ahora->format('n') - 1] . ' ' . $ahora->format('Y') . ', ' . $ahora->format('H:i');
+        $fechaHoyIso = now()->toDateString();
+    @endphp
+
+    <style>
+        .aud-page {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .aud-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .aud-title {
+            font-size: 28px;
+            font-weight: 700;
+            color: #172333;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+        }
+
+        .aud-subtitle {
+            margin-top: 4px;
+            font-size: 13px;
+            color: #697586;
+            line-height: 1.5;
+        }
+
+        .aud-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .aud-btn-white {
+            height: 40px;
+            padding: 0 14px;
+            border-radius: 8px;
+            border: 1px solid #D1D5DB;
+            background-color: #FFFFFF;
+            color: #374151;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: background-color 0.15s ease;
+        }
+
+        .aud-btn-white:hover {
+            background-color: #F8FAFC;
+        }
+
+        .aud-btn-blue {
+            height: 40px;
+            padding: 0 16px;
+            border-radius: 8px;
+            border: none;
+            background-color: #2563EB;
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background-color 0.15s ease;
+        }
+
+        .aud-btn-blue:hover {
+            background-color: #1D4ED8;
+        }
+
+        /* Filtros de consulta */
+        .aud-filter-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E5E9EF;
+            border-radius: 12px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .aud-filter-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .aud-filter-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: #172333;
+        }
+
+        .aud-reset-link {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #2563EB;
+            text-decoration: none;
+        }
+
+        .aud-reset-link:hover {
+            text-decoration: underline;
+        }
+
+        .aud-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) auto;
+            gap: 14px;
+            align-items: end;
+        }
+
+        .aud-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .aud-field-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: #475569;
+        }
+
+        .aud-date-pair {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .aud-input,
+        .aud-select {
+            width: 100%;
+            height: 42px;
+            padding: 0 12px;
+            border: 1px solid #D1D5DB;
+            border-radius: 8px;
+            background-color: #FFFFFF;
+            color: #172333;
+            font-size: 13px;
+            font-family: inherit;
+        }
+
+        .aud-input:focus,
+        .aud-select:focus {
+            outline: none;
+            border-color: #2563EB;
+        }
+
+        .aud-btn-apply {
+            height: 42px;
+            padding: 0 18px;
+            border-radius: 8px;
+            border: none;
+            background-color: #2563EB;
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .aud-btn-apply:hover {
+            background-color: #1D4ED8;
+        }
+
+        /* Tarjetas de tablas */
+        .aud-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E5E9EF;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .aud-card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid #E5E9EF;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .aud-card-head-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .aud-card-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: #172333;
+        }
+
+        .aud-card-sub {
+            font-size: 11.5px;
+            color: #697586;
+            margin-top: 2px;
+        }
+
+        .aud-total-pill {
+            padding: 3px 10px;
+            border-radius: 999px;
+            background-color: #EFF6FF;
+            color: #1D4ED8;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .aud-summary-line {
+            font-size: 12px;
+            color: #697586;
+        }
+
+        .aud-readonly-pill {
+            padding: 5px 11px;
+            border-radius: 999px;
+            background-color: #ECFDF3;
+            color: #167647;
+            font-size: 11.5px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .aud-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .aud-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 960px;
+        }
+
+        .aud-table.tc-table {
+            min-width: 720px;
+        }
+
+        .aud-table thead th {
+            background-color: #F8FAFC;
+            color: #697586;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 12px 16px;
+            border-bottom: 1px solid #E5E9EF;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        .aud-table tbody td {
+            padding: 13px 16px;
+            border-bottom: 1px solid #EEF2F6;
+            vertical-align: middle;
+        }
+
+        .aud-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .aud-table tbody tr:hover {
+            background-color: #FAFBFD;
+        }
+
+        .aud-cell-main {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #172333;
+            line-height: 1.35;
+        }
+
+        .aud-cell-user {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #172333;
+            line-height: 1.35;
+        }
+
+        .aud-cell-sub {
+            display: block;
+            font-size: 11px;
+            color: #697586;
+            margin-top: 2px;
+        }
+
+        .aud-mono {
+            font-family: var(--font-mono);
+        }
+
+        .aud-action-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .aud-action-pill.salida {
+            background-color: #FEF2F2;
+            color: #B91C1C;
+        }
+
+        .aud-action-pill.entrada {
+            background-color: #ECFDF3;
+            color: #157448;
+        }
+
+        .aud-action-pill.reserva {
+            background-color: #FFF8EB;
+            color: #96651D;
+        }
+
+        .aud-action-pill.rma {
+            background-color: #F3E8FF;
+            color: #7E22CE;
+        }
+
+        .aud-action-pill.ajuste {
+            background-color: #F1F5F9;
+            color: #475569;
+        }
+
+        .aud-qty {
+            font-size: 13px;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            white-space: nowrap;
+        }
+
+        .aud-qty.neg {
+            color: #B91C1C;
+        }
+
+        .aud-qty.pos {
+            color: #157448;
+        }
+
+        .aud-qty.res {
+            color: #96651D;
+        }
+
+        .aud-qty.rma {
+            color: #7E22CE;
+        }
+
+        .aud-just-text {
+            display: block;
+            font-size: 12px;
+            color: #334155;
+            line-height: 1.4;
+            max-width: 280px;
+        }
+
+        .aud-doc-code {
+            display: inline-block;
+            margin-top: 3px;
+            font-size: 11px;
+            font-weight: 600;
+            font-family: var(--font-mono);
+            color: #2563EB;
+        }
+
+        .aud-doc-code.neutral {
+            color: #475569;
+        }
+
+        .aud-ver-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            height: 30px;
+            padding: 0 11px;
+            border-radius: 6px;
+            background-color: #F1F5F9;
+            color: #374151;
+            font-size: 12px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .aud-ver-btn:hover {
+            background-color: #2563EB;
+            color: #FFFFFF;
+        }
+
+        /* Pie de tabla y paginación */
+        .aud-table-footer {
+            padding: 15px 20px;
+            border-top: 1px solid #E5E9EF;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .aud-footer-info {
+            font-size: 12.5px;
+            color: #697586;
+        }
+
+        .aud-pagination {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .aud-page-btn {
+            min-width: 32px;
+            height: 32px;
+            padding: 0 10px;
+            border-radius: 6px;
+            border: 1px solid #E5E9EF;
+            background-color: #FFFFFF;
+            color: #374151;
+            font-size: 12.5px;
+            font-weight: 500;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .aud-page-btn:hover {
+            background-color: #F8FAFC;
+        }
+
+        .aud-page-btn.active {
+            background-color: #172333;
+            border-color: #172333;
+            color: #FFFFFF;
+            font-weight: 600;
+        }
+
+        .aud-page-btn.disabled {
+            opacity: 0.45;
+            pointer-events: none;
+        }
+
+        /* Tasa de cambio pills */
+        .tc-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .tc-badge.vigente {
+            background-color: #ECFDF3;
+            color: #157448;
+        }
+
+        .tc-badge.historico {
+            background-color: #F1F5F9;
+            color: #475569;
+        }
+
+        .aud-timestamp {
+            text-align: right;
+            font-size: 12.5px;
+            color: #697586;
+        }
+
+        @media (max-width: 820px) {
+            .aud-filter-grid {
+                grid-template-columns: 1fr;
+            }
+            .aud-btn-apply {
+                width: 100%;
+            }
+        }
+    </style>
+
+    <div class="aud-page">
+        <!-- Encabezado -->
+        <header class="aud-header">
+            <div>
+                <h1 class="aud-title">Bitácora de Auditoría de Inventario</h1>
+                <p class="aud-subtitle">
+                    Registro inalterable de movimientos, responsables y documentos de origen (solo lectura).
+                </p>
+            </div>
+            <div class="aud-header-actions">
+                <a href="{{ route('admin.auditoria.exportar-bitacora', request()->query()) }}" class="aud-btn-white">
+                    <span>↓ Exportar CSV</span>
+                </a>
+                <a href="{{ route('admin.auditoria.exportar-pdf', request()->query()) }}" target="_blank" rel="noopener" class="aud-btn-blue">
+                    <span>↓ Exportar Reporte PDF</span>
+                </a>
+            </div>
+        </header>
+
+        <!-- Tarjeta Filtros de consulta -->
+        <section class="aud-filter-card">
+            <div class="aud-filter-head">
+                <span class="aud-filter-title">Filtros de consulta</span>
+                <a href="{{ route('admin.auditoria') }}" class="aud-reset-link">Restablecer</a>
+            </div>
+
+            <form method="GET" action="{{ route('admin.auditoria') }}" class="aud-filter-grid">
+                <div class="aud-field">
+                    <span class="aud-field-label">Rango de fechas</span>
+                    <div class="aud-date-pair">
                         <input
-                            type="text"
-                            name="documento_origen"
-                            value="{{ request('documento_origen') }}"
-                            class="input-control code-mono"
-                            style="width: 195px;"
-                            placeholder="Doc. (ORD, ING, SAL...) o SKU"
+                            type="date"
+                            name="fecha_desde"
+                            value="{{ $fechaDesde }}"
+                            class="aud-input"
+                            aria-label="Fecha desde"
+                            title="Desde"
                         />
-                        <button type="submit" class="btn btn-secondary">Filtrar</button>
+                        <input
+                            type="date"
+                            name="fecha_hasta"
+                            value="{{ $fechaHasta }}"
+                            class="aud-input"
+                            aria-label="Fecha hasta"
+                            title="Hasta"
+                        />
                     </div>
+                </div>
 
-                    <a href="{{ route('admin.auditoria.exportar-bitacora', request()->query()) }}" class="btn btn-secondary">
-                        ↓ Exportar CSV
-                    </a>
+                <div class="aud-field">
+                    <label for="filtro_usuario" class="aud-field-label">Usuario responsable</label>
+                    <select id="filtro_usuario" name="id_usuario" class="aud-select">
+                        <option value="">Todos los usuarios</option>
+                        @foreach ($usuarios as $u)
+                            <option value="{{ $u->id_usuario }}" @selected((string) $usuarioFiltro === (string) $u->id_usuario)>
+                                {{ $u->nombre_completo }} ({{ $u->rol?->nombre ?? 'Sin rol' }})
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="aud-field">
+                    <label for="filtro_tipo" class="aud-field-label">Tipo de movimiento</label>
+                    <select id="filtro_tipo" name="tipo_movimiento" class="aud-select">
+                        <option value="">Todos los movimientos</option>
+                        <option value="Entrada de Stock" @selected($tipoFiltro === 'Entrada de Stock')>Entrada de Stock</option>
+                        <option value="Salida de Stock" @selected($tipoFiltro === 'Salida de Stock')>Salida de Stock</option>
+                        <option value="Reserva de Stock" @selected($tipoFiltro === 'Reserva de Stock')>Reserva de Stock</option>
+                        <option value="Cuarentena RMA" @selected($tipoFiltro === 'Cuarentena RMA')>Cuarentena RMA</option>
+                        <option value="Ajuste de Inventario" @selected($tipoFiltro === 'Ajuste de Inventario' || $tipoFiltro === 'Ajuste / Consumo Interno')>Ajuste de Inventario</option>
+                        <option value="Reembolso" @selected($tipoFiltro === 'Reembolso')>Reembolso</option>
+                    </select>
+                </div>
+
+                <div>
+                    <button type="submit" class="aud-btn-apply">Aplicar filtros</button>
                 </div>
             </form>
+        </section>
 
-            <div class="table-responsive">
-                <table class="data-table">
+        <!-- Tarjeta 1: Movimientos registrados -->
+        <section class="aud-card">
+            <div class="aud-card-header">
+                <div class="aud-card-head-left">
+                    <h2 class="aud-card-title">Movimientos registrados</h2>
+                    <span class="aud-total-pill">{{ $movimientos->total() }}</span>
+                    <span class="aud-summary-line">
+                        {{ $resumenFiltros['entradas'] }} entradas · {{ $resumenFiltros['reservas'] }} reservas · {{ $resumenFiltros['salidas'] }} salidas · {{ $resumenFiltros['cuarentena'] }} cuarentena RMA
+                    </span>
+                </div>
+                <span class="aud-readonly-pill">Solo lectura · Inalterable</span>
+            </div>
+
+            <div class="aud-table-wrap">
+                <table class="aud-table">
                     <thead>
                         <tr>
-                            <th>ID / Fecha</th>
-                            <th>Usuario / Rol</th>
-                            <th>Tipo Movimiento</th>
-                            <th>SKU</th>
-                            <th>Variación</th>
-                            <th>Físico Ant. → Nuevo</th>
-                            <th>Doc. Origen</th>
-                            <th>Justificación</th>
+                            <th>Fecha / ID</th>
+                            <th>Responsable / Rol</th>
+                            <th>Acción Realizada</th>
+                            <th>Producto Afectado</th>
+                            <th style="text-align: center;">Cant.</th>
+                            <th>Justificación / Documento</th>
+                            <th style="text-align: right;">Detalle</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($movimientos as $mov)
+                            @php
+                                $idTexto = str_pad((string) $mov->id_movimiento, 5, '0', STR_PAD_LEFT);
+                                $esHoy = $mov->fecha_hora && $mov->fecha_hora->toDateString() === $fechaHoyIso;
+                                $fechaTexto = $mov->fecha_hora
+                                    ? ($esHoy
+                                        ? 'Hoy ' . $mov->fecha_hora->format('H:i')
+                                        : $mov->fecha_hora->format('d') . ' ' . $mesesCortos[(int) $mov->fecha_hora->format('n') - 1] . ' ' . $mov->fecha_hora->format('Y') . ' · ' . $mov->fecha_hora->format('H:i'))
+                                    : '—';
+
+                                $accionClase = match ($mov->tipo_movimiento) {
+                                    'Salida de Stock' => 'salida',
+                                    'Entrada de Stock' => 'entrada',
+                                    'Reserva de Stock' => 'reserva',
+                                    'Cuarentena RMA' => 'rma',
+                                    default => 'ajuste',
+                                };
+
+                                $accionTexto = match ($mov->tipo_movimiento) {
+                                    'Salida de Stock' => '↗ Salida de Stock',
+                                    'Entrada de Stock' => '↙ Entrada de Stock',
+                                    'Reserva de Stock' => '◷ Reserva de Stock',
+                                    'Cuarentena RMA' => '⊘ Cuarentena RMA',
+                                    default => '⇄ Ajuste de Inventario',
+                                };
+
+                                $var = (int) $mov->cantidad_variacion;
+                                if ($mov->tipo_movimiento === 'Reserva de Stock') {
+                                    $cantTexto = abs($var) . ' uds.';
+                                    $cantClase = 'res';
+                                } elseif ($mov->tipo_movimiento === 'Cuarentena RMA') {
+                                    $cantTexto = abs($var) . ' uds.';
+                                    $cantClase = 'rma';
+                                } elseif ($var > 0) {
+                                    $cantTexto = '+' . $var;
+                                    $cantClase = 'pos';
+                                } else {
+                                    $cantTexto = (string) $var;
+                                    $cantClase = 'neg';
+                                }
+
+                                $docEsOficial = preg_match('/^(ORD|SAL|COM|ING|REP|RMA|AUT)-/i', (string) $mov->documento_origen) === 1;
+                            @endphp
                             <tr>
                                 <td>
-                                    <span class="code-mono">#{{ $mov->id_movimiento }}</span>
-                                    <span class="cell-sub">{{ $mov->fecha_hora->format('d/m/Y H:i:s') }}</span>
+                                    <span class="aud-cell-main">{{ $fechaTexto }}</span>
+                                    <span class="aud-cell-sub aud-mono">ID {{ $idTexto }}</span>
                                 </td>
                                 <td>
-                                    <span class="cell-main">{{ $mov->usuario?->nombre_completo }}</span>
-                                    <span class="cell-sub">{{ $mov->rol_activo }}</span>
+                                    <span class="aud-cell-user">{{ $mov->usuario?->nombre_completo ?? 'Sistema' }}</span>
+                                    <span class="aud-cell-sub">{{ $mov->rol_activo }}</span>
                                 </td>
                                 <td>
-                                    <span class="badge {{ $mov->tipo_movimiento === 'Entrada de Stock' ? 'badge-success' : ($mov->tipo_movimiento === 'Salida de Stock' ? 'badge-info' : 'badge-warning') }}">
-                                        {{ $mov->tipo_movimiento }}
-                                    </span>
+                                    <span class="aud-action-pill {{ $accionClase }}">{{ $accionTexto }}</span>
                                 </td>
-                                <td><span class="code-mono">{{ $mov->sku }}</span></td>
                                 <td>
-                                    <strong class="code-mono" style="color: {{ $mov->cantidad_variacion > 0 ? 'var(--success-text)' : ($mov->cantidad_variacion < 0 ? 'var(--danger-text)' : 'var(--text-secondary)') }};">
-                                        {{ $mov->cantidad_variacion > 0 ? '+' . $mov->cantidad_variacion : $mov->cantidad_variacion }}
-                                    </strong>
+                                    <span class="aud-cell-main">{{ $mov->producto?->nombre ?? $mov->sku }}</span>
+                                    <span class="aud-cell-sub aud-mono">{{ $mov->sku }}</span>
                                 </td>
-                                <td><span class="code-mono">{{ $mov->stock_fisico_anterior }} → {{ $mov->stock_fisico_nuevo }}</span></td>
-                                <td><span class="code-mono">{{ $mov->documento_origen }}</span></td>
-                                <td style="max-width: 280px; font-size: 12px; color: var(--text-secondary);">{{ $mov->justificacion }}</td>
+                                <td style="text-align: center;">
+                                    <span class="aud-qty {{ $cantClase }}">{{ $cantTexto }}</span>
+                                </td>
+                                <td>
+                                    <span class="aud-just-text">{{ Str::limit((string) $mov->justificacion, 68) }}</span>
+                                    <span class="aud-doc-code {{ $docEsOficial ? '' : 'neutral' }}">{{ $mov->documento_origen }}</span>
+                                </td>
+                                <td style="text-align: right;">
+                                    <a href="{{ route('admin.auditoria.show', $mov->id_movimiento) }}" class="aud-ver-btn">
+                                        Ver ›
+                                    </a>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="text-align: center; padding: 28px; color: var(--text-muted);">
-                                    No se encontraron registros en la bitácora para los criterios aplicados.
+                                <td colspan="7" style="text-align: center; padding: 36px 20px; color: #697586; font-size: 13px;">
+                                    No se encontraron movimientos registrados con los filtros aplicados.
                                 </td>
                             </tr>
                         @endforelse
@@ -120,179 +701,110 @@
                 </table>
             </div>
 
-            @if ($movimientos->hasPages())
-                <div style="padding: 14px 20px; border-top: 1px solid var(--border-light);">
-                    {{ $movimientos->links() }}
-                </div>
-            @endif
-        </section>
-    @else
-        <!-- SECCIÓN 2: REPORTES OPERATIVOS (RF-23) -->
-        <section class="card">
-            <form method="GET" action="{{ route('admin.auditoria') }}" class="toolbar">
-                <input type="hidden" name="seccion" value="reportes" />
-                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <span class="form-label">Rango del Periodo:</span>
-                    <input type="date" name="desde" value="{{ $desde }}" class="input-control" style="width: auto;" />
-                    <span>a</span>
-                    <input type="date" name="hasta" value="{{ $hasta }}" class="input-control" style="width: auto;" />
-                    <button type="submit" class="btn btn-primary btn-sm">Actualizar Reportes</button>
-                </div>
-                <a href="{{ route('admin.auditoria.exportar-reporte', ['tipo' => 'financiero', 'desde' => $desde, 'hasta' => $hasta]) }}" class="btn btn-secondary btn-sm">
-                    ↓ Exportar Financiero CSV
-                </a>
-            </form>
-        </section>
+            <div class="aud-table-footer">
+                <span class="aud-footer-info">
+                    Mostrando {{ $movimientos->firstItem() ?? 0 }}–{{ $movimientos->lastItem() ?? 0 }} de {{ $movimientos->total() }} movimientos
+                </span>
 
-        @php $fin = $reportes['financiero']; @endphp
-        <!-- 1. Resumen Financiero Consolidado en Bs. -->
-        <section class="kpi-grid">
-            <div class="kpi-card">
-                <div class="kpi-info">
-                    <span class="kpi-label">Cobros Brutos Consolidados</span>
-                    <span class="kpi-value">Bs. {{ number_format($fin['cobros_brutos_bs'], 2) }}</span>
-                    <span class="kpi-meta">{{ $fin['cantidad_operaciones'] }} transacciones con TC histórica</span>
+                <div class="aud-pagination">
+                    <a
+                        href="{{ $movimientos->previousPageUrl() ?: '#' }}"
+                        class="aud-page-btn {{ $movimientos->onFirstPage() ? 'disabled' : '' }}"
+                    >
+                        Anterior
+                    </a>
+
+                    @php
+                        $pagAct = $movimientos->currentPage();
+                        $pagUlt = max(1, $movimientos->lastPage());
+                        $pagIni = max(1, $pagAct - 2);
+                        $pagFin = min($pagUlt, $pagAct + 2);
+                    @endphp
+
+                    @for ($p = $pagIni; $p <= $pagFin; $p++)
+                        <a href="{{ $movimientos->url($p) }}" class="aud-page-btn {{ $p === $pagAct ? 'active' : '' }}">
+                            {{ $p }}
+                        </a>
+                    @endfor
+
+                    <a
+                        href="{{ $movimientos->nextPageUrl() ?: '#' }}"
+                        class="aud-page-btn {{ ! $movimientos->hasMorePages() ? 'disabled' : '' }}"
+                    >
+                        Siguiente
+                    </a>
                 </div>
-                <div class="kpi-icon blue">BRU</div>
-            </div>
-            <div class="kpi-card">
-                <div class="kpi-info">
-                    <span class="kpi-label">Reembolsos Efectuados</span>
-                    <span class="kpi-value" style="color: var(--danger-text);">Bs. {{ number_format($fin['reembolsos_bs'], 2) }}</span>
-                    <span class="kpi-meta">Autorizados mediante AUT</span>
-                </div>
-                <div class="kpi-icon amber">REE</div>
-            </div>
-            <div class="kpi-card">
-                <div class="kpi-info">
-                    <span class="kpi-label">Recaudación Neta Consolidada</span>
-                    <span class="kpi-value" style="color: var(--success-text);">Bs. {{ number_format($fin['neto_bs'], 2) }}</span>
-                    <span class="kpi-meta positive">
-                        BOB: {{ number_format($fin['neto_efectivo_bob'], 2) }} · USD(Bs): {{ number_format($fin['neto_usd_en_bs'], 2) }} · QR/Trf: {{ number_format($fin['neto_qr_bs'] + $fin['neto_transf_bs'], 2) }}
-                    </span>
-                </div>
-                <div class="kpi-icon green">NET</div>
             </div>
         </section>
 
-        <div class="form-grid-2" style="align-items: start;">
-            <!-- 2. Top Productos Más Vendidos -->
-            <section class="card">
-                <div class="toolbar">
-                    <span class="cell-main" style="font-size: 14.5px;">Top Productos Más Vendidos</span>
-                    <a href="{{ route('admin.auditoria.exportar-reporte', ['tipo' => 'top_productos', 'desde' => $desde, 'hasta' => $hasta]) }}" class="btn btn-secondary btn-sm">↓ CSV</a>
+        <!-- Tarjeta 2: Historial de Fluctuación Cambiaria -->
+        <section class="aud-card">
+            <div class="aud-card-header">
+                <div>
+                    <h2 class="aud-card-title">Historial de Fluctuación Cambiaria</h2>
+                    <p class="aud-card-sub">
+                        Tasas fijadas diariamente por Administración. Cada transacción conserva su tasa histórica.
+                    </p>
                 </div>
-                <div class="table-responsive">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>SKU</th>
-                                <th>Producto</th>
-                                <th>Unid.</th>
-                                <th style="text-align: right;">Total USD</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($reportes['top_productos'] as $tp)
-                                <tr>
-                                    <td><span class="code-mono">{{ $tp->sku }}</span></td>
-                                    <td>{{ $tp->nombre }}</td>
-                                    <td><strong>{{ $tp->unidades_vendidas }}</strong></td>
-                                    <td style="text-align: right;"><span class="code-mono">$us {{ number_format((float) $tp->importe_usd, 2) }}</span></td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="4" style="text-align: center; padding: 20px; color: var(--text-muted);">Sin ventas liquidadas en este rango.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <!-- 3. Listado de Compras Sugeridas -->
-            <section class="card">
-                <div class="toolbar">
-                    <span class="cell-main" style="font-size: 14.5px;">Compras Sugeridas (Stock ≤ Mínimo)</span>
-                    <a href="{{ route('admin.auditoria.exportar-reporte', ['tipo' => 'compras_sugeridas']) }}" class="btn btn-secondary btn-sm">↓ CSV</a>
-                </div>
-                <div class="table-responsive">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>SKU</th>
-                                <th>Producto</th>
-                                <th>Disp. / Mín.</th>
-                                <th style="text-align: right;">Sugerido</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($reportes['compras_sugeridas'] as $cs)
-                                <tr>
-                                    <td><span class="code-mono">{{ $cs->sku }}</span></td>
-                                    <td>{{ $cs->nombre }}</td>
-                                    <td>
-                                        <span class="badge badge-warning">{{ $cs->stock_disponible }} / {{ $cs->stock_minimo }}</span>
-                                    </td>
-                                    <td style="text-align: right;">
-                                        <strong>+{{ max(1, ($cs->stock_minimo * 2) - $cs->stock_disponible) }} u.</strong>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="4" style="text-align: center; padding: 20px; color: var(--text-muted);">Todo el catálogo supera el stock mínimo.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-        </div>
-
-        <!-- 4. Historial de Ensamblajes y Reparaciones Completadas -->
-        <section class="card">
-            <div class="toolbar">
-                <span class="cell-main" style="font-size: 14.5px;">Ensamblajes y Reparaciones Completadas en el Periodo</span>
-                <a href="{{ route('admin.auditoria.exportar-reporte', ['tipo' => 'taller', 'desde' => $desde, 'hasta' => $hasta]) }}" class="btn btn-secondary btn-sm">↓ CSV</a>
             </div>
-            <div class="table-responsive">
-                <table class="data-table">
+
+            <div class="aud-table-wrap">
+                <table class="aud-table tc-table">
                     <thead>
                         <tr>
-                            <th>Tipo</th>
-                            <th>Código</th>
-                            <th>Cliente</th>
-                            <th>Estado Técnico</th>
-                            <th>Estado Entrega</th>
+                            <th>Fecha y Hora</th>
+                            <th>Tasa USD (Físico)</th>
+                            <th>Tasa USDT (Digital)</th>
+                            <th>Usuario Responsable</th>
+                            <th style="text-align: right;">Estado</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($reportes['ensamblajes_completados'] as $eo)
+                        @forelse ($tasasCambio as $tasa)
+                            @php
+                                $esVigenteHoy = $tasa->fecha && $tasa->fecha->toDateString() === $fechaHoyIso && $tasa->estado === 'Vigente · Bloqueada';
+                                $fechaTc = $tasa->fecha
+                                    ? $tasa->fecha->format('d') . ' ' . $mesesCortos[(int) $tasa->fecha->format('n') - 1] . ' ' . $tasa->fecha->format('Y')
+                                    : '—';
+                                $horaTc = $tasa->hora_registro ? substr((string) $tasa->hora_registro, 0, 5) : '—';
+                            @endphp
                             <tr>
-                                <td><span class="badge badge-info">Ensamblaje</span></td>
-                                <td><span class="code-mono">{{ $eo->codigo_ord }}</span></td>
-                                <td>{{ $eo->cliente?->nombre_razon_social }}</td>
-                                <td>{{ $eo->estado_tecnico }}</td>
-                                <td>{{ $eo->estado_entrega }}</td>
+                                <td>
+                                    <span class="aud-cell-main">{{ $fechaTc }}</span>
+                                    <span class="aud-cell-sub">{{ $horaTc }} · BOT</span>
+                                </td>
+                                <td>
+                                    <span class="aud-cell-main aud-mono">Bs. {{ number_format((float) $tasa->tasa_usd, 2, ',', '.') }}</span>
+                                </td>
+                                <td>
+                                    <span class="aud-cell-main aud-mono">Bs. {{ number_format((float) $tasa->tasa_usdt, 2, ',', '.') }}</span>
+                                </td>
+                                <td>
+                                    <span class="aud-cell-user">{{ $tasa->administrador?->nombre_completo ?? 'Administrador' }}</span>
+                                </td>
+                                <td style="text-align: right;">
+                                    @if ($esVigenteHoy)
+                                        <span class="tc-badge vigente">● Vigente · Bloqueada</span>
+                                    @else
+                                        <span class="tc-badge historico">Histórico</span>
+                                    @endif
+                                </td>
                             </tr>
-                        @endforeach
-                        @foreach ($reportes['reparaciones_completadas'] as $rc)
+                        @empty
                             <tr>
-                                <td><span class="badge badge-neutral">Reparación</span></td>
-                                <td><span class="code-mono">{{ $rc->codigo_rep }}</span></td>
-                                <td>{{ $rc->cliente?->nombre_razon_social }}</td>
-                                <td>{{ $rc->estado_tecnico }}</td>
-                                <td>{{ $rc->estado_entrega }}</td>
+                                <td colspan="5" style="text-align: center; padding: 28px 20px; color: #697586; font-size: 13px;">
+                                    Aún no existen tasas de cambio registradas en el historial.
+                                </td>
                             </tr>
-                        @endforeach
-                        @if ($reportes['ensamblajes_completados']->isEmpty() && $reportes['reparaciones_completadas']->isEmpty())
-                            <tr>
-                                <td colspan="5" style="text-align: center; padding: 20px; color: var(--text-muted);">Sin órdenes técnicas completadas en este rango.</td>
-                            </tr>
-                        @endif
+                        @endforelse
                     </tbody>
                 </table>
             </div>
         </section>
-    @endif
+
+        <!-- Pie de página -->
+        <div class="aud-timestamp">
+            Última actualización: {{ $ultimaActualizacion }} · Hora de Bolivia (BOT)
+        </div>
+    </div>
 @endsection

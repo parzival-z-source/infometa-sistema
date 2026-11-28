@@ -106,7 +106,10 @@ Route::prefix('admin')
         // CU-20: Reportes Operativos y Bitácora de Auditoría Inmutable (Solo Lectura)
         Route::get('/auditoria', [AuditoriaController::class, 'index'])->name('auditoria');
         Route::get('/auditoria/exportar-bitacora', [AuditoriaController::class, 'exportarBitacoraCsv'])->name('auditoria.exportar-bitacora');
+        Route::get('/auditoria/exportar-pdf', [AuditoriaController::class, 'exportarBitacoraPdf'])->name('auditoria.exportar-pdf');
         Route::get('/auditoria/exportar-reporte', [AuditoriaController::class, 'exportarReporteCsv'])->name('auditoria.exportar-reporte');
+        Route::get('/auditoria/{movimiento}', [AuditoriaController::class, 'show'])->whereNumber('movimiento')->name('auditoria.show');
+        Route::redirect('/reportes', '/admin/auditoria')->name('reportes.redirect');
 
         // CU-15: Repositorio de Manuales y Guías Técnicas (SOP)
         Route::get('/sop', [SopController::class, 'index'])->name('sop');

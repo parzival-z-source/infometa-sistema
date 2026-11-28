@@ -1,254 +1,1009 @@
 @extends('layouts.app')
 
-@section('title', ($cotizacion ? 'Editar ' . $cotizacion->codigo_cot : 'Nueva Cotización / Armado') . ' — InfoMeta')
-@section('breadcrumb-parent', 'Cotizaciones y Armado')
-@section('breadcrumb-current', $cotizacion ? 'Editar ' . $cotizacion->codigo_cot : 'Nueva Cotización')
+@section('title', ($cotizacion ? 'Editar ' . $cotizacion->codigo_cot : 'Nueva Cotización / Armado de PC') . ' — InfoMeta')
+@section('breadcrumb-parent', 'Cotizaciones')
+@section('breadcrumb-current', old('tipo_orden', $modalidadInicial) === 'Ensamblaje' ? 'Armado de PC Completa' : 'Nueva cotización')
 
 @section('content')
-    <div class="page-header">
-        <div class="page-title-group">
-            <span class="page-eyebrow">Cotizador Comercial y Armado de PC · CU-02 · CU-03 · RF-08</span>
-            <h1 class="page-title">
-                {{ $cotizacion ? 'Editar Cotización ' . $cotizacion->codigo_cot : 'Nueva Cotización / Armado de PC' }}
-            </h1>
-            <p class="page-subtitle">
-                Tasa USD vigente en solo lectura:
-                <span class="code-mono">Bs. {{ number_format($tasaUsd, 2) }}</span> ·
-                Plazo de reserva al confirmar: <span class="code-mono">{{ $tasaVigente?->plazo_reserva_minutos ?? 120 }} min</span>.
-            </p>
+    @php
+        $modoInicialActual = old('tipo_orden', $modalidadInicial);
+    @endphp
+
+    <style>
+        .bld-page {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Cabecera + Stepper */
+        .bld-header-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .bld-title {
+            font-size: 28px;
+            font-weight: 700;
+            color: #17243B;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+        }
+
+        .bld-code-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 4px;
+            flex-wrap: wrap;
+        }
+
+        .bld-code-text {
+            font-size: 22px;
+            font-weight: 600;
+            color: #6C788C;
+            line-height: 1.2;
+        }
+
+        .bld-draft-pill {
+            padding: 3px 10px;
+            border-radius: 9999px;
+            background-color: #F1F5F9;
+            color: #475569;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .bld-subtitle {
+            font-size: 13.5px;
+            color: #6C788C;
+            margin-top: 6px;
+        }
+
+        /* Stepper horizontal de 3 pasos */
+        .bld-stepper {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            background-color: #FFFFFF;
+            border: 1px solid #E5EAF1;
+            border-radius: 10px;
+            padding: 10px 16px;
+        }
+
+        .bld-step {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #6C788C;
+        }
+
+        .bld-step-circle {
+            width: 24px;
+            height: 24px;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            background-color: #E2E8F0;
+            color: #475569;
+            flex-shrink: 0;
+        }
+
+        .bld-step.done .bld-step-circle {
+            background-color: #16A34A;
+            color: #FFFFFF;
+        }
+
+        .bld-step.done {
+            color: #17243B;
+            font-weight: 600;
+        }
+
+        .bld-step.active .bld-step-circle {
+            background-color: #2563EB;
+            color: #FFFFFF;
+        }
+
+        .bld-step.active {
+            color: #2563EB;
+            font-weight: 700;
+        }
+
+        .bld-step-sep {
+            width: 22px;
+            height: 1px;
+            background-color: #CBD5E1;
+        }
+
+        /* Selector Tipo de Cotización */
+        .bld-mode-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            padding: 12px 18px;
+            background-color: #FFFFFF;
+            border: 1px solid #E5EAF1;
+            border-radius: 10px;
+        }
+
+        .bld-mode-left {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap;
+        }
+
+        .bld-mode-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #17243B;
+        }
+
+        .bld-radio-btn {
+            background: transparent;
+            border: none;
+            padding: 4px 2px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-family: var(--font-sans);
+            font-size: 13px;
+            font-weight: 500;
+            color: #6C788C;
+            transition: color 0.15s ease;
+        }
+
+        .bld-radio-btn.active {
+            color: #17243B;
+            font-weight: 700;
+        }
+
+        .bld-radio-dot {
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            border: 1.5px solid #CBD5E1;
+            background-color: #FFFFFF;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: transparent;
+            font-size: 11px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .bld-radio-btn.active .bld-radio-dot {
+            background-color: #DCFCE7;
+            border-color: #16A34A;
+            color: #16A34A;
+        }
+
+        /* Grid principal 2 columnas */
+        .bld-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 400px;
+            gap: 22px;
+            align-items: start;
+        }
+
+        .bld-col-left {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            min-width: 0;
+        }
+
+        /* Banners de validación */
+        .bld-compat-banner {
+            border-radius: 10px;
+            padding: 15px 19px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .bld-compat-banner.ok {
+            background-color: #ECFDF3;
+            border: 1px solid #BBF7D0;
+        }
+
+        .bld-compat-banner.warn {
+            background-color: #FFF8EB;
+            border: 1px solid #FDE68A;
+        }
+
+        .bld-compat-banner.danger {
+            background-color: #FEF2F2;
+            border: 1px solid #FECACA;
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .bld-esenciales-pill {
+            padding: 5px 12px;
+            border-radius: 100px;
+            background-color: #FFFFFF;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .bld-esenciales-pill.ok {
+            border: 1px solid #86EFAC;
+            color: #166534;
+        }
+
+        .bld-esenciales-pill.warn {
+            border: 1px solid #FCD34D;
+            color: #92400E;
+        }
+
+        /* Tarjeta de Componentes */
+        .bld-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E5EAF1;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+        }
+
+        .bld-card-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid #E5EAF1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .bld-card-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #17243B;
+        }
+
+        .bld-card-sub {
+            font-size: 12px;
+            color: #6C788C;
+            margin-top: 2px;
+        }
+
+        .bld-count-badge {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background-color: #EDF3FF;
+            color: #2563EB;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .bld-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .bld-table thead tr {
+            background-color: #F8FAFC;
+            border-bottom: 1px solid #E5EAF1;
+        }
+
+        .bld-table th {
+            padding: 11px 16px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: #6C788C;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            white-space: nowrap;
+        }
+
+        .bld-table td {
+            padding: 14px 16px;
+            border-bottom: 1px solid #EEF2F6;
+            vertical-align: middle;
+        }
+
+        .bld-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .bld-cat-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 9px;
+            border-radius: 6px;
+            background-color: #F1F5F9;
+            color: #334155;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .bld-qty-input {
+            width: 52px;
+            height: 34px;
+            text-align: center;
+            border: 1px solid #DCE3EC;
+            border-radius: 6px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            font-weight: 600;
+            color: #17243B;
+            background-color: #FFFFFF;
+            outline: none;
+        }
+
+        .bld-qty-input:focus {
+            border-color: #2563EB;
+        }
+
+        .bld-trash-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: #8292AA;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .bld-trash-btn:hover {
+            background-color: #FEF2F2;
+            color: #B91C1C;
+        }
+
+        .bld-card-footer {
+            padding: 16px 20px;
+            border-top: 1px solid #E5EAF1;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .bld-add-comp-btn {
+            width: 100%;
+            height: 42px;
+            background-color: #FFFFFF;
+            border: 1px solid #E5EAF1;
+            border-radius: 8px;
+            color: #2563EB;
+            font-family: var(--font-sans);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .bld-add-comp-btn:hover {
+            background-color: #F8FBFF;
+            border-color: #BFDBFE;
+        }
+
+        .bld-stock-note {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 11px;
+            color: #6C788C;
+        }
+
+        /* Columna Derecha — Resumen */
+        .bld-summary-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid #E5EAF1;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .bld-summary-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background-color: #EDF3FF;
+            color: #2563EB;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .bld-summary-body {
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .bld-client-select {
+            width: 100%;
+            border: 1px solid #E5EAF1;
+            border-radius: 8px;
+            padding: 12px;
+            font-family: var(--font-sans);
+            font-size: 13.5px;
+            color: #17243B;
+            background-color: #FFFFFF;
+            outline: none;
+        }
+
+        .bld-client-select:focus {
+            border-color: #2563EB;
+        }
+
+        .bld-divider {
+            height: 1px;
+            background-color: #E5EAF1;
+        }
+
+        .bld-fin-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 13px;
+            color: #475569;
+        }
+
+        .bld-total-box {
+            background-color: #EDF3FF;
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .bld-total-top {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .bld-total-bs {
+            font-size: 23px;
+            font-weight: 700;
+            color: #2563EB;
+            line-height: 1.15;
+        }
+
+        .bld-total-usd-ref {
+            text-align: right;
+            font-size: 11px;
+            font-weight: 600;
+            color: #23734B;
+        }
+
+        /* Tarjeta Ensamblaje sincronizada */
+        .bld-ens-card {
+            border-radius: 8px;
+            padding: 13px 15px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+            user-select: none;
+        }
+
+        .bld-ens-card.active {
+            background-color: #F0FDF4;
+            border: 1px solid #BBF7D0;
+        }
+
+        .bld-ens-card.inactive {
+            background-color: #F8FAFC;
+            border: 1px solid #E5EAF1;
+        }
+
+        .bld-ens-check-circle {
+            width: 22px;
+            height: 22px;
+            border-radius: 9999px;
+            background-color: #16A34A;
+            color: #FFFFFF;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .bld-btn-confirm {
+            width: 100%;
+            height: 46px;
+            border-radius: 8px;
+            border: none;
+            background-color: #2563EB;
+            color: #FFFFFF;
+            font-family: var(--font-sans);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+
+        .bld-btn-confirm:hover:not(:disabled) {
+            background-color: #1D4ED8;
+        }
+
+        .bld-btn-draft {
+            width: 100%;
+            height: 42px;
+            border-radius: 8px;
+            border: none;
+            background-color: #E5E7EB;
+            color: #374151;
+            font-family: var(--font-sans);
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+
+        .bld-btn-draft:hover {
+            background-color: #D1D5DB;
+        }
+
+        .bld-next-step {
+            padding: 14px 20px;
+            border-top: 1px solid #E5EAF1;
+            background-color: #FAFBFD;
+            font-size: 12px;
+            color: #6C788C;
+            line-height: 1.45;
+        }
+
+        /* Modal Agregar Componente */
+        .modal-add-comp {
+            background-color: #FFFFFF;
+            border: 1px solid #E6E9EE;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 600px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            max-height: 86vh;
+        }
+
+        .modal-add-header {
+            padding: 18px 22px;
+            border-bottom: 1px solid #E6E9EE;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-add-search {
+            padding: 14px 22px;
+            border-bottom: 1px solid #EEF2F6;
+        }
+
+        .modal-add-list {
+            overflow-y: auto;
+            max-height: 380px;
+            padding: 4px 22px;
+        }
+
+        .modal-add-row {
+            padding: 13px 0;
+            border-bottom: 1px solid #EEF2F6;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .modal-add-row:last-child {
+            border-bottom: none;
+        }
+
+        .modal-add-footer {
+            padding: 14px 22px;
+            border-top: 1px solid #E6E9EE;
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        @media (max-width: 1024px) {
+            .bld-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+
+    <div class="bld-page">
+        <!-- Cabecera + Stepper -->
+        <div class="bld-header-row">
+            <div>
+                <h1 class="bld-title">Nueva Cotización / Armado de PC</h1>
+                <div class="bld-code-row">
+                    <span class="bld-code-text {{ $cotizacion ? 'code-mono' : '' }}">
+                        {{ $cotizacion ? $cotizacion->codigo_cot : 'Nueva Proforma' }}
+                    </span>
+                    <span class="bld-draft-pill">Borrador</span>
+                </div>
+                <p id="subtituloModo" class="bld-subtitle">
+                    {{ $modoInicialActual === 'Ensamblaje'
+                        ? 'Configura el equipo completo, verifica compatibilidad técnica y envía la orden a Caja para el cobro.'
+                        : 'Configura el equipo, valida stock y envía la orden a Caja para el cobro.' }}
+                </p>
+            </div>
+
+            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px;">
+                <div class="bld-stepper" aria-label="Progreso de cotización">
+                    <div id="stepComponentes" class="bld-step">
+                        <span id="stepCompCircle" class="bld-step-circle">1</span>
+                        <span>Componentes</span>
+                    </div>
+                    <span class="bld-step-sep"></span>
+                    <div id="stepCliente" class="bld-step">
+                        <span id="stepCliCircle" class="bld-step-circle">2</span>
+                        <span>Cliente</span>
+                    </div>
+                    <span class="bld-step-sep"></span>
+                    <div id="stepConfirmacion" class="bld-step active">
+                        <span class="bld-step-circle">3</span>
+                        <span>Confirmación</span>
+                    </div>
+                </div>
+
+                <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
+                    @if (! $cotizacion)
+                        <button type="button" id="btnVaciarProformaDraft" class="btn btn-secondary btn-sm" style="display: none;" onclick="vaciarBorradorProforma()">
+                            Vaciar borrador
+                        </button>
+                    @endif
+                    <a href="{{ route('preventa.cotizaciones') }}" class="btn btn-secondary btn-sm">← Volver</a>
+                </div>
+            </div>
         </div>
-        <div class="header-actions">
-            @if (! $cotizacion)
-                <button type="button" id="btnVaciarProformaDraft" class="btn btn-secondary" style="display: none;" onclick="vaciarBorradorProforma()">
-                    Vaciar borrador
-                </button>
+
+        @if (! $tasaHoy)
+            <div class="banner-warning">
+                <strong>Aviso de tasa diaria:</strong> El Administrador aún no ha fijado la tasa USD de hoy. Puedes guardar borradores con la tasa vigente de referencia, pero <strong>Confirmar y Enviar a Caja</strong> requerirá que la tasa de hoy esté registrada en CU-14.
+            </div>
+        @endif
+
+        <form
+            id="formCotizador"
+            method="POST"
+            action="{{ $cotizacion ? route('preventa.cotizaciones.update', $cotizacion->codigo_cot) : route('preventa.cotizaciones.store') }}"
+            style="display: flex; flex-direction: column; gap: 18px;"
+        >
+            @csrf
+            @if ($cotizacion)
+                @method('PUT')
             @endif
-            <a href="{{ route('preventa.cotizaciones') }}" class="btn btn-secondary">← Volver al Listado</a>
+            <input type="hidden" id="inputAccion" name="accion" value="borrador" />
+            <input type="hidden" id="selTipoOrden" name="tipo_orden" value="{{ $modoInicialActual }}" />
+
+            <!-- Selector Tipo de Cotización -->
+            <div class="bld-mode-bar">
+                <div class="bld-mode-left">
+                    <span class="bld-mode-label">Tipo de Cotización:</span>
+
+                    <button
+                        type="button"
+                        id="btnModoIndividual"
+                        class="bld-radio-btn {{ $modoInicialActual !== 'Ensamblaje' ? 'active' : '' }}"
+                        onclick="seleccionarTipoOrden('Venta Directa')"
+                    >
+                        <span class="bld-radio-dot">✓</span>
+                        <span>Componentes Individuales</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        id="btnModoEnsamblaje"
+                        class="bld-radio-btn {{ $modoInicialActual === 'Ensamblaje' ? 'active' : '' }}"
+                        onclick="seleccionarTipoOrden('Ensamblaje')"
+                    >
+                        <span class="bld-radio-dot">✓</span>
+                        <span>PC completa con ensamblaje</span>
+                    </button>
+                </div>
+
+                <span style="font-size: 12px; color: #6C788C;">
+                    TC USD: <strong class="code-mono" style="color: #17243B;">Bs. {{ number_format($tasaUsd, 2, ',', '.') }}</strong> ·
+                    Reserva: <strong class="code-mono" style="color: #17243B;">{{ $tasaVigente?->plazo_reserva_minutos ?? 120 }} min</strong>
+                </span>
+            </div>
+
+            <!-- Grid Principal 2 Columnas -->
+            <div class="bld-grid">
+                <!-- Columna Izquierda -->
+                <div class="bld-col-left">
+                    <!-- Banner dinámico de Compatibilidad y Completitud -->
+                    <div id="contenedorBannerValidacion" style="display: none;"></div>
+
+                    <!-- Tarjeta de Componentes -->
+                    <section class="bld-card">
+                        <div class="bld-card-header">
+                            <div>
+                                <h2 id="tituloTarjetaComponentes" class="bld-card-title">Componentes agregados</h2>
+                                <p id="subtituloTarjetaComponentes" class="bld-card-sub">0 productos seleccionados</p>
+                            </div>
+                            <span id="badgeCantidadItems" class="bld-count-badge">0</span>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="bld-table">
+                                <thead>
+                                    <tr>
+                                        <th>Categoría</th>
+                                        <th>Producto</th>
+                                        <th style="text-align: center; width: 84px;">Cant.</th>
+                                        <th style="text-align: right;">Precio</th>
+                                        <th style="width: 48px;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyCarrito">
+                                    <!-- Renderizado por JS -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="bld-card-footer">
+                            <button type="button" class="bld-add-comp-btn" onclick="abrirModalAgregarComponente()">
+                                + Agregar componente opcional
+                            </button>
+
+                            <div class="bld-stock-note">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6C788C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    <path d="M9 12l2 2 4-4"></path>
+                                </svg>
+                                <span id="notaReservaPie">Disponibilidad verificada. Las 0 piezas se reservarán temporalmente al confirmar la orden.</span>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Columna Derecha: Resumen de cotización -->
+                <aside class="bld-card">
+                    <div class="bld-summary-header">
+                        <div class="bld-summary-icon" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="bld-card-title" style="font-size: 17px;">Resumen de cotización</h2>
+                            <p id="subtituloResumen" class="bld-card-sub">Revisa y confirma tu orden</p>
+                        </div>
+                    </div>
+
+                    <div class="bld-summary-body">
+                        <!-- Selector Cliente -->
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                                <label for="selCliente" style="font-size: 13px; font-weight: 600; color: #17243B;">Seleccionar Cliente:</label>
+                                <button
+                                    type="button"
+                                    onclick="abrirModalClienteRapido()"
+                                    style="background: transparent; border: none; color: #2563EB; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 0;"
+                                >
+                                    + Nuevo
+                                </button>
+                            </div>
+                            <select id="selCliente" name="id_cliente" class="bld-client-select" onchange="actualizarStepper()" required>
+                                <option value="">Selecciona un cliente registrado...</option>
+                                @foreach ($clientes as $cli)
+                                    <option
+                                        value="{{ $cli->id_cliente }}"
+                                        @selected((string) old('id_cliente', $cotizacion?->id_cliente) === (string) $cli->id_cliente)
+                                    >
+                                        {{ $cli->nombre_razon_social }} - CI: {{ $cli->ci_nit }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="bld-divider"></div>
+
+                        <!-- Desglose financiero -->
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                            <div class="bld-fin-row">
+                                <span id="lblSubtotalPiezas">Subtotal (0 piezas)</span>
+                                <strong id="lblSubtotalBs" style="color: #17243B;">Bs. 0,00</strong>
+                            </div>
+
+                            <div class="bld-fin-row">
+                                <label for="inputDescuentoUsd">Descuento ($us)</label>
+                                <input
+                                    id="inputDescuentoUsd"
+                                    type="number"
+                                    name="descuento_usd"
+                                    step="0.01"
+                                    min="0"
+                                    value="{{ old('descuento_usd', $cotizacion?->descuento_usd ?? '0.00') }}"
+                                    class="input-control code-mono"
+                                    style="width: 112px; height: 34px; text-align: right; padding: 0 10px;"
+                                    oninput="recalcularTotalesCarrito()"
+                                />
+                            </div>
+                        </div>
+
+                        <!-- Caja destacada Total Final -->
+                        <div class="bld-total-box">
+                            <div class="bld-total-top">
+                                <span style="font-size: 14px; font-weight: 600; color: #17243B;">Total Final</span>
+                                <span id="lblTotalBs" class="bld-total-bs">Bs. 0,00</span>
+                            </div>
+                            <div id="lblEquivalenteUsd" class="bld-total-usd-ref">
+                                Equivalente: $us 0,00 (TC: {{ number_format($tasaUsd, 2, ',', '.') }})
+                            </div>
+                        </div>
+
+                        <!-- Tarjeta de Ensamblaje sincronizada -->
+                        <div
+                            id="cardEnsamblajeSync"
+                            class="bld-ens-card {{ $modoInicialActual === 'Ensamblaje' ? 'active' : 'inactive' }}"
+                            onclick="alternarModoDesdeTarjeta()"
+                            role="button"
+                            tabindex="0"
+                        >
+                            <div id="ensCardIconActive" class="bld-ens-check-circle" style="{{ $modoInicialActual === 'Ensamblaje' ? '' : 'display: none;' }}">✓</div>
+                            <input
+                                type="checkbox"
+                                id="chkEnsamblajeVisual"
+                                style="width: 18px; height: 18px; accent-color: #2563EB; pointer-events: none; {{ $modoInicialActual === 'Ensamblaje' ? 'display: none;' : '' }}"
+                                @checked($modoInicialActual === 'Ensamblaje')
+                            />
+                            <div>
+                                <div id="ensCardTitle" style="font-size: 12px; font-weight: 600; color: {{ $modoInicialActual === 'Ensamblaje' ? '#166534' : '#334155' }};">
+                                    Requiere Ensamblaje en Taller
+                                </div>
+                                <div id="ensCardSub" style="font-size: 10.5px; color: {{ $modoInicialActual === 'Ensamblaje' ? '#15803D' : '#6C788C' }}; margin-top: 2px;">
+                                    Incluirá registro obligatorio de S/N y fotos.
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Botones principales -->
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                            <button
+                                id="btnConfirmarCaja"
+                                type="button"
+                                class="bld-btn-confirm"
+                                onclick="enviarFormulario('confirmar')"
+                            >
+                                Confirmar y Enviar a Caja
+                            </button>
+                            <p id="leyendaReservaBtn" style="text-align: center; font-size: 11px; color: #6C788C; margin-top: -4px;">
+                                Al confirmar, las 0 piezas quedarán reservadas temporalmente
+                            </p>
+
+                            <button
+                                type="button"
+                                class="bld-btn-draft"
+                                onclick="enviarFormulario('borrador')"
+                            >
+                                Guardar como Borrador
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="pieSiguientePaso" class="bld-next-step">
+                        <!-- Renderizado dinámicamente por JS -->
+                    </div>
+                </aside>
+            </div>
+        </form>
+    </div>
+
+    <!-- MODAL AGREGAR COMPONENTE -->
+    <div id="modalAgregarComponente" class="modal-backdrop" onclick="if (event.target === this) cerrarModalAgregarComponente()">
+        <div class="modal-add-comp">
+            <div class="modal-add-header">
+                <h2 class="modal-title" style="font-size: 18px;">Agregar Componente</h2>
+                <button type="button" class="modal-close" onclick="cerrarModalAgregarComponente()" aria-label="Cerrar">×</button>
+            </div>
+
+            <div class="modal-add-search">
+                <input
+                    id="inputBuscarComponenteModal"
+                    type="text"
+                    class="input-control"
+                    placeholder="Buscar por nombre o código (Ej. Fuente de poder)..."
+                    oninput="renderizarListaModalComponentes()"
+                    autocomplete="off"
+                />
+            </div>
+
+            <div id="listaComponentesModal" class="modal-add-list">
+                <!-- Renderizado por JS -->
+            </div>
+
+            <div class="modal-add-footer">
+                <button
+                    type="button"
+                    class="btn"
+                    style="background-color: #F1F3F5; color: #17243B; border: none;"
+                    onclick="cerrarModalAgregarComponente()"
+                >
+                    Cerrar
+                </button>
+            </div>
         </div>
     </div>
 
-    @if (! $tasaHoy)
-        <div class="banner-warning">
-            <strong>Aviso de tasa diaria:</strong> El Administrador aún no ha fijado la tasa USD de hoy. Puedes guardar borradores con la tasa vigente de referencia, pero <strong>Confirmar y Enviar a Caja</strong> requerirá que la tasa de hoy esté registrada en CU-14.
-        </div>
-    @endif
-
-    <form
-        id="formCotizador"
-        method="POST"
-        action="{{ $cotizacion ? route('preventa.cotizaciones.update', $cotizacion->codigo_cot) : route('preventa.cotizaciones.store') }}"
-        style="display: flex; flex-direction: column; gap: 20px;"
-    >
-        @csrf
-        @if ($cotizacion)
-            @method('PUT')
-        @endif
-        <input type="hidden" id="inputAccion" name="accion" value="borrador" />
-
-        <!-- Cabecera: Cliente y Modalidad -->
-        <section class="card">
-            <div class="card-body">
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <label for="selCliente" class="form-label">Cliente *</label>
-                            <button type="button" class="btn btn-secondary btn-sm" style="height: 26px; font-size: 11.5px;" onclick="abrirModalClienteRapido()">
-                                + Nuevo Cliente
-                            </button>
-                        </div>
-                        <select id="selCliente" name="id_cliente" class="input-control" required>
-                            <option value="">Selecciona un cliente registrado...</option>
-                            @foreach ($clientes as $cli)
-                                <option
-                                    value="{{ $cli->id_cliente }}"
-                                    @selected((string) old('id_cliente', $cotizacion?->id_cliente) === (string) $cli->id_cliente)
-                                >
-                                    {{ $cli->ci_nit }} — {{ $cli->nombre_razon_social }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="selTipoOrden" class="form-label">Modalidad de Operación *</label>
-                        <select id="selTipoOrden" name="tipo_orden" class="input-control" onchange="actualizarInterfazCotizador()" required>
-                            <option value="Venta Directa" @selected(old('tipo_orden', $modalidadInicial) === 'Venta Directa')>
-                                Venta Directa (Piezas sueltas / Periféricos / Laptops)
-                            </option>
-                            <option value="Ensamblaje" @selected(old('tipo_orden', $modalidadInicial) === 'Ensamblaje')>
-                                Ensamblaje Completo de PC (Exige las 6 piezas esenciales)
-                            </option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Checklist visual de 6 componentes esenciales (solo visible en Ensamblaje) -->
-        <section id="panelChecklistEnsamblaje" class="card" style="display: none;">
-            <div class="toolbar">
-                <div>
-                    <span class="cell-main" style="font-size: 14.5px;">Checklist Obligatorio de Ensamblaje Completo (CU-03 flujo 6a)</span>
-                    <span class="cell-sub">Para confirmar una orden de Ensamblaje deben incluirse las 6 categorías esenciales. Puedes guardar borrador en cualquier momento.</span>
-                </div>
-                <span id="badgeEstadoEnsamblaje" class="badge badge-warning">Incompleto</span>
-            </div>
-            <div class="card-body">
-                <div id="gridChecklist6" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px;">
-                    <!-- Renderizado por JS -->
-                </div>
-                <div id="avisoFaltantesEnsamblaje" class="banner-warning" style="margin-top: 14px; display: none;"></div>
-            </div>
-        </section>
-
-        <!-- Alertas de Compatibilidad RF-08 en vivo -->
-        <div id="contenedorAlertasCompatibilidad" style="display: none; flex-direction: column; gap: 10px;"></div>
-
-        <!-- Buscador rápido de productos para agregar al detalle -->
-        <section class="card">
-            <div class="toolbar">
-                <div style="flex: 1; min-width: 260px;">
-                    <input
-                        id="inputBuscadorRapido"
-                        type="text"
-                        class="input-control"
-                        placeholder="Escribe SKU, nombre, marca o especificación (ej. Ryzen, AM4, DDR4, RTX, SSD) para añadir productos..."
-                        oninput="filtrarResultadosRapidos()"
-                    />
-                </div>
-                <select id="filtroCatRapido" class="input-control" style="width: auto;" onchange="filtrarResultadosRapidos()">
-                    <option value="">Todas las categorías</option>
-                    <option value="CPU">CPU · Procesadores</option>
-                    <option value="MBD">MBD · Placas Madre</option>
-                    <option value="RAM">RAM · Memorias</option>
-                    <option value="SSD">SSD · Almacenamiento</option>
-                    <option value="GPU">GPU · Tarjetas Gráficas</option>
-                    <option value="PSU">PSU · Fuentes</option>
-                    <option value="CAS">CAS · Gabinetes</option>
-                    <option value="REF">REF · Refrigeración</option>
-                </select>
-            </div>
-
-            <div id="resultadosRapidos" style="max-height: 250px; overflow-y: auto; border-bottom: 1px solid var(--border-light);">
-                <!-- Resultados en vivo -->
-            </div>
-
-            <!-- Tabla del Detalle de Cotización -->
-            <div class="table-responsive">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>SKU / Categoría</th>
-                            <th>Componente Seleccionado</th>
-                            <th>Precio Unit. USD</th>
-                            <th>Stock Disp.</th>
-                            <th style="width: 115px;">Cantidad</th>
-                            <th>Subtotal USD</th>
-                            <th style="text-align: right;">Quitar</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbodyCarrito">
-                        <!-- Filas dinámicas -->
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Totales y Acciones -->
-            <div style="padding: 20px 22px; background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap;">
-                <div class="form-group" style="width: 220px;">
-                    <label for="inputDescuentoUsd" class="form-label">Descuento Comercial ($us)</label>
-                    <input
-                        id="inputDescuentoUsd"
-                        type="number"
-                        name="descuento_usd"
-                        step="0.01"
-                        min="0"
-                        value="{{ old('descuento_usd', $cotizacion?->descuento_usd ?? '0.00') }}"
-                        class="input-control code-mono"
-                        oninput="recalcularTotalesCarrito()"
-                    />
-                </div>
-
-                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
-                    <div style="font-size: 13px; color: var(--text-secondary);">
-                        Subtotal: <span id="lblSubtotalUsd" class="code-mono">$us 0.00</span>
-                    </div>
-                    <div style="font-size: 22px; font-weight: 700; color: var(--text-primary);">
-                        Total USD: <span id="lblTotalUsd" class="code-mono" style="font-size: 22px; color: var(--primary);">$us 0.00</span>
-                    </div>
-                    <div style="font-size: 13px; color: var(--text-muted); font-weight: 600;">
-                        Equivalente referencial: <span id="lblTotalBs" class="code-mono">Bs. 0.00</span>
-                    </div>
-
-                    <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-secondary" onclick="enviarFormulario('borrador')">
-                            Guardar Borrador
-                        </button>
-                        <button
-                            id="btnConfirmarCaja"
-                            type="button"
-                            class="btn btn-primary"
-                            onclick="enviarFormulario('confirmar')"
-                        >
-                            Confirmar y Enviar a Caja (ORD)
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </form>
-
     <!-- MODAL CREAR CLIENTE INLINE (CU-17 / AJAX) -->
-    <div id="modalClienteRapido" class="modal-backdrop">
+    <div id="modalClienteRapido" class="modal-backdrop" onclick="if (event.target === this) cerrarModalClienteRapido()">
         <div class="modal-card">
             <div class="modal-header">
                 <div>
-                    <h2 class="modal-title">Nuevo Cliente Rápido</h2>
-                    <p class="cell-sub">Registra al cliente sin salir del armado de la cotización.</p>
+                    <h2 class="modal-title">Alta Rápida de Cliente (CU-17)</h2>
+                    <p class="cell-sub">Se guardará y quedará seleccionado automáticamente en esta cotización.</p>
                 </div>
                 <button type="button" class="modal-close" onclick="cerrarModalClienteRapido()">×</button>
             </div>
 
-            <div id="errorClienteRapido" class="banner-danger" style="display: none;"></div>
+            <div id="errorClienteRapido" class="banner-danger" style="display: none; margin-bottom: 12px;"></div>
 
             <div style="display: flex; flex-direction: column; gap: 14px;">
                 <div class="form-group">
-                    <label class="form-label">Nombre Completo o Razón Social *</label>
-                    <input id="cr_nombre" type="text" class="input-control" placeholder="Ej. Jorge Vargas" />
+                    <label class="form-label">Nombre o Razón Social *</label>
+                    <input id="cr_nombre" type="text" class="input-control" placeholder="Ej. Carlos Mendoza" />
                 </div>
                 <div class="form-grid-2">
                     <div class="form-group">
                         <label class="form-label">CI / NIT *</label>
-                        <input id="cr_ci_nit" type="text" class="input-control code-mono" placeholder="Ej. 6231904" />
+                        <input id="cr_ci_nit" type="text" class="input-control" placeholder="Ej. 8899112 SC" />
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Teléfono</label>
-                        <input id="cr_telefono" type="text" class="input-control" placeholder="Ej. 77011223" />
+                        <label class="form-label">Teléfono / WhatsApp *</label>
+                        <input id="cr_telefono" type="text" class="input-control" placeholder="Ej. 77001122" />
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Correo</label>
-                    <input id="cr_correo" type="email" class="input-control" placeholder="opcional@correo.com" />
+                    <label class="form-label">Correo electrónico (Opcional)</label>
+                    <input id="cr_correo" type="email" class="input-control" placeholder="cliente@correo.com" />
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="cerrarModalClienteRapido()">Cancelar</button>
                     <button type="button" class="btn btn-primary" onclick="guardarClienteRapido()">Guardar y Seleccionar</button>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <!-- MODAL SUSTITUTOS INLINE -->
-    <div id="modalSustitutosBuilder" class="modal-backdrop">
-        <div class="modal-card" style="max-width: 620px;">
-            <div class="modal-header">
-                <div>
-                    <h2 class="modal-title">Sustitutos Disponibles</h2>
-                    <p id="subSustitutosBuilder" class="cell-sub"></p>
-                </div>
-                <button type="button" class="modal-close" onclick="document.getElementById('modalSustitutosBuilder').classList.remove('open')">×</button>
-            </div>
-            <div id="bodySustitutosBuilder" style="display: flex; flex-direction: column; gap: 8px;"></div>
         </div>
     </div>
 @endsection
@@ -270,6 +1025,37 @@
 
     // Estado del carrito: [{ sku, cantidad }]
     let carrito = {!! json_encode($itemsIniciales, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
+
+    let estadoCompatibilidad = {
+        compatible: true,
+        alertas: [],
+        checklist: {
+            CPU: { codigo: 'CPU', nombre: 'Procesador (CPU)', presente: false },
+            MBD: { codigo: 'MBD', nombre: 'Placa Madre (MBD)', presente: false },
+            RAM: { codigo: 'RAM', nombre: 'Memoria RAM (RAM)', presente: false },
+            SSD: { codigo: 'SSD', nombre: 'Almacenamiento (SSD)', presente: false },
+            PSU: { codigo: 'PSU', nombre: 'Fuente de Poder (PSU)', presente: false },
+            CAS: { codigo: 'CAS', nombre: 'Gabinete / Case (CAS)', presente: false },
+        },
+        faltantes: ['CPU', 'MBD', 'RAM', 'SSD', 'PSU', 'CAS'],
+        ensamblaje_completo: false,
+    };
+
+    function fmtNumBo(num) {
+        return (Number(num) || 0).toLocaleString('es-BO', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
+    }
+
+    function escaparHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
 
     function cargarBorradorDesdeLocalStorage() {
         if (!esNuevaCotizacion) return;
@@ -295,9 +1081,7 @@
                     });
                 }
             });
-        } catch (e) {
-            // Ignorar borrador inválido
-        }
+        } catch (e) {}
         actualizarBotonVaciarDraft();
     }
 
@@ -325,88 +1109,108 @@
         ejecutarValidacionCompatibilidad();
         actualizarBotonVaciarDraft();
     }
-    let estadoCompatibilidad = {
-        compatible: true,
-        alertas: [],
-        checklist: {
-            CPU: { codigo: 'CPU', nombre: 'Procesador (CPU)', presente: false },
-            MBD: { codigo: 'MBD', nombre: 'Placa Madre (MBD)', presente: false },
-            RAM: { codigo: 'RAM', nombre: 'Memoria RAM (RAM)', presente: false },
-            SSD: { codigo: 'SSD', nombre: 'Almacenamiento (SSD)', presente: false },
-            PSU: { codigo: 'PSU', nombre: 'Fuente de Poder (PSU)', presente: false },
-            CAS: { codigo: 'CAS', nombre: 'Gabinete / Case (CAS)', presente: false },
-        },
-        faltantes: ['CPU', 'MBD', 'RAM', 'SSD', 'PSU', 'CAS'],
-        ensamblaje_completo: false,
-    };
 
-    function filtrarResultadosRapidos() {
-        const q = (document.getElementById('inputBuscadorRapido').value || '').trim().toLowerCase();
-        const cat = document.getElementById('filtroCatRapido').value;
-        const cont = document.getElementById('resultadosRapidos');
+    function obtenerTipoOrden() {
+        return document.getElementById('selTipoOrden').value || 'Venta Directa';
+    }
+
+    function seleccionarTipoOrden(modo) {
+        document.getElementById('selTipoOrden').value = modo;
+        actualizarInterfazCotizador();
+    }
+
+    function alternarModoDesdeTarjeta() {
+        const actual = obtenerTipoOrden();
+        seleccionarTipoOrden(actual === 'Ensamblaje' ? 'Venta Directa' : 'Ensamblaje');
+    }
+
+    function actualizarStepper() {
+        const tieneItems = carrito.length >= 1;
+        const tieneCliente = Boolean(document.getElementById('selCliente')?.value);
+
+        const stepComp = document.getElementById('stepComponentes');
+        const circleComp = document.getElementById('stepCompCircle');
+        if (stepComp && circleComp) {
+            stepComp.classList.toggle('done', tieneItems);
+            circleComp.textContent = tieneItems ? '✓' : '1';
+        }
+
+        const stepCli = document.getElementById('stepCliente');
+        const circleCli = document.getElementById('stepCliCircle');
+        if (stepCli && circleCli) {
+            stepCli.classList.toggle('done', tieneCliente);
+            circleCli.textContent = tieneCliente ? '✓' : '2';
+        }
+    }
+
+    function abrirModalAgregarComponente() {
+        const input = document.getElementById('inputBuscarComponenteModal');
+        if (input) input.value = '';
+        renderizarListaModalComponentes();
+        document.getElementById('modalAgregarComponente').classList.add('open');
+        setTimeout(() => input && input.focus(), 60);
+    }
+
+    function cerrarModalAgregarComponente() {
+        document.getElementById('modalAgregarComponente').classList.remove('open');
+    }
+
+    function renderizarListaModalComponentes() {
+        const q = (document.getElementById('inputBuscarComponenteModal')?.value || '').trim().toLowerCase();
+        const cont = document.getElementById('listaComponentesModal');
+        if (!cont) return;
 
         const filtrados = catalogo.filter(p => {
-            if (cat && p.prefijo_cat !== cat) return false;
             if (!q) return true;
             return (
                 p.sku.toLowerCase().includes(q) ||
                 p.nombre.toLowerCase().includes(q) ||
                 p.marca.toLowerCase().includes(q) ||
                 p.especificaciones.toLowerCase().includes(q) ||
-                p.categoria_nombre.toLowerCase().includes(q)
+                p.categoria_nombre.toLowerCase().includes(q) ||
+                p.prefijo_cat.toLowerCase().includes(q)
             );
-        }).slice(0, 12);
+        }).slice(0, 30);
 
         if (filtrados.length === 0) {
-            cont.innerHTML = `<div style="padding: 14px 22px; font-size: 12.5px; color: var(--text-muted);">Sin coincidencias en catálogo activo.</div>`;
+            cont.innerHTML = `<div style="padding: 24px 0; text-align: center; font-size: 13px; color: #7B8493;">No se encontraron productos para "${escaparHtml(q)}".</div>`;
             return;
         }
 
         cont.innerHTML = filtrados.map(p => {
             const agotado = p.stock_disponible <= 0;
-            const bs = (p.precio_usd * tasaUsdActual).toFixed(2);
+            const precioBs = p.precio_usd * tasaUsdActual;
+            const skuEsc = escaparHtml(p.sku);
             return `
-                <div style="padding: 10px 22px; border-bottom: 1px solid var(--border-row); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 240px;">
-                        <span class="badge badge-neutral" style="margin-right: 6px;">${p.prefijo_cat}</span>
-                        <span class="code-mono">${p.sku}</span> — <strong style="font-size: 13px;">${p.nombre}</strong>
-                        <span class="cell-sub">${p.marca} ${p.especificaciones ? '· ' + p.especificaciones : ''}</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 12px;">
-                        <div style="text-align: right;">
-                            <span class="code-mono" style="color: var(--text-primary);">$us ${p.precio_usd.toFixed(2)}</span>
-                            <span class="cell-sub">Bs. ${bs} · Disp: <strong style="color:${agotado ? 'var(--danger-text)' : 'var(--success-text)'}">${p.stock_disponible}</strong></span>
+                <div class="modal-add-row">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-size: 13px; font-weight: 600; color: #17243B; line-height: 1.35;">
+                            <span class="code-mono" style="font-size: 12px; color: #2563EB;">${skuEsc}</span>
+                            - ${escaparHtml(p.nombre)} - <strong>Bs. ${fmtNumBo(precioBs)}</strong>
                         </div>
-                        ${agotado
-                            ? `<button type="button" class="btn btn-secondary btn-sm" style="border-color: var(--primary); color: var(--primary);" onclick="verSustitutosCat(${p.id_categoria}, '${p.nombre.replace(/'/g, "\\'")}')">Ver alternativas</button>`
-                            : `<button type="button" class="btn btn-primary btn-sm" onclick="agregarAlCarrito('${p.sku}')">+ Añadir</button>`
-                        }
+                        <div style="font-size: 12px; color: #7B8493; margin-top: 3px;">
+                            Unidades Disponibles: <strong style="color: ${agotado ? '#B91C1C' : '#166534'};">${p.stock_disponible}</strong>
+                            · ${escaparHtml(p.prefijo_cat)} · ${escaparHtml(p.marca)}
+                        </div>
                     </div>
+                    <button
+                        type="button"
+                        class="btn btn-sm"
+                        style="background-color: ${agotado ? '#CBD5E1' : '#2563EB'}; color: #FFFFFF; border: none; height: 34px; padding: 0 14px; flex-shrink: 0; ${agotado ? 'cursor: not-allowed;' : ''}"
+                        data-sku="${skuEsc}"
+                        onclick="agregarDesdeModal(this.dataset.sku)"
+                        ${agotado ? 'disabled' : ''}
+                    >
+                        Agregar
+                    </button>
                 </div>
             `;
         }).join('');
     }
 
-    function verSustitutosCat(idCategoria, nombreOriginal) {
-        document.getElementById('subSustitutosBuilder').textContent = `Alternativas con stock disponible para: ${nombreOriginal}`;
-        const alternativas = catalogo.filter(p => p.id_categoria === idCategoria && p.stock_disponible > 0);
-        const body = document.getElementById('bodySustitutosBuilder');
-
-        if (alternativas.length === 0) {
-            body.innerHTML = `<div class="banner-warning">No hay alternativas con stock disponible en esta misma categoría.</div>`;
-        } else {
-            body.innerHTML = alternativas.map(a => `
-                <div style="padding: 10px 14px; border: 1px solid var(--border-light); border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                    <div>
-                        <span class="code-mono">${a.sku}</span>
-                        <span class="cell-main">${a.nombre}</span>
-                        <span class="cell-sub">Stock disponible: ${a.stock_disponible} · $us ${a.precio_usd.toFixed(2)}</span>
-                    </div>
-                    <button type="button" class="btn btn-primary btn-sm" onclick="agregarAlCarrito('${a.sku}'); document.getElementById('modalSustitutosBuilder').classList.remove('open');">+ Seleccionar</button>
-                </div>
-            `).join('');
-        }
-        document.getElementById('modalSustitutosBuilder').classList.add('open');
+    function agregarDesdeModal(sku) {
+        agregarAlCarrito(sku);
+        cerrarModalAgregarComponente();
     }
 
     function agregarAlCarrito(sku) {
@@ -426,13 +1230,13 @@
 
         renderizarCarrito();
         ejecutarValidacionCompatibilidad();
+        actualizarBotonVaciarDraft();
     }
 
-    function reemplazarPorSugerencia(tipoConflicto, skuSugerido) {
+    function reemplazarPorSugerencia(skuSugerido) {
         const prodSugerido = mapaCatalogo[skuSugerido];
         if (!prodSugerido) return;
 
-        // Quitar piezas de la misma categoría de la sugerencia y agregar la sugerida
         carrito = carrito.filter(item => {
             const p = mapaCatalogo[item.sku];
             return p && p.prefijo_cat !== prodSugerido.prefijo_cat;
@@ -460,19 +1264,36 @@
         carrito.splice(idx, 1);
         renderizarCarrito();
         ejecutarValidacionCompatibilidad();
+        actualizarBotonVaciarDraft();
     }
 
     function renderizarCarrito() {
         const tbody = document.getElementById('tbodyCarrito');
+        const totalPiezas = carrito.reduce((acc, it) => acc + (parseInt(it.cantidad, 10) || 0), 0);
+        const esEns = obtenerTipoOrden() === 'Ensamblaje';
+
+        document.getElementById('badgeCantidadItems').textContent = carrito.length;
+        document.getElementById('subtituloTarjetaComponentes').textContent = esEns
+            ? `${carrito.length} ${carrito.length === 1 ? 'producto incluido' : 'productos incluidos'} en el ensamblaje`
+            : `${carrito.length} ${carrito.length === 1 ? 'producto seleccionado' : 'productos seleccionados'}`;
+
+        document.getElementById('notaReservaPie').textContent =
+            `Disponibilidad verificada. Las ${totalPiezas} ${totalPiezas === 1 ? 'pieza se reservará' : 'piezas se reservarán'} temporalmente al confirmar la orden.`;
+        document.getElementById('leyendaReservaBtn').textContent =
+            `Al confirmar, las ${totalPiezas} ${totalPiezas === 1 ? 'pieza quedará reservada' : 'piezas quedarán reservadas'} temporalmente`;
+        document.getElementById('lblSubtotalPiezas').textContent =
+            `Subtotal (${totalPiezas} ${totalPiezas === 1 ? 'pieza' : 'piezas'})`;
+
         if (carrito.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="7" style="text-align: center; padding: 28px; color: var(--text-muted);">
-                        Aún no has añadido componentes. Usa el buscador superior para armar la cotización.
+                    <td colspan="5" style="text-align: center; padding: 34px 18px; color: #6C788C; font-size: 13px;">
+                        Aún no has añadido componentes. Haz clic en <strong>+ Agregar componente opcional</strong> para armar la proforma.
                     </td>
                 </tr>
             `;
             recalcularTotalesCarrito();
+            actualizarStepper();
             actualizarBotonConfirmar();
             return;
         }
@@ -480,57 +1301,69 @@
         tbody.innerHTML = carrito.map((item, idx) => {
             const p = mapaCatalogo[item.sku];
             if (!p) return '';
-            const sub = p.precio_usd * item.cantidad;
+            const subBs = p.precio_usd * tasaUsdActual * item.cantidad;
             return `
                 <tr>
                     <td>
-                        <span class="code-mono">${p.sku}</span>
-                        <span class="badge badge-info" style="margin-left: 4px;">${p.prefijo_cat}</span>
-                        <input type="hidden" name="items[${idx}][sku]" value="${p.sku}" />
+                        <span class="bld-cat-badge">${escaparHtml(p.prefijo_cat)}</span>
+                        <input type="hidden" name="items[${idx}][sku]" value="${escaparHtml(p.sku)}" />
                     </td>
                     <td>
-                        <span class="cell-main">${p.nombre}</span>
-                        <span class="cell-sub">${p.marca} ${p.especificaciones ? '· ' + p.especificaciones : ''}</span>
+                        <div style="font-size: 13px; font-weight: 600; color: #17243B; line-height: 1.35;">${escaparHtml(p.nombre)}</div>
+                        <div style="font-size: 11px; color: #8292AA; margin-top: 2px;">
+                            ${p.especificaciones ? escaparHtml(p.especificaciones) + ' · ' : ''}<span class="code-mono" style="font-size: 10.5px; color: #8292AA;">${escaparHtml(p.sku)}</span>
+                        </div>
                     </td>
-                    <td><span class="code-mono">$us ${p.precio_usd.toFixed(2)}</span></td>
-                    <td><strong>${p.stock_disponible}</strong></td>
-                    <td>
+                    <td style="text-align: center;">
                         <input
                             type="number"
                             name="items[${idx}][cantidad]"
                             min="1"
                             max="${p.stock_disponible}"
                             value="${item.cantidad}"
-                            class="input-control code-mono"
+                            class="bld-qty-input"
                             onchange="cambiarCantidad(${idx}, this.value)"
                         />
                     </td>
-                    <td><span class="code-mono">$us ${sub.toFixed(2)}</span></td>
+                    <td style="text-align: right; font-size: 13px; font-weight: 600; color: #17243B; white-space: nowrap;">
+                        Bs. ${fmtNumBo(subBs)}
+                    </td>
                     <td style="text-align: right;">
-                        <button type="button" class="btn btn-danger-outline btn-sm" onclick="quitarDelCarrito(${idx})">Quitar</button>
+                        <button type="button" class="bld-trash-btn" onclick="quitarDelCarrito(${idx})" title="Eliminar componente" aria-label="Eliminar">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="3 6 5 6 21 6"></polyline>
+                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                <path d="M10 11v6"></path>
+                                <path d="M14 11v6"></path>
+                                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                            </svg>
+                        </button>
                     </td>
                 </tr>
             `;
         }).join('');
 
         recalcularTotalesCarrito();
+        actualizarStepper();
         actualizarBotonConfirmar();
     }
 
     function recalcularTotalesCarrito() {
-        let subtotal = 0;
+        let subtotalUsd = 0;
         carrito.forEach(item => {
             const p = mapaCatalogo[item.sku];
-            if (p) subtotal += p.precio_usd * item.cantidad;
+            if (p) subtotalUsd += p.precio_usd * item.cantidad;
         });
 
-        const desc = Math.max(0, parseFloat(document.getElementById('inputDescuentoUsd').value) || 0);
-        const totalUsd = Math.max(0, subtotal - desc);
+        const descUsd = Math.max(0, parseFloat(document.getElementById('inputDescuentoUsd').value) || 0);
+        const totalUsd = Math.max(0, subtotalUsd - descUsd);
+        const subtotalBs = subtotalUsd * tasaUsdActual;
         const totalBs = totalUsd * tasaUsdActual;
 
-        document.getElementById('lblSubtotalUsd').textContent = `$us ${subtotal.toFixed(2)}`;
-        document.getElementById('lblTotalUsd').textContent = `$us ${totalUsd.toFixed(2)}`;
-        document.getElementById('lblTotalBs').textContent = `Bs. ${totalBs.toFixed(2)}`;
+        document.getElementById('lblSubtotalBs').textContent = `Bs. ${fmtNumBo(subtotalBs)}`;
+        document.getElementById('lblTotalBs').textContent = `Bs. ${fmtNumBo(totalBs)}`;
+        document.getElementById('lblEquivalenteUsd').textContent =
+            `Equivalente: $us ${fmtNumBo(totalUsd)} (TC: ${fmtNumBo(tasaUsdActual)})`;
     }
 
     async function ejecutarValidacionCompatibilidad() {
@@ -548,61 +1381,118 @@
             if (resp.ok) {
                 estadoCompatibilidad = await resp.json();
             }
-        } catch (err) {
-            console.error('Error validando compatibilidad:', err);
-        }
+        } catch (e) {}
         actualizarInterfazCotizador();
     }
 
     function actualizarInterfazCotizador() {
-        const modalidad = document.getElementById('selTipoOrden').value;
-        const panelEns = document.getElementById('panelChecklistEnsamblaje');
-        const contAlertas = document.getElementById('contenedorAlertasCompatibilidad');
+        const modalidad = obtenerTipoOrden();
+        const esEns = modalidad === 'Ensamblaje';
 
-        // 1. Alertas rojas de compatibilidad RF-08 (aplican siempre que haya CPU+MBD o MBD+RAM seleccionados)
-        if (estadoCompatibilidad.alertas && estadoCompatibilidad.alertas.length > 0) {
-            contAlertas.style.display = 'flex';
-            contAlertas.innerHTML = estadoCompatibilidad.alertas.map(al => `
-                <div class="banner-danger" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
-                    <div>
-                        <strong>⚠ Alerta de Compatibilidad Técnica (RF-08):</strong> ${al.mensaje}
-                        ${al.sugerencia ? `<div style="margin-top: 4px;">Sugerencia compatible disponible: <strong>${al.sugerencia.sku} — ${al.sugerencia.nombre}</strong> (Disp: ${al.sugerencia.stock_disponible})</div>` : ''}
-                    </div>
-                    ${al.sugerencia ? `<button type="button" class="btn btn-secondary btn-sm" onclick="reemplazarPorSugerencia('${al.tipo}', '${al.sugerencia.sku}')">Reemplazar por pieza compatible</button>` : ''}
-                </div>
-            `).join('');
+        // Breadcrumb dinámico
+        const bc = document.querySelector('.breadcrumb-current');
+        if (bc) bc.textContent = esEns ? 'Armado de PC Completa' : 'Nueva cotización';
+
+        // Radio buttons
+        document.getElementById('btnModoIndividual').classList.toggle('active', !esEns);
+        document.getElementById('btnModoEnsamblaje').classList.toggle('active', esEns);
+
+        // Textos dinámicos
+        document.getElementById('subtituloModo').textContent = esEns
+            ? 'Configura el equipo completo, verifica compatibilidad técnica y envía la orden a Caja para el cobro.'
+            : 'Configura el equipo, valida stock y envía la orden a Caja para el cobro.';
+        document.getElementById('tituloTarjetaComponentes').textContent = esEns
+            ? 'Componentes del armado'
+            : 'Componentes agregados';
+        document.getElementById('subtituloTarjetaComponentes').textContent = esEns
+            ? `${carrito.length} ${carrito.length === 1 ? 'producto incluido' : 'productos incluidos'} en el ensamblaje`
+            : `${carrito.length} ${carrito.length === 1 ? 'producto seleccionado' : 'productos seleccionados'}`;
+        document.getElementById('subtituloResumen').textContent = esEns
+            ? 'Revisa y confirma tu armado'
+            : 'Revisa y confirma tu orden';
+
+        // Tarjeta de ensamblaje sincronizada
+        const ensCard = document.getElementById('cardEnsamblajeSync');
+        const ensIcon = document.getElementById('ensCardIconActive');
+        const ensChk = document.getElementById('chkEnsamblajeVisual');
+        const ensTitle = document.getElementById('ensCardTitle');
+        const ensSub = document.getElementById('ensCardSub');
+
+        ensCard.className = `bld-ens-card ${esEns ? 'active' : 'inactive'}`;
+        ensIcon.style.display = esEns ? 'inline-flex' : 'none';
+        ensChk.style.display = esEns ? 'none' : 'inline-block';
+        ensChk.checked = esEns;
+        ensTitle.style.color = esEns ? '#166534' : '#334155';
+        ensSub.style.color = esEns ? '#15803D' : '#6C788C';
+
+        // Pie informativo de siguiente paso
+        const pie = document.getElementById('pieSiguientePaso');
+        if (esEns) {
+            pie.innerHTML = `<strong style="color: #17243B;">Siguiente paso: Caja (Cobro) → Taller</strong><br>La orden se habilitará en Taller cuando Caja confirme un pago total o anticipo válido.`;
         } else {
-            contAlertas.style.display = 'none';
-            contAlertas.innerHTML = '';
+            pie.innerHTML = `<strong style="color: #17243B;">Siguiente paso: Caja (Cobro)</strong><br>Al liquidar el pago, quedará habilitada para entrega directa.`;
         }
 
-        // 2. Checklist de 6 piezas esenciales para Ensamblaje
-        if (modalidad === 'Ensamblaje') {
-            panelEns.style.display = 'block';
-            const grid = document.getElementById('gridChecklist6');
-            const itemsCheck = Object.values(estadoCompatibilidad.checklist || {});
-            grid.innerHTML = itemsCheck.map(ch => `
-                <div style="padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid ${ch.presente ? 'var(--success-border)' : 'var(--border-input)'}; background: ${ch.presente ? 'var(--success-bg)' : 'var(--bg-surface)'}; display: flex; align-items: center; justify-content: space-between;">
-                    <span style="font-size: 12.5px; font-weight: 600; color: ${ch.presente ? 'var(--success-text)' : 'var(--text-secondary)'};">${ch.nombre}</span>
-                    <span style="font-weight: 700; color: ${ch.presente ? 'var(--success-text)' : 'var(--text-muted)'};">${ch.presente ? '✓' : 'Pend.'}</span>
-                </div>
-            `).join('');
+        // Banner de validación (Incompatibilidad / Incompleto / 6/6 Completo)
+        const bannerCont = document.getElementById('contenedorBannerValidacion');
+        const alertas = estadoCompatibilidad.alertas || [];
+        const checklist = estadoCompatibilidad.checklist || {};
+        const presentes = Object.values(checklist).filter(c => c.presente).length;
+        const faltantes = estadoCompatibilidad.faltantes || [];
 
-            const badge = document.getElementById('badgeEstadoEnsamblaje');
-            const aviso = document.getElementById('avisoFaltantesEnsamblaje');
-            if (estadoCompatibilidad.ensamblaje_completo) {
-                badge.className = 'badge badge-success';
-                badge.textContent = '● 6/6 Esenciales Completos';
-                aviso.style.display = 'none';
-            } else {
-                const faltan = (estadoCompatibilidad.faltantes || []).join(', ');
-                badge.className = 'badge badge-warning';
-                badge.textContent = `⚠ Faltan: ${faltan}`;
-                aviso.style.display = 'block';
-                aviso.innerHTML = `<strong>Ensamblaje incompleto:</strong> Para habilitar «Confirmar y Enviar a Caja» debes añadir: <strong>${faltan}</strong>. Aún puedes guardar la cotización como Borrador.`;
-            }
+        if (!estadoCompatibilidad.compatible && alertas.length > 0) {
+            bannerCont.style.display = 'block';
+            bannerCont.innerHTML = `
+                <div class="bld-compat-banner danger">
+                    <div style="font-size: 13px; font-weight: 700; color: #B91C1C;">
+                        ✕ Conflicto de compatibilidad técnica detectado (RF-08)
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 10px;">
+                        ${alertas.map(al => `
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #991B1B;">
+                                <div>
+                                    <strong>${escaparHtml(al.titulo)}:</strong> ${escaparHtml(al.mensaje)}
+                                    ${al.sugerencia ? `<div style="margin-top: 3px; color: #7F1D1D;">Sustituto sugerido: <span class="code-mono">${escaparHtml(al.sugerencia.sku)}</span> — ${escaparHtml(al.sugerencia.nombre)}</div>` : ''}
+                                </div>
+                                ${al.sugerencia ? `<button type="button" class="btn btn-secondary btn-sm" data-sku="${escaparHtml(al.sugerencia.sku)}" onclick="reemplazarPorSugerencia(this.dataset.sku)">Reemplazar por compatible</button>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        } else if (esEns && !estadoCompatibilidad.ensamblaje_completo) {
+            bannerCont.style.display = 'block';
+            bannerCont.innerHTML = `
+                <div class="bld-compat-banner warn">
+                    <div>
+                        <div style="font-size: 13px; font-weight: 700; color: #92400E;">
+                            ⚠ Faltan componentes esenciales para el ensamblaje completo
+                        </div>
+                        <div style="font-size: 11.5px; color: #92400E; margin-top: 3px;">
+                            Categorías pendientes: <strong>${escaparHtml(faltantes.join(', '))}</strong>. Puedes guardar como borrador o completar las 6 piezas para enviar a Caja.
+                        </div>
+                    </div>
+                    <span class="bld-esenciales-pill warn">${presentes}/6 Esenciales</span>
+                </div>
+            `;
+        } else if (esEns && estadoCompatibilidad.ensamblaje_completo) {
+            bannerCont.style.display = 'block';
+            bannerCont.innerHTML = `
+                <div class="bld-compat-banner ok">
+                    <div>
+                        <div style="font-size: 13px; font-weight: 700; color: #166534;">
+                            ✓ Compatibilidad y completitud verificadas
+                        </div>
+                        <div style="font-size: 11.5px; color: #15803D; margin-top: 3px;">
+                            Socket y memoria compatibles · 6 de 6 componentes esenciales incluidos (CPU, Placa, RAM, SSD, Fuente, Gabinete).
+                        </div>
+                    </div>
+                    <span class="bld-esenciales-pill ok">6/6 Esenciales</span>
+                </div>
+            `;
         } else {
-            panelEns.style.display = 'none';
+            bannerCont.style.display = 'none';
+            bannerCont.innerHTML = '';
         }
 
         actualizarBotonConfirmar();
@@ -610,7 +1500,7 @@
 
     function actualizarBotonConfirmar() {
         const btn = document.getElementById('btnConfirmarCaja');
-        const modalidad = document.getElementById('selTipoOrden').value;
+        const modalidad = obtenerTipoOrden();
         const sinItems = carrito.length === 0;
         const incompletoEnsamblaje = modalidad === 'Ensamblaje' && !estadoCompatibilidad.ensamblaje_completo;
         const incompatible = modalidad === 'Ensamblaje' && !estadoCompatibilidad.compatible;
@@ -685,7 +1575,7 @@
             const sel = document.getElementById('selCliente');
             const opt = document.createElement('option');
             opt.value = data.cliente.id_cliente;
-            opt.textContent = `${data.cliente.ci_nit} — ${data.cliente.nombre_razon_social}`;
+            opt.textContent = `${data.cliente.nombre_razon_social} - CI: ${data.cliente.ci_nit}`;
             opt.selected = true;
             sel.appendChild(opt);
 
@@ -694,15 +1584,22 @@
             document.getElementById('cr_telefono').value = '';
             document.getElementById('cr_correo').value = '';
             cerrarModalClienteRapido();
+            actualizarStepper();
         } catch (e) {
             errBox.textContent = 'No se pudo conectar con el servidor.';
             errBox.style.display = 'block';
         }
     }
 
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            cerrarModalAgregarComponente();
+            cerrarModalClienteRapido();
+        }
+    });
+
     // Inicializar vista
     cargarBorradorDesdeLocalStorage();
-    filtrarResultadosRapidos();
     renderizarCarrito();
     ejecutarValidacionCompatibilidad();
     actualizarBotonVaciarDraft();

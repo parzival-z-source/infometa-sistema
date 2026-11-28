@@ -715,4 +715,64 @@
             <span>Todos los importes están expresados en bolivianos (Bs.). Los montos en USD son referenciales según el tipo de cambio de la fecha de emisión.</span>
         </div>
     </div>
+
+    @if (session('orden_confirmada'))
+        @php
+            $ordConf = session('orden_confirmada');
+            $esEnsConf = ($ordConf['tipo_orden'] ?? '') === 'Ensamblaje';
+        @endphp
+        <div id="modalOrdenEnviadaCaja" class="modal-backdrop open" onclick="if (event.target === this) this.classList.remove('open')">
+            <div style="background: #FFFFFF; border-radius: 20px; padding: 40px; width: 100%; max-width: 600px; text-align: center; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);">
+                <div style="width: 78px; height: 78px; border-radius: 9999px; background-color: #EAF8F0; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 20px;">
+                    <div style="width: 52px; height: 52px; border-radius: 9999px; background-color: #16A36A; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                    </div>
+                </div>
+
+                <h2 style="font-size: 30px; font-weight: 700; color: #182230; line-height: 1.2; margin-bottom: 12px;">
+                    ¡Orden Enviada a Caja!
+                </h2>
+
+                <p style="font-size: 14.5px; color: #475467; line-height: 1.55; margin-bottom: 18px;">
+                    Se generó la Orden Maestra <strong class="code-mono" style="color: #2563EB;">{{ $ordConf['codigo_ord'] }}</strong>
+                    a partir de la proforma <strong class="code-mono" style="color: #182230;">{{ $ordConf['codigo_cot'] }}</strong>.
+                </p>
+
+                <div style="background-color: #F9FAFB; border: 1px solid #E5E9F0; border-radius: 12px; padding: 14px 18px; margin-bottom: 24px; font-size: 13px; color: #475467; line-height: 1.5;">
+                    <div>
+                        Estado financiero: <strong style="color: #B45309;">Pendiente de Cobro</strong>
+                    </div>
+                    <div style="margin-top: 6px;">
+                        @if ($esEnsConf)
+                            Las piezas quedaron reservadas temporalmente. La orden pasará al <strong>Taller de Ensamblaje</strong> cuando Caja confirme el pago total o anticipo.
+                        @else
+                            Las piezas quedaron reservadas temporalmente. Al liquidar el pago total en <strong>Caja</strong>, quedará habilitada para entrega directa en mostrador.
+                        @endif
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;">
+                    <button
+                        type="button"
+                        class="btn"
+                        style="background-color: #F2F4F7; color: #182230; border: none; height: 44px; padding: 0 20px; border-radius: 8px; font-weight: 600;"
+                        onclick="document.getElementById('modalOrdenEnviadaCaja').classList.remove('open')"
+                    >
+                        Volver a Cotizaciones
+                    </button>
+                    <a
+                        href="{{ route('preventa.cotizaciones.show', [$ordConf['codigo_cot'], 'print' => 1]) }}"
+                        target="_blank"
+                        rel="noopener"
+                        class="btn"
+                        style="background-color: #2563EB; color: #FFFFFF; border: none; height: 44px; padding: 0 20px; border-radius: 8px; font-weight: 600;"
+                    >
+                        Imprimir Proforma (PDF)
+                    </a>
+                </div>
+            </div>
+        </div>
+    @endif
 @endsection

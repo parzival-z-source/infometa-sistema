@@ -148,11 +148,12 @@ class CotizacionController extends Controller
         }
 
         return redirect()
-            ->route('preventa.ordenes')
-            ->with(
-                'success',
-                "Orden Maestra {$orden->codigo_ord} generada y stock reservado. Lista para cobro en Caja."
-            );
+            ->route('preventa.cotizaciones')
+            ->with('orden_confirmada', [
+                'codigo_ord' => $orden->codigo_ord,
+                'codigo_cot' => $cotizacion->codigo_cot,
+                'tipo_orden' => $orden->tipo_orden,
+            ]);
     }
 
     public function anular(Cotizacion $cotizacion): RedirectResponse
@@ -199,7 +200,7 @@ class CotizacionController extends Controller
 
         try {
             if ($datos['accion'] === 'confirmar') {
-                $orden = DB::transaction(function () use ($datos, $existente) {
+                [$cotConfirmada, $orden] = DB::transaction(function () use ($datos, $existente) {
                     $cot = $this->preventaService->guardarCotizacionBorrador(
                         Auth::user(),
                         [
@@ -211,19 +212,22 @@ class CotizacionController extends Controller
                         $existente
                     );
 
-                    return $this->preventaService->confirmarCotizacionAOrden(
+                    $ord = $this->preventaService->confirmarCotizacionAOrden(
                         Auth::user(),
                         $cot,
                         $datos['tipo_orden']
                     );
+
+                    return [$cot, $ord];
                 });
 
                 return redirect()
-                    ->route('preventa.ordenes')
-                    ->with(
-                        'success',
-                        "Orden Maestra {$orden->codigo_ord} confirmada y enviada a Caja. Stock reservado hasta {$orden->fecha_vencimiento_reserva->format('H:i')}."
-                    );
+                    ->route('preventa.cotizaciones')
+                    ->with('orden_confirmada', [
+                        'codigo_ord' => $orden->codigo_ord,
+                        'codigo_cot' => $cotConfirmada->codigo_cot,
+                        'tipo_orden' => $orden->tipo_orden,
+                    ]);
             }
 
             $cotizacion = $this->preventaService->guardarCotizacionBorrador(

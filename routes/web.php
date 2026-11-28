@@ -55,6 +55,7 @@ Route::prefix('admin')
     ->middleware(['auth', 'role:Administrador'])
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'admin'])->name('dashboard');
+        Route::get('/dashboard/exportar', [DashboardController::class, 'exportarAdmin'])->name('dashboard.exportar');
 
         // CU-13: Gestión de Usuarios y Roles
         Route::get('/usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');

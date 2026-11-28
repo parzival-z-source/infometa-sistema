@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AutorizacionExcepcional;
+use App\Models\BitacoraAuditoria;
 use App\Models\Categoria;
 use App\Models\Cliente;
 use App\Models\CobroPago;
@@ -35,48 +36,299 @@ class DashboardController extends Controller
         private readonly QrSvgService $qrSvgService
     ) {}
 
-    public function admin(): View
+    public function admin(Request $request): View
     {
-        $totalUsuarios = Usuario::count();
-        $usuariosActivos = Usuario::where('estado', 'Activo')->count();
-        $usuariosInactivos = Usuario::where('estado', 'Inactivo')->count();
-        $totalCategorias = Categoria::count();
-        $totalProductosActivos = Producto::where('estado', 'Activo')->count();
-        $unidadesDisponibles = (int) Producto::where('estado', 'Activo')->sum('stock_disponible');
+        $rango = $request->input('rango') === '14dias' ? '14dias' : 'semana';
+        $datos = $this->construirResumenAdmin($rango);
+
+        return view('dashboards.admin', $datos);
+    }
+
+    public function exportarAdmin(Request $request): \Illuminate\Http\Response|\Symfony\Component\HttpFoundation\StreamedResponse|View
+    {
+        $rango = in_array($request->input('rango'), ['hoy', '7dias', '30dias', 'mes'], true)
+            ? (string) $request->input('rango')
+            : '7dias';
+        $formato = $request->input('formato') === 'pdf' ? 'pdf' : 'xlsx';
+
+        $hoy = now()->startOfDay();
+        [$desde, $etiquetaRango] = match ($rango) {
+            'hoy' => [$hoy->copy(), 'Hoy (' . $hoy->format('d/m/Y') . ')'],
+            '30dias' => [$hoy->copy()->subDays(29), 'Últimos 30 días'],
+            'mes' => [$hoy->copy()->startOfMonth(), 'Este mes (' . $hoy->format('m/Y') . ')'],
+            default => [$hoy->copy()->subDays(6), 'Últimos 7 días'],
+        };
+        $hasta = now()->endOfDay();
+
+        $cobros = CobroPago::whereBetween('fecha_hora', [$desde, $hasta])
+            ->where('tipo_operacion', '!=', 'Reembolso')
+            ->orderBy('fecha_hora')
+            ->get();
+
+        $totalPeriodoBs = round((float) $cobros->sum('total_consolidado_bs'), 2);
+        $ventasPorDia = [];
+        $cursor = $desde->copy();
+        while ($cursor->lte($hoy)) {
+            $clave = $cursor->format('Y-m-d');
+            $montoDia = round((float) $cobros->filter(fn ($c) => $c->fecha_hora?->format('Y-m-d') === $clave)->sum('total_consolidado_bs'), 2);
+            $ventasPorDia[] = [
+                'fecha' => $cursor->format('d/m/Y'),
+                'monto_bs' => $montoDia,
+            ];
+            $cursor->addDay();
+        }
+
+        $reposicion = Producto::with('categoria')
+            ->where('estado', 'Activo')
+            ->whereColumn('stock_disponible', '<=', 'stock_minimo')
+            ->orderBy('stock_disponible')
+            ->orderBy('sku')
+            ->get();
+
+        $rmasActivos = GarantiaRma::where('estado', '!=', 'Cerrado')->count();
+        $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+
+        if ($formato === 'pdf') {
+            return view('dashboards.admin-export-pdf', compact(
+                'etiquetaRango',
+                'totalPeriodoBs',
+                'ventasPorDia',
+                'reposicion',
+                'rmasActivos',
+                'tasaVigente'
+            ));
+        }
+
+        $filename = 'resumen-general-infometa-' . now()->format('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($etiquetaRango, $totalPeriodoBs, $ventasPorDia, $reposicion, $rmasActivos, $tasaVigente): void {
+            $out = fopen('php://output', 'w');
+            // UTF-8 BOM para Excel
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['INFOMETA — RESUMEN GENERAL ADMINISTRATIVO']);
+            fputcsv($out, ['Rango', $etiquetaRango]);
+            fputcsv($out, ['Generado', now()->format('d/m/Y H:i') . ' (BOT)']);
+            fputcsv($out, ['Tasa USD vigente (Bs.)', $tasaVigente ? number_format((float) $tasaVigente->tasa_usd, 2, '.', '') : 'N/A']);
+            fputcsv($out, ['Tasa USDT vigente (Bs.)', $tasaVigente ? number_format((float) $tasaVigente->tasa_usdt, 2, '.', '') : 'N/A']);
+            fputcsv($out, ['Total Ventas Consolidado (Bs.)', number_format($totalPeriodoBs, 2, '.', '')]);
+            fputcsv($out, ['Productos en Reposicion', $reposicion->count()]);
+            fputcsv($out, ['Casos RMA Activos', $rmasActivos]);
+            fputcsv($out, []);
+
+            fputcsv($out, ['VENTAS POR DIA']);
+            fputcsv($out, ['Fecha', 'Total Consolidado (Bs.)']);
+            foreach ($ventasPorDia as $v) {
+                fputcsv($out, [$v['fecha'], number_format($v['monto_bs'], 2, '.', '')]);
+            }
+            fputcsv($out, []);
+
+            fputcsv($out, ['REPOSICION PRIORITARIA DE INVENTARIO']);
+            fputcsv($out, ['SKU', 'Producto', 'Categoria', 'Stock Disponible', 'Stock Minimo', 'Estado']);
+            foreach ($reposicion as $p) {
+                fputcsv($out, [
+                    $p->sku,
+                    $p->nombre,
+                    $p->categoria?->nombre ?? '—',
+                    $p->stock_disponible,
+                    $p->stock_minimo,
+                    $p->stock_disponible <= 0 ? 'Agotado' : 'Stock bajo',
+                ]);
+            }
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function construirResumenAdmin(string $rango = 'semana'): array
+    {
+        $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
+        $tasaVigente = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
+        $tasaUsdHoy = $tasaVigente ? (float) $tasaVigente->tasa_usd : 6.96;
+        $tasaUsdtHoy = $tasaVigente ? (float) $tasaVigente->tasa_usdt : 6.96;
+
+        // KPI 1: Ventas de Hoy + variación respecto a ayer
+        $cobrosHoy = CobroPago::whereDate('fecha_hora', today())
+            ->where('tipo_operacion', '!=', 'Reembolso')
+            ->get();
+
+        $ventasHoyBs = round((float) $cobrosHoy->sum('total_consolidado_bs'), 2);
+        $hoyBobBs = round(
+            max(0.0, (float) $cobrosHoy->sum('monto_bs_efectivo') - (float) $cobrosHoy->sum('cambio_entregado_bs'))
+            + (float) $cobrosHoy->sum('monto_qr_bs')
+            + (float) $cobrosHoy->sum('monto_transferencia_bs'),
+            2
+        );
+        $hoyUsdFisico = round((float) $cobrosHoy->sum('monto_usd_fisico'), 2);
+
+        $ventasAyerBs = round((float) CobroPago::whereDate('fecha_hora', today()->subDay())
+            ->where('tipo_operacion', '!=', 'Reembolso')
+            ->sum('total_consolidado_bs'), 2);
+
+        if ($ventasAyerBs > 0) {
+            $variacionAyerPct = round((($ventasHoyBs - $ventasAyerBs) / $ventasAyerBs) * 100, 1);
+        } else {
+            $variacionAyerPct = $ventasHoyBs > 0 ? 100.0 : 0.0;
+        }
+
+        // KPI 2: Productos con Stock Mínimo
         $productosStockBajo = Producto::where('estado', 'Activo')
             ->whereColumn('stock_disponible', '<=', 'stock_minimo')
             ->count();
+        $productosAgotados = Producto::where('estado', 'Activo')
+            ->where('stock_disponible', '<=', 0)
+            ->count();
 
-        $cobrosMes = (float) CobroPago::whereYear('fecha_hora', now()->year)
-            ->whereMonth('fecha_hora', now()->month)
+        // KPI 3: Piezas en Garantía / RMA
+        $rmasAbiertos = GarantiaRma::where('estado', '!=', 'Cerrado')->get();
+        $rmasActivos = $rmasAbiertos->count();
+        $rmasProveedor = $rmasAbiertos->filter(fn (GarantiaRma $r) => str_contains(strtolower((string) $r->estado), 'proveedor'))->count();
+        $rmasCuarentena = max(0, $rmasActivos - $rmasProveedor);
+
+        // Gráfico Ventas semanales (7 o 14 días)
+        $numDias = $rango === '14dias' ? 14 : 7;
+        $inicioRango = today()->subDays($numDias - 1);
+        $cobrosRango = CobroPago::whereBetween('fecha_hora', [$inicioRango->copy()->startOfDay(), now()->endOfDay()])
             ->where('tipo_operacion', '!=', 'Reembolso')
-            ->sum('total_consolidado_bs');
-        $reembolsosMes = (float) CobroPago::whereYear('fecha_hora', now()->year)
-            ->whereMonth('fecha_hora', now()->month)
-            ->where('tipo_operacion', 'Reembolso')
-            ->sum('total_consolidado_bs');
-        $ventasMesBs = round($cobrosMes - $reembolsosMes, 2);
+            ->get();
 
-        $rmasActivos = GarantiaRma::where('estado', '!=', 'Cerrado')->count();
-        $autorizacionesPendientes = AutorizacionExcepcional::where('estado', 'Pendiente')->count();
+        $diasEs = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        $mesesEs = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-        $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
-        $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+        $serieVentas = [];
+        $maxMonto = 0.0;
+        $totalRangoBs = 0.0;
 
-        return view('dashboards.admin', compact(
-            'totalUsuarios',
-            'usuariosActivos',
-            'usuariosInactivos',
-            'totalCategorias',
-            'totalProductosActivos',
-            'unidadesDisponibles',
-            'productosStockBajo',
-            'ventasMesBs',
-            'rmasActivos',
-            'autorizacionesPendientes',
+        for ($i = 0; $i < $numDias; $i++) {
+            $d = $inicioRango->copy()->addDays($i);
+            $clave = $d->format('Y-m-d');
+            $monto = round((float) $cobrosRango->filter(fn ($c) => $c->fecha_hora?->format('Y-m-d') === $clave)->sum('total_consolidado_bs'), 2);
+            $totalRangoBs += $monto;
+            if ($monto > $maxMonto) {
+                $maxMonto = $monto;
+            }
+            $serieVentas[] = [
+                'fecha_iso' => $clave,
+                'dia_corto' => $diasEs[$d->dayOfWeek],
+                'fecha_corta' => $d->format('d') . ' ' . $mesesEs[(int) $d->format('n') - 1],
+                'monto_bs' => $monto,
+                'es_mayor' => false,
+            ];
+        }
+
+        $mayorVentaDia = null;
+        if ($maxMonto > 0) {
+            foreach ($serieVentas as &$sv) {
+                if ($sv['monto_bs'] === $maxMonto && $mayorVentaDia === null) {
+                    $sv['es_mayor'] = true;
+                    $mayorVentaDia = $sv;
+                }
+            }
+            unset($sv);
+        }
+
+        $techo = $maxMonto > 0 ? (float) (ceil($maxMonto / 500) * 500) : 1000.0;
+        if ($techo < $maxMonto) {
+            $techo = $maxMonto;
+        }
+        $escalaY = [
+            $techo,
+            round($techo * 0.75, 0),
+            round($techo * 0.5, 0),
+            round($techo * 0.25, 0),
+            0,
+        ];
+
+        $rangoFechasTexto = $inicioRango->format('d') . ' ' . $mesesEs[(int) $inicioRango->format('n') - 1]
+            . ' – ' . today()->format('d') . ' ' . $mesesEs[(int) today()->format('n') - 1] . ' ' . today()->format('Y');
+
+        // Tabla Reposición prioritaria (Top 5)
+        $reposicionPrioritaria = Producto::with('categoria')
+            ->where('estado', 'Activo')
+            ->whereColumn('stock_disponible', '<=', 'stock_minimo')
+            ->orderBy('stock_disponible')
+            ->orderBy('sku')
+            ->limit(5)
+            ->get();
+
+        // Feed Actividad reciente (últimos 5 de bitácora o cobros)
+        $bitacoraReciente = BitacoraAuditoria::with(['usuario', 'producto'])
+            ->orderByDesc('fecha_hora')
+            ->limit(5)
+            ->get();
+
+        $actividadReciente = $bitacoraReciente->map(function (BitacoraAuditoria $b): array {
+            $tipoRaw = strtolower((string) $b->tipo_movimiento);
+            $icono = str_contains($tipoRaw, 'rma') || str_contains($tipoRaw, 'cuarentena')
+                ? 'rma'
+                : (str_contains($tipoRaw, 'ingreso') || str_contains($tipoRaw, 'compra')
+                    ? 'ingreso'
+                    : (str_contains($tipoRaw, 'salida') || str_contains($tipoRaw, 'venta')
+                        ? 'venta'
+                        : 'ajuste'));
+
+            $docRef = $b->documento_origen ?: ($b->sku ?: 'SISTEMA');
+            $detalle = $b->producto?->nombre
+                ? ($b->producto->nombre . ($b->cantidad_variacion !== null ? (' (' . ($b->cantidad_variacion >= 0 ? '+' : '') . $b->cantidad_variacion . ')') : ''))
+                : (\Illuminate\Support\Str::limit((string) $b->justificacion, 48) ?: ($b->usuario?->nombre_completo ?? 'Operación registrada'));
+
+            return [
+                'icono' => $icono,
+                'titulo' => $b->tipo_movimiento ?: 'Movimiento registrado',
+                'referencia' => $docRef,
+                'detalle' => $detalle,
+                'tiempo' => $b->fecha_hora?->locale('es')->diffForHumans() ?? 'Reciente',
+            ];
+        })->values();
+
+        if ($actividadReciente->isEmpty()) {
+            $actividadReciente = CobroPago::with(['ordenMaestra.cliente', 'reparacion.cliente'])
+                ->orderByDesc('fecha_hora')
+                ->limit(5)
+                ->get()
+                ->map(function (CobroPago $c): array {
+                    $ref = $c->codigo_ord ?? $c->codigo_rep ?? $c->codigo_rma ?? ('#' . $c->id_cobro);
+                    $cli = $c->ordenMaestra?->cliente?->nombre_razon_social ?? $c->reparacion?->cliente?->nombre_razon_social ?? 'Cliente';
+                    return [
+                        'icono' => 'venta',
+                        'titulo' => $c->tipo_operacion === 'Reembolso' ? 'Reembolso ejecutado' : 'Cobro registrado en Caja',
+                        'referencia' => $ref,
+                        'detalle' => $cli . ' · Bs. ' . number_format((float) $c->total_consolidado_bs, 2, ',', '.'),
+                        'tiempo' => $c->fecha_hora?->locale('es')->diffForHumans() ?? 'Reciente',
+                    ];
+                })->values();
+        }
+
+        $fechaHoraBot = now()->format('d') . ' ' . $mesesEs[(int) now()->format('n') - 1] . ' ' . now()->format('Y, H:i');
+
+        return compact(
+            'rango',
             'tasaHoy',
-            'tasaVigente'
-        ));
+            'tasaVigente',
+            'tasaUsdHoy',
+            'tasaUsdtHoy',
+            'ventasHoyBs',
+            'hoyBobBs',
+            'hoyUsdFisico',
+            'variacionAyerPct',
+            'productosStockBajo',
+            'productosAgotados',
+            'rmasActivos',
+            'rmasCuarentena',
+            'rmasProveedor',
+            'serieVentas',
+            'totalRangoBs',
+            'mayorVentaDia',
+            'techo',
+            'escalaY',
+            'rangoFechasTexto',
+            'reposicionPrioritaria',
+            'actividadReciente',
+            'fechaHoraBot'
+        );
     }
 
     public function preventa(): View

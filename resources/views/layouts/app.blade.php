@@ -42,26 +42,109 @@
             </a>
 
             @if ($rolNombre === 'Administrador')
+                <style>
+                    .sidebar .nav-item.admin-nav.active {
+                        background-color: #1A3459;
+                        color: #FFFFFF;
+                        font-weight: 600;
+                        border-radius: 10px;
+                    }
+                    .sidebar .nav-item.admin-nav.active svg {
+                        color: #75D1C7;
+                    }
+                </style>
                 <nav class="nav-group">
-                    <div class="nav-group-title">Principal</div>
-                    <a href="{{ route('admin.dashboard') }}" class="nav-item {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">Resumen general</a>
-                    <a href="{{ route('admin.usuarios.index') }}" class="nav-item {{ request()->routeIs('admin.usuarios.*') ? 'active' : '' }}">Usuarios y Roles</a>
-                    <a href="{{ route('admin.tasa-cambio.index') }}" class="nav-item {{ request()->routeIs('admin.tasa-cambio.*') ? 'active' : '' }}">Tasa de Cambio y Parámetros</a>
-                    <a href="{{ route('admin.catalogo') }}" class="nav-item {{ request()->routeIs('admin.catalogo*') ? 'active' : '' }}">Catálogo e Inventario</a>
-                    <a href="{{ route('admin.rma') }}" class="nav-item {{ request()->routeIs('admin.rma*') ? 'active' : '' }}">Garantías y RMA</a>
-                </nav>
+                    <div class="nav-group-title">PRINCIPAL</div>
 
-                <nav class="nav-group">
-                    <div class="nav-group-title">Administración</div>
-                    <a href="{{ route('admin.compras') }}" class="nav-item {{ request()->routeIs('admin.compras*') || request()->routeIs('admin.proveedores*') ? 'active' : '' }}">Compras a Proveedores</a>
-                    <a href="{{ route('admin.autorizaciones') }}" class="nav-item {{ request()->routeIs('admin.autorizaciones*') ? 'active' : '' }}">
-                        <span>Autorizaciones</span>
+                    <a href="{{ route('admin.dashboard') }}" class="nav-item admin-nav {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                            </svg>
+                            <span>Resumen general</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('admin.usuarios.index') }}" class="nav-item admin-nav {{ request()->routeIs('admin.usuarios.*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span>Usuarios y Roles</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('admin.catalogo') }}" class="nav-item admin-nav {{ request()->routeIs('admin.catalogo*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                            <span>Catálogo e Inventario</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('admin.auditoria') }}" class="nav-item admin-nav {{ request()->routeIs('admin.auditoria*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="18" y1="20" x2="18" y2="10"></line>
+                                <line x1="12" y1="20" x2="12" y2="4"></line>
+                                <line x1="6" y1="20" x2="6" y2="14"></line>
+                            </svg>
+                            <span>Reportes y Auditoría</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('admin.rma') }}" class="nav-item admin-nav {{ request()->routeIs('admin.rma*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                <path d="M9 12l2 2 4-4"></path>
+                            </svg>
+                            <span>Garantías y RMA</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('admin.compras') }}" class="nav-item admin-nav {{ request()->routeIs('admin.compras*') || request()->routeIs('admin.proveedores*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="9" cy="21" r="1"></circle>
+                                <circle cx="20" cy="21" r="1"></circle>
+                                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                            </svg>
+                            <span>Compras a Proveedores</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('admin.autorizaciones') }}" class="nav-item admin-nav {{ request()->routeIs('admin.autorizaciones*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 11l3 3L22 4"></path>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                            </svg>
+                            <span>Autorizaciones</span>
+                        </span>
                         @if (($sidebarAutPendientesCount ?? 0) > 0)
                             <span class="nav-counter">{{ $sidebarAutPendientesCount }}</span>
                         @endif
                     </a>
-                    <a href="{{ route('admin.auditoria') }}" class="nav-item {{ request()->routeIs('admin.auditoria*') ? 'active' : '' }}">Reportes y Auditoría</a>
-                    <a href="{{ route('admin.sop') }}" class="nav-item {{ request()->routeIs('admin.sop*') ? 'active' : '' }}">Manuales SOP</a>
+
+                    <a href="{{ route('admin.sop') }}" class="nav-item admin-nav {{ request()->routeIs('admin.sop*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                            </svg>
+                            <span>Manuales y Guías</span>
+                        </span>
+                    </a>
                 </nav>
             @elseif ($rolNombre === 'Asesor de Ventas')
                 <nav class="nav-group">
@@ -366,13 +449,22 @@
                         @csrf
                         <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
                     </form>
+                @elseif ($rolNombre === 'Administrador')
+                    <div class="online-indicator">
+                        <span class="online-dot" style="background-color: #25815F;"></span>
+                        <span style="color: #25815F;">Sistema en línea</span>
+                    </div>
+                    <div class="topbar-divider"></div>
+                    <span>{{ $fechaHoyTexto }}</span>
+                    <div class="topbar-divider"></div>
+                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
+                        @csrf
+                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
+                    </form>
                 @else
                     @if (isset($topbarTasaVigente) && $topbarTasaVigente)
-                        <span class="tc-pill" title="Tasa de cambio vigente de solo lectura (RN-09)">
+                        <span class="tc-pill" title="Tasa de cambio vigente de solo lectura">
                             USD Bs. {{ number_format((float) $topbarTasaVigente->tasa_usd, 2) }}
-                            @if ($rolNombre === 'Administrador')
-                                · USDT Bs. {{ number_format((float) $topbarTasaVigente->tasa_usdt, 2) }}
-                            @endif
                         </span>
                         <div class="topbar-divider"></div>
                     @endif

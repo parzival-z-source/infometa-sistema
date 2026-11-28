@@ -115,6 +115,29 @@ class EnsamblajeController extends Controller
                 $request->boolean('recepcion_verificada')
             );
         } catch (DomainException $e) {
+            $ordenActual = $orden->fresh(['cliente', 'detalles.producto']);
+            $esColision = str_contains($e->getMessage(), 'tomada por otro técnico')
+                || ($ordenActual !== null && $ordenActual->estado_tecnico !== 'Pendiente');
+
+            if ($esColision && $ordenActual !== null) {
+                $intervencionActiva = $this->ensamblajeService->obtenerIntervencionActiva($ordenActual);
+                $primerProd = $ordenActual->detalles->first()?->producto?->nombre;
+                $equipoTitulo = $primerProd
+                    ? ('PC Ensamblada · ' . \Illuminate\Support\Str::limit($primerProd, 28))
+                    : 'Ensamblaje de PC Personalizada';
+
+                return redirect()
+                    ->route('taller.dashboard')
+                    ->with('orden_no_disponible', [
+                        'codigo_ord' => $ordenActual->codigo_ord,
+                        'cliente' => $ordenActual->cliente?->nombre_razon_social ?? '—',
+                        'equipo' => $equipoTitulo,
+                        'tecnico_asignado' => $intervencionActiva?->tecnico?->nombre_completo ?? 'Otro técnico',
+                        'hora_inicio' => $intervencionActiva?->fecha_inicio?->format('H:i') ?? now()->format('H:i'),
+                        'estado_actual' => $ordenActual->estado_tecnico,
+                    ]);
+            }
+
             return redirect()
                 ->route('taller.ensamblajes.show', $orden->codigo_ord)
                 ->with('error', $e->getMessage());

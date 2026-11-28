@@ -17,6 +17,8 @@ use App\Models\Usuario;
 use App\Services\CajaService;
 use App\Services\EnsamblajeService;
 use App\Services\PreventaService;
+use App\Services\QrSvgService;
+use App\Services\ReparacionService;
 use App\Services\TasaCambioService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -27,7 +29,9 @@ class DashboardController extends Controller
     public function __construct(
         private readonly TasaCambioService $tasaCambioService,
         private readonly PreventaService $preventaService,
-        private readonly CajaService $cajaService
+        private readonly CajaService $cajaService,
+        private readonly EnsamblajeService $ensamblajeService,
+        private readonly QrSvgService $qrSvgService
     ) {}
 
     public function admin(): View
@@ -224,6 +228,11 @@ class DashboardController extends Controller
         $tipoFiltro = in_array($request->input('tipo'), ['ord', 'rep'], true)
             ? (string) $request->input('tipo')
             : 'todos';
+        $openQrCodigo = is_string($request->input('open_qr')) ? trim($request->input('open_qr')) : null;
+
+        $usuarioActual = Auth::user();
+        $tasaVigente = $this->tasaCambioService->obtenerTasaVigente();
+        $tasaUsd = $tasaVigente ? (float) $tasaVigente->tasa_usd : 0.0;
 
         // RN-04 estricto: solo ORD de Ensamblaje habilitadas por Caja (Anticipo Recibido o Pagada)
         $ordenesEnsamblaje = OrdenMaestra::with([
@@ -241,7 +250,7 @@ class DashboardController extends Controller
         $reparaciones = Reparacion::with([
             'cliente',
             'tecnico',
-            'presupuestos' => fn ($q) => $q->orderByDesc('version'),
+            'presupuestos' => fn ($q) => $q->with(['asesorDecision', 'detallesRepuestos.producto'])->orderByDesc('version'),
             'intervencionesTecnicas' => fn ($q) => $q->with('tecnico')->orderByDesc('id_intervencion'),
         ])
             ->whereNotIn('estado_tecnico', ['Anulada', 'Cancelada'])
@@ -267,13 +276,12 @@ class DashboardController extends Controller
             $tecnicoNombre = $intervencion?->tecnico?->nombre_completo ?? 'Sin asignar';
             $totalUnidades = (int) $ord->detalles->sum('cantidad');
 
-            // Construir título legible del armado
             $primerProd = $ord->detalles->first()?->producto?->nombre;
             $tituloArmado = $primerProd
                 ? ('PC Ensamblada · ' . \Illuminate\Support\Str::limit($primerProd, 28))
                 : 'Ensamblaje de PC Personalizada';
 
-            // Calcular progreso real basado en S/N registrados, fase y QA
+            // Progreso real basado en S/N registrados, fase y QA
             $seriesRequeridas = 0;
             foreach ($ord->detalles as $det) {
                 if ($det->producto?->requiere_serie) {
@@ -298,17 +306,89 @@ class DashboardController extends Controller
             $porcentajeAvance = max(12, min(98, (int) round(($ratioSeries * 45) + ($scoreFase * 35) + ($ratioQa * 20))));
 
             $seriesPorSku = $ord->unidadesSerializadas->groupBy('sku');
-            $piezasDetalle = $ord->detalles->map(function ($det) use ($seriesPorSku): array {
+            $estadoStockItem = $ord->estado_tecnico === 'Pendiente' ? 'Reservado' : 'Asignado';
+
+            $piezasDetalle = $ord->detalles->map(function ($det) use ($seriesPorSku, $estadoStockItem): array {
                 $seriesSku = $seriesPorSku->get($det->sku, collect())->pluck('numero_serie')->values()->all();
+                $prod = $det->producto;
+                $espec = trim((string) ($prod?->especificaciones ?? ''));
+                $marca = trim((string) ($prod?->marca ?? ''));
+                $modeloEspecificacion = $prod?->nombre ?? $det->sku;
+                if ($espec !== '') {
+                    $modeloEspecificacion .= ' — ' . \Illuminate\Support\Str::limit($espec, 60);
+                } elseif ($marca !== '') {
+                    $modeloEspecificacion .= ' (' . $marca . ')';
+                }
+
                 return [
+                    'categoria' => $prod?->categoria?->nombre ?? 'Componente',
                     'sku' => $det->sku,
-                    'nombre' => $det->producto?->nombre ?? $det->sku,
-                    'categoria' => $det->producto?->categoria?->nombre ?? 'Componente',
+                    'nombre' => $prod?->nombre ?? $det->sku,
+                    'especificaciones' => $modeloEspecificacion,
                     'cantidad' => (int) $det->cantidad,
-                    'requiere_serie' => (bool) ($det->producto?->requiere_serie ?? false),
+                    'estado_stock' => $estadoStockItem,
+                    'requiere_serie' => (bool) ($prod?->requiere_serie ?? false),
                     'series' => $seriesSku,
                 ];
             })->values()->all();
+
+            // QR firmado real para órdenes ORD en proceso del técnico asignado
+            $esMiOrden = $intervencion !== null && (int) $intervencion->id_tecnico === (int) $usuarioActual->id_usuario;
+            $qrSvg = null;
+            $qrUrl = null;
+            if ($esMiOrden && in_array($ord->estado_tecnico, ['En Ensamblaje', 'Instalación de Programas', 'Control de Calidad'], true)) {
+                $qrUrl = $this->ensamblajeService->generarUrlHandoffMovil($ord, $usuarioActual);
+                $qrSvg = $this->qrSvgService->generarSvg($qrUrl, 224);
+            }
+
+            // Reporte de calidad para órdenes Listas para Entrega
+            $totalOrdBs = round((float) $ord->total_usd * $tasaUsd, 2);
+            $saldoOrdBs = round((float) $ord->saldo_pendiente_usd * $tasaUsd, 2);
+            $abonadoOrdBs = max(0.0, round($totalOrdBs - $saldoOrdBs, 2));
+
+            $qaItemsLista = [];
+            foreach (EnsamblajeService::CHECKLIST_ITEMS as $clave => $etiqueta) {
+                $qaItemsLista[] = [
+                    'etiqueta' => $etiqueta,
+                    'aprobado' => isset($qaJson[$clave]) ? (bool) $qaJson[$clave] : ($ord->estado_tecnico === 'Lista para Entrega'),
+                ];
+            }
+
+            $reportePayload = [
+                'tipo' => 'ord',
+                'codigo' => $ord->codigo_ord,
+                'cliente' => $ord->cliente?->nombre_razon_social ?? '—',
+                'ingreso' => $ord->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                'egreso' => ($intervencion?->fecha_fin ?? $ord->updated_at)?->format('d/m/Y H:i') ?? '—',
+                'tecnico' => $tecnicoNombre,
+                'actividades' => trim((string) ($intervencion?->actividades_realizadas ?? '')) ?: 'Ensamblaje completo de hardware, configuración inicial y verificación térmica.',
+                'programas' => trim((string) ($intervencion?->programas_instalados ?? '')),
+                'observaciones' => trim((string) ($intervencion?->observaciones_cierre ?? '')) ?: 'Equipo ensamblado y verificado sin novedades pendientes.',
+                'financiero' => [
+                    'es_rep' => false,
+                    'estado' => $ord->estado_financiero,
+                    'total_bs' => number_format($totalOrdBs, 2, ',', '.'),
+                    'abonado_bs' => number_format($abonadoOrdBs, 2, ',', '.'),
+                    'saldo_bs' => number_format($saldoOrdBs, 2, ',', '.'),
+                    'saldo_num' => $saldoOrdBs,
+                ],
+                'componentes' => array_map(static fn (array $pz): array => [
+                    'cantidad' => $pz['cantidad'],
+                    'nombre' => $pz['nombre'],
+                    'sku' => $pz['sku'],
+                    'series' => $pz['series'],
+                ], $piezasDetalle),
+                'qa_estado' => $ord->estado_tecnico === 'Lista para Entrega'
+                    ? 'Lista para entrega (Pruebas superadas)'
+                    : $ord->estado_tecnico,
+                'qa_items' => $qaItemsLista,
+                'estados' => [
+                    'tecnico' => $ord->estado_tecnico,
+                    'financiero' => $ord->estado_financiero,
+                    'entrega' => $ord->estado_entrega,
+                ],
+                'url_show' => route('taller.ensamblajes.show', $ord->codigo_ord),
+            ];
 
             $card = [
                 'tipo' => 'ord',
@@ -324,8 +404,19 @@ class DashboardController extends Controller
                 'cliente' => $ord->cliente?->nombre_razon_social ?? '—',
                 'tecnico_nombre' => $tecnicoNombre,
                 'tecnico_iniciales' => $inicialesDe($tecnicoNombre),
+                'es_mi_orden' => $esMiOrden,
                 'porcentaje_avance' => $porcentajeAvance,
                 'url_show' => route('taller.ensamblajes.show', $ord->codigo_ord),
+                'url_iniciar' => route('taller.ensamblajes.iniciar', $ord->codigo_ord),
+                'qr_svg' => $qrSvg,
+                'qr_payload' => [
+                    'codigo' => $ord->codigo_ord,
+                    'tecnico' => $tecnicoNombre,
+                    'es_mi_orden' => $esMiOrden,
+                    'expires_in_seconds' => 1800,
+                    'url_show' => route('taller.ensamblajes.show', $ord->codigo_ord),
+                    'url_renovar' => route('taller.dashboard', ['tipo' => $tipoFiltro, 'open_qr' => $ord->codigo_ord]),
+                ],
                 'piezas_payload' => [
                     'codigo' => $ord->codigo_ord,
                     'titulo' => $tituloArmado,
@@ -333,9 +424,18 @@ class DashboardController extends Controller
                     'estado_tecnico' => $ord->estado_tecnico,
                     'estado_financiero' => $ord->estado_financiero,
                     'total_unidades' => $totalUnidades,
+                    'es_pendiente' => $ord->estado_tecnico === 'Pendiente',
                     'url_show' => route('taller.ensamblajes.show', $ord->codigo_ord),
+                    'url_iniciar' => route('taller.ensamblajes.iniciar', $ord->codigo_ord),
                     'piezas' => $piezasDetalle,
                 ],
+                'iniciar_payload' => [
+                    'tipo' => 'ord',
+                    'codigo' => $ord->codigo_ord,
+                    'tecnico' => $usuarioActual->nombre_completo,
+                    'url_post' => route('taller.ensamblajes.iniciar', $ord->codigo_ord),
+                ],
+                'reporte_payload' => $reportePayload,
             ];
 
             if ($ord->estado_tecnico === 'Pendiente') {
@@ -360,6 +460,7 @@ class DashboardController extends Controller
                 ?? 'Sin asignar';
 
             $ultimoPres = $rep->presupuestos->first();
+            $presAprobado = $rep->presupuestos->firstWhere('estado', 'Aprobado');
             $presBadgeTexto = 'En evaluación técnica';
             $presBadgeTipo = 'neutral';
 
@@ -379,6 +480,68 @@ class DashboardController extends Controller
                 }
             }
 
+            // Datos del reporte técnico y de calidad para REP
+            $resumenFinRep = $this->cajaService->obtenerResumenFinancieroRep($rep);
+            $repuestosUsados = [];
+            foreach ($rep->presupuestos->where('estado', 'Aprobado') as $presAp) {
+                foreach ($presAp->detallesRepuestos as $detRep) {
+                    $repuestosUsados[] = [
+                        'cantidad' => (int) $detRep->cantidad,
+                        'nombre' => $detRep->producto?->nombre ?? $detRep->sku,
+                        'sku' => $detRep->sku,
+                        'series' => $detRep->numero_serie_asignado ? [$detRep->numero_serie_asignado] : [],
+                    ];
+                }
+            }
+
+            $qaRepJson = is_array($intervencion?->checklist_calidad_json) ? $intervencion->checklist_calidad_json : [];
+            $qaRepItems = [];
+            foreach (ReparacionService::CHECKLIST_ITEMS_REP as $clave => $etiqueta) {
+                $qaRepItems[] = [
+                    'etiqueta' => $etiqueta,
+                    'aprobado' => isset($qaRepJson[$clave]) ? (bool) $qaRepJson[$clave] : ($rep->estado_tecnico === 'Lista para Entrega'),
+                ];
+            }
+
+            $reporteRepPayload = [
+                'tipo' => 'rep',
+                'codigo' => $rep->codigo_rep,
+                'cliente' => $rep->cliente?->nombre_razon_social ?? '—',
+                'ingreso' => $rep->fecha_ingreso?->format('d/m/Y H:i') ?? '—',
+                'egreso' => ($intervencion?->fecha_fin ?? $rep->updated_at)?->format('d/m/Y H:i') ?? '—',
+                'tecnico' => $tecnicoNombre,
+                'actividades' => trim((string) ($intervencion?->actividades_realizadas ?? $rep->diagnostico ?? '')) ?: 'Diagnóstico y revisión técnica registrada en taller.',
+                'programas' => trim((string) ($intervencion?->programas_instalados ?? '')),
+                'observaciones' => trim((string) ($intervencion?->observaciones_cierre ?? '')) ?: 'Servicio técnico finalizado y listo para entrega en mostrador.',
+                'financiero' => [
+                    'es_rep' => true,
+                    'es_sin_cargo' => (bool) $rep->es_sin_cargo,
+                    'estado' => $rep->es_sin_cargo ? 'Sin Cargo' : $rep->estado_financiero,
+                    'presupuesto_estado' => $presAprobado
+                        ? ('Aprobado (v' . $presAprobado->version . ')')
+                        : ($rep->es_sin_cargo ? 'Servicio sin cargo' : ($ultimoPres?->estado ?? 'Sin presupuesto con costo')),
+                    'fecha_autorizacion' => $presAprobado?->fecha_decision?->format('d/m/Y H:i') ?? '—',
+                    'asesor_responsable' => $presAprobado?->asesorDecision?->nombre_completo ?? '—',
+                    'total_bs' => number_format((float) ($resumenFinRep['total_bs'] ?? 0), 2, ',', '.'),
+                    'abonado_bs' => number_format((float) ($resumenFinRep['abonado_bs'] ?? 0), 2, ',', '.'),
+                    'saldo_bs' => number_format((float) ($resumenFinRep['saldo_bs'] ?? 0), 2, ',', '.'),
+                    'saldo_num' => (float) ($resumenFinRep['saldo_bs'] ?? 0),
+                ],
+                'componentes' => $repuestosUsados,
+                'qa_estado' => $rep->estado_tecnico === 'Lista para Entrega'
+                    ? 'Lista para entrega (Pruebas superadas)'
+                    : ($rep->estado_tecnico === 'Preparada para Devolución'
+                        ? 'Preparada para devolución al cliente'
+                        : $rep->estado_tecnico),
+                'qa_items' => $qaRepItems,
+                'estados' => [
+                    'tecnico' => $rep->estado_tecnico,
+                    'financiero' => $rep->es_sin_cargo ? 'Sin Cargo' : $rep->estado_financiero,
+                    'entrega' => $rep->estado_entrega,
+                ],
+                'url_show' => route('taller.reparaciones.show', $rep->codigo_rep),
+            ];
+
             $card = [
                 'tipo' => 'rep',
                 'ts' => $rep->fecha_ingreso?->timestamp ?? 0,
@@ -396,6 +559,13 @@ class DashboardController extends Controller
                 'tecnico_nombre' => $tecnicoNombre,
                 'tecnico_iniciales' => $inicialesDe($tecnicoNombre),
                 'url_show' => route('taller.reparaciones.show', $rep->codigo_rep),
+                'iniciar_payload' => [
+                    'tipo' => 'rep',
+                    'codigo' => $rep->codigo_rep,
+                    'tecnico' => $usuarioActual->nombre_completo,
+                    'url_post' => route('taller.reparaciones.aceptar', $rep->codigo_rep),
+                ],
+                'reporte_payload' => $reporteRepPayload,
             ];
 
             if ($rep->estado_tecnico === 'Pendiente de Diagnóstico') {
@@ -429,6 +599,7 @@ class DashboardController extends Controller
 
         return view('dashboards.taller', compact(
             'tipoFiltro',
+            'openQrCodigo',
             'ordenesHoy',
             'enProceso',
             'completadasHoy',

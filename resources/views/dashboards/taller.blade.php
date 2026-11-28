@@ -5,6 +5,10 @@
 @section('breadcrumb-current', 'Tablero de Órdenes')
 
 @section('content')
+    @php
+        $openQrConfigJson = json_encode($openQrCodigo, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+    @endphp
+
     <style>
         .tlr-page {
             display: flex;
@@ -79,20 +83,9 @@
             flex-shrink: 0;
         }
 
-        .tlr-kpi-icon.slate {
-            background-color: #F5F7FA;
-            color: #637085;
-        }
-
-        .tlr-kpi-icon.blue {
-            background-color: #EFF5FF;
-            color: #2563EB;
-        }
-
-        .tlr-kpi-icon.green {
-            background-color: #EAF8F0;
-            color: #15945C;
-        }
+        .tlr-kpi-icon.slate { background-color: #F5F7FA; color: #637085; }
+        .tlr-kpi-icon.blue { background-color: #EFF5FF; color: #2563EB; }
+        .tlr-kpi-icon.green { background-color: #EAF8F0; color: #15945C; }
 
         .tlr-kpi-name {
             font-size: 15px;
@@ -297,30 +290,11 @@
             white-space: nowrap;
         }
 
-        .tlr-badge.green {
-            background-color: #EAF8F0;
-            color: #157448;
-        }
-
-        .tlr-badge.gray {
-            background-color: #F3F4F6;
-            color: #4B5563;
-        }
-
-        .tlr-badge.blue {
-            background-color: #EFF5FF;
-            color: #2563EB;
-        }
-
-        .tlr-badge.amber {
-            background-color: #FEF9C3;
-            color: #854D0E;
-        }
-
-        .tlr-badge.red {
-            background-color: #FEF2F2;
-            color: #B91C1C;
-        }
+        .tlr-badge.green { background-color: #EAF8F0; color: #157448; }
+        .tlr-badge.gray { background-color: #F3F4F6; color: #4B5563; }
+        .tlr-badge.blue { background-color: #EFF5FF; color: #2563EB; }
+        .tlr-badge.amber { background-color: #FEF9C3; color: #854D0E; }
+        .tlr-badge.red { background-color: #FEF2F2; color: #B91C1C; }
 
         .tlr-card-heading {
             display: flex;
@@ -347,20 +321,9 @@
             font-weight: 600;
         }
 
-        .tlr-state-pill.gray {
-            background-color: #F1F5F9;
-            color: #475569;
-        }
-
-        .tlr-state-pill.blue {
-            background-color: #EFF5FF;
-            color: #2563EB;
-        }
-
-        .tlr-state-pill.green {
-            background-color: #EAF8F0;
-            color: #157448;
-        }
+        .tlr-state-pill.gray { background-color: #F1F5F9; color: #475569; }
+        .tlr-state-pill.blue { background-color: #EFF5FF; color: #2563EB; }
+        .tlr-state-pill.green { background-color: #EAF8F0; color: #157448; }
 
         .tlr-divider {
             height: 1px;
@@ -494,6 +457,7 @@
             background-color: #FFFFFF;
             border: 1px solid #DEE4EC;
             color: #172235;
+            font-family: var(--font-sans);
             font-size: 13.5px;
             font-weight: 600;
             text-decoration: none;
@@ -501,6 +465,7 @@
             align-items: center;
             justify-content: center;
             gap: 8px;
+            cursor: pointer;
             transition: background-color 0.15s ease, border-color 0.15s ease;
         }
 
@@ -516,6 +481,7 @@
             background-color: #2563EB;
             border: 1px solid #2563EB;
             color: #FFFFFF;
+            font-family: var(--font-sans);
             font-size: 13.5px;
             font-weight: 600;
             text-decoration: none;
@@ -523,6 +489,7 @@
             align-items: center;
             justify-content: center;
             gap: 8px;
+            cursor: pointer;
             transition: background-color 0.15s ease;
         }
 
@@ -540,29 +507,372 @@
             color: #637085;
         }
 
-        /* Modal Detalle de Piezas */
-        .tlr-modal-card {
+        /* === MODAL 1: DETALLE DE RESERVA === */
+        .mres-card {
             width: 100%;
-            max-width: 560px;
+            max-width: 960px;
             background-color: #FFFFFF;
-            border: 1px solid #E5E7EB;
             border-radius: 16px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+            display: flex;
+            flex-direction: column;
+            max-height: 90vh;
+            overflow: hidden;
+        }
+
+        .mres-head {
+            padding: 24px 28px 18px 28px;
+            border-bottom: 1px solid #DEE4EC;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .mres-title {
+            font-size: 22px;
+            font-weight: 700;
+            color: #172235;
+            margin: 0;
+            line-height: 1.25;
+        }
+
+        .mres-sub {
+            font-size: 14px;
+            color: #637085;
+            margin: 6px 0 0 0;
+        }
+
+        .mres-body {
+            padding: 22px 28px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .mres-table-wrap {
+            border: 1px solid #DEE4EC;
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+
+        .mres-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .mres-table thead tr {
+            background-color: #F5F7FA;
+            border-bottom: 1px solid #DEE4EC;
+        }
+
+        .mres-table th {
+            padding: 11px 14px;
+            text-align: left;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #637085;
+            white-space: nowrap;
+        }
+
+        .mres-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid #EEF2F6;
+            color: #172235;
+            vertical-align: middle;
+        }
+
+        .mres-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .mres-counter {
+            font-size: 11px;
+            font-weight: 600;
+            color: #475569;
+        }
+
+        .mres-footer {
+            padding: 18px 28px;
+            border-top: 1px solid #DEE4EC;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .mres-btn-start {
+            height: 40px;
+            padding: 0 18px;
+            border-radius: 8px;
+            border: none;
+            background-color: #637085;
+            color: #FFFFFF;
+            font-family: var(--font-sans);
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: not-allowed;
+            transition: background-color 0.15s ease;
+        }
+
+        .mres-btn-start.ready {
+            background-color: #2563EB;
+            cursor: pointer;
+        }
+
+        .mres-btn-start.ready:hover {
+            background-color: #1D4ED8;
+        }
+
+        /* === MODAL 2: CONFIRMAR INICIO DE TRABAJO === */
+        .minit-card {
+            width: 100%;
+            max-width: 480px;
+            background-color: #FFFFFF;
+            border: 1px solid #E5E8ED;
+            border-radius: 12px;
             padding: 24px;
             box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22);
             display: flex;
             flex-direction: column;
             gap: 16px;
-            max-height: 90vh;
+        }
+
+        /* === MODAL 3: ORDEN NO DISPONIBLE (CONCURRENCIA) === */
+        .mcol-card {
+            width: 100%;
+            max-width: 470px;
+            background-color: #FFFFFF;
+            border: 1px solid #DEE4EC;
+            border-radius: 16px;
+            padding: 28px;
+            box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .mcol-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .mcol-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 9999px;
+            background-color: #FEE2E2;
+            color: #DC2626;
+            font-size: 22px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .mcol-alert {
+            background-color: #FEF2F2;
+            border: 1px solid #FECACA;
+            border-radius: 10px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .mcol-detail {
+            background-color: #F8FAFC;
+            border: 1px solid #DEE4EC;
+            border-radius: 10px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 12.5px;
+        }
+
+        .mcol-detail-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        /* === MODAL 4: REGISTRO MÓVIL (QR) === */
+        .mqr-card {
+            width: 100%;
+            max-width: 620px;
+            background-color: #FFFFFF;
+            border: 1px solid #EAECF0;
+            border-radius: 16px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .mqr-body {
+            padding: 32px 32px 24px 32px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 14px;
+        }
+
+        .mqr-box {
+            width: 250px;
+            height: 250px;
+            border: 1px solid #E5E7EB;
+            border-radius: 12px;
+            background-color: #FFFFFF;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+        }
+
+        .mqr-box svg {
+            width: 224px;
+            height: 224px;
+            display: block;
+        }
+
+        .mqr-footer {
+            border-top: 1px solid #EAECF0;
+            padding: 20px 32px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        /* === MODAL 5: REPORTE TÉCNICO Y DE CALIDAD === */
+        .mrep-card {
+            width: 100%;
+            max-width: 680px;
+            background-color: #FFFFFF;
+            border: 1px solid #E4E8ED;
+            border-radius: 12px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            max-height: 92vh;
+        }
+
+        .mrep-head {
+            padding: 24px 28px;
+            border-bottom: 1px solid #E4E8ED;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 14px;
+        }
+
+        .mrep-body {
+            padding: 24px 28px;
             overflow-y: auto;
+            max-height: 75vh;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .mrep-section-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #202A38;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin: 0 0 8px 0;
+        }
+
+        .mrep-soft-box {
+            background-color: #F7F8FA;
+            border: 1px solid #E4E8ED;
+            border-radius: 10px;
+            padding: 14px 16px;
+            font-size: 13px;
+            color: #334155;
+            line-height: 1.5;
+        }
+
+        .mrep-footer {
+            padding: 20px 28px;
+            border-top: 1px solid #E4E8ED;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .tlr-close-x {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: none;
+            background-color: #F3F4F6;
+            color: #374151;
+            font-size: 18px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .tlr-close-x:hover {
+            background-color: #E5E7EB;
         }
 
         @media (max-width: 1100px) {
             .tlr-kanban {
                 grid-template-columns: 1fr;
             }
-
             .tlr-col {
                 min-height: auto;
+            }
+        }
+
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #modalReporteCalidad,
+            #modalReporteCalidad * {
+                visibility: visible;
+            }
+            #modalReporteCalidad {
+                position: fixed !important;
+                inset: 0 !important;
+                background: #FFFFFF !important;
+                padding: 0 !important;
+                display: block !important;
+            }
+            #modalReporteCalidad .mrep-card {
+                max-width: 100% !important;
+                max-height: none !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+            #modalReporteCalidad .mrep-body {
+                max-height: none !important;
+                overflow: visible !important;
+            }
+            #modalReporteCalidad .no-print-modal {
+                display: none !important;
             }
         }
     </style>
@@ -669,6 +979,7 @@
                         @if ($item['tipo'] === 'ord')
                             @php
                                 $piezasJson = json_encode($item['piezas_payload'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+                                $iniciarJson = json_encode($item['iniciar_payload'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
                             @endphp
                             <article class="tlr-card">
                                 <div class="tlr-card-top">
@@ -713,17 +1024,25 @@
                                     type="button"
                                     class="tlr-pieces-link"
                                     data-payload="{{ $piezasJson }}"
-                                    onclick="abrirModalPiezas(JSON.parse(this.dataset.payload))"
+                                    onclick="abrirModalReserva(JSON.parse(this.dataset.payload))"
                                 >
                                     <span>Ver detalle de piezas</span>
                                 </button>
 
-                                <a href="{{ $item['url_show'] }}" class="tlr-btn-outline">
+                                <button
+                                    type="button"
+                                    class="tlr-btn-outline"
+                                    data-payload="{{ $iniciarJson }}"
+                                    onclick="abrirModalConfirmarInicio(JSON.parse(this.dataset.payload))"
+                                >
                                     <span>Iniciar Ensamblaje</span>
                                     <span aria-hidden="true">→</span>
-                                </a>
+                                </button>
                             </article>
                         @else
+                            @php
+                                $iniciarRepJson = json_encode($item['iniciar_payload'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+                            @endphp
                             <article class="tlr-card">
                                 <div class="tlr-card-top">
                                     <span class="tlr-code">{{ $item['codigo'] }}</span>
@@ -754,10 +1073,15 @@
                                     </div>
                                 </div>
 
-                                <a href="{{ $item['url_show'] }}" class="tlr-btn-outline">
+                                <button
+                                    type="button"
+                                    class="tlr-btn-outline"
+                                    data-payload="{{ $iniciarRepJson }}"
+                                    onclick="abrirModalConfirmarInicio(JSON.parse(this.dataset.payload))"
+                                >
                                     <span>Iniciar Diagnóstico</span>
                                     <span aria-hidden="true">→</span>
-                                </a>
+                                </button>
                             </article>
                         @endif
                     @empty
@@ -781,6 +1105,7 @@
                         @if ($item['tipo'] === 'ord')
                             @php
                                 $piezasJson = json_encode($item['piezas_payload'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+                                $qrPayloadJson = json_encode($item['qr_payload'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
                             @endphp
                             <article class="tlr-card in-progress-ord">
                                 <div class="tlr-card-top">
@@ -836,7 +1161,7 @@
                                     type="button"
                                     class="tlr-pieces-link"
                                     data-payload="{{ $piezasJson }}"
-                                    onclick="abrirModalPiezas(JSON.parse(this.dataset.payload))"
+                                    onclick="abrirModalReserva(JSON.parse(this.dataset.payload))"
                                 >
                                     <span>Ver detalle de piezas</span>
                                 </button>
@@ -846,10 +1171,26 @@
                                     <span>A cargo de: <strong>{{ $item['tecnico_nombre'] }}</strong></span>
                                 </div>
 
-                                <a href="{{ $item['url_show'] }}" class="tlr-btn-primary">
+                                @if (! empty($item['qr_svg']))
+                                    <template id="qr-svg-{{ $item['codigo'] }}">{!! $item['qr_svg'] !!}</template>
+                                @endif
+
+                                <button
+                                    type="button"
+                                    class="tlr-btn-primary js-open-qr"
+                                    data-codigo="{{ $item['codigo'] }}"
+                                    data-payload="{{ $qrPayloadJson }}"
+                                    onclick="abrirModalQr(JSON.parse(this.dataset.payload))"
+                                >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                                        <path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"></path>
+                                    </svg>
                                     <span>Continuar Registro</span>
                                     <span aria-hidden="true">→</span>
-                                </a>
+                                </button>
                             </article>
                         @else
                             @php
@@ -924,6 +1265,7 @@
                     @forelse ($listasEntrega as $item)
                         @php
                             $finEsPendiente = in_array($item['estado_financiero'], ['Pendiente de Cobro', 'Anticipo Recibido'], true);
+                            $reporteJson = json_encode($item['reporte_payload'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
                         @endphp
                         <article class="tlr-card">
                             <div class="tlr-card-top">
@@ -969,10 +1311,15 @@
                                 <span>Realizado por: <strong>{{ $item['tecnico_nombre'] }}</strong></span>
                             </div>
 
-                            <a href="{{ $item['url_show'] }}" class="tlr-btn-outline">
+                            <button
+                                type="button"
+                                class="tlr-btn-outline"
+                                data-payload="{{ $reporteJson }}"
+                                onclick="abrirModalReporte(JSON.parse(this.dataset.payload))"
+                            >
                                 <span>Ver reporte</span>
                                 <span aria-hidden="true">→</span>
-                            </a>
+                            </button>
                         </article>
                     @empty
                         <div class="tlr-col-empty">Aún no hay órdenes listas para entrega.</div>
@@ -982,30 +1329,285 @@
         </section>
     </div>
 
-    {{-- Modal rápido: Detalle de piezas de orden ORD --}}
-    <div id="modalDetallePiezas" class="modal-backdrop" onclick="if (event.target === this) cerrarModalPiezas()">
-        <div class="tlr-modal-card" role="dialog" aria-modal="true" aria-labelledby="pzModalTitulo">
-            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-bottom: 1px solid #EEF2F6; padding-bottom: 14px;">
+    {{-- ===================================================================== --}}
+    {{-- MODAL 1: DETALLE DE RESERVA (ORD)                                     --}}
+    {{-- ===================================================================== --}}
+    <div id="modalDetalleReserva" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesTaller()">
+        <div class="mres-card" role="dialog" aria-modal="true" aria-labelledby="mresTitulo">
+            <div class="mres-head">
                 <div>
-                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                        <h2 id="pzModalTitulo" style="font-size: 17px; font-weight: 700; color: #172235; margin: 0;">Detalle de Piezas</h2>
-                        <span id="pzModalCodigo" class="tlr-badge blue" style="font-family: var(--font-mono);">ORD-000000</span>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <h2 id="mresTitulo" class="mres-title">Detalle de Reserva - ORD-000000</h2>
+                        <span id="mresBadgeFin" class="tlr-badge green">Habilitada por Caja - Pagada</span>
                     </div>
-                    <p id="pzModalSub" style="font-size: 12.5px; color: #637085; margin: 4px 0 0 0;">—</p>
+                    <p id="mresSub" class="mres-sub">Cliente: — | Producto: —</p>
                 </div>
-                <button
-                    type="button"
-                    onclick="cerrarModalPiezas()"
-                    aria-label="Cerrar"
-                    style="width: 30px; height: 30px; border-radius: 8px; border: none; background: #F3F4F6; color: #374151; font-size: 18px; cursor: pointer;"
-                >×</button>
+                <button type="button" class="tlr-close-x" onclick="cerrarModalesTaller()" aria-label="Cerrar">×</button>
             </div>
 
-            <div id="pzListaContenedor" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            <div class="mres-body">
+                <div class="mres-table-wrap">
+                    <table class="mres-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 84px; text-align: center;">Recepción</th>
+                                <th>Componente</th>
+                                <th>SKU</th>
+                                <th>Modelo / Especificación</th>
+                                <th>Estado</th>
+                                <th style="text-align: center;">Cant.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mresTablaBody"></tbody>
+                    </table>
+                </div>
 
-            <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; border-top: 1px solid #EEF2F6; padding-top: 14px;">
-                <button type="button" class="btn btn-secondary" onclick="cerrarModalPiezas()">Cerrar</button>
-                <a id="pzBtnAbrirOrden" href="#" class="btn btn-primary" style="background: #2563EB; border-color: #2563EB;">Ir a la orden →</a>
+                <div id="mresContador" class="mres-counter">Componentes recibidos: 0 de 0</div>
+            </div>
+
+            <div class="mres-footer">
+                <span style="font-size: 12px; color: #637085;">
+                    Verifica físicamente estos componentes en almacén antes de iniciar.
+                </span>
+                <div style="display: inline-flex; align-items: center; gap: 10px;">
+                    <button type="button" class="btn btn-secondary" style="border-color: #DEE4EC;" onclick="cerrarModalesTaller()">Cerrar</button>
+                    <button type="button" id="mresBtnIniciar" class="mres-btn-start" disabled>Iniciar Ensamblaje</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ===================================================================== --}}
+    {{-- MODAL 2: CONFIRMAR INICIO DE TRABAJO (ORD / REP)                      --}}
+    {{-- ===================================================================== --}}
+    <div id="modalConfirmarInicio" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesTaller()">
+        <div class="minit-card" role="dialog" aria-modal="true" aria-labelledby="minitTitulo">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+                <h2 id="minitTitulo" style="font-size: 19px; font-weight: 700; color: #172235; margin: 0;">¿Iniciar orden?</h2>
+                <button type="button" class="tlr-close-x" onclick="cerrarModalesTaller()" aria-label="Cerrar">×</button>
+            </div>
+
+            <p id="minitDesc" style="font-size: 13.5px; color: #475569; line-height: 1.55; margin: 0;">—</p>
+
+            <form id="formConfirmarInicio" method="POST" action="" style="display: flex; flex-direction: column; gap: 16px;">
+                @csrf
+                <input type="hidden" id="minitRecepcionInput" name="recepcion_verificada" value="1" />
+
+                <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 4px;">
+                    <button
+                        type="button"
+                        onclick="cerrarModalesTaller()"
+                        style="height: 40px; padding: 0 16px; border-radius: 8px; border: none; background: #F2F4F7; color: #344054; font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; cursor: pointer;"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        id="minitBtnSubmit"
+                        style="height: 40px; padding: 0 18px; border-radius: 8px; border: none; background: #2563EB; color: #FFFFFF; font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; cursor: pointer;"
+                    >
+                        Sí, Iniciar Trabajo
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- ===================================================================== --}}
+    {{-- MODAL 3: ORDEN NO DISPONIBLE (COLISIÓN DE CONCURRENCIA)               --}}
+    {{-- ===================================================================== --}}
+    @if (session('orden_no_disponible'))
+        @php
+            $colision = session('orden_no_disponible');
+        @endphp
+        <div id="modalOrdenNoDisponible" class="modal-backdrop open" onclick="if (event.target === this) this.classList.remove('open')">
+            <div class="mcol-card" role="dialog" aria-modal="true" aria-labelledby="mcolTitulo">
+                <div class="mcol-head">
+                    <div style="display: flex; align-items: flex-start; gap: 12px;">
+                        <span class="mcol-icon" aria-hidden="true">!</span>
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <h2 id="mcolTitulo" style="font-size: 17px; font-weight: 700; color: #172235; margin: 0;">Orden No Disponible</h2>
+                                <span style="padding: 3px 8px; border-radius: 6px; background: #F1F5F9; color: #334155; font-family: var(--font-mono); font-size: 11.5px; font-weight: 700;">
+                                    {{ $colision['codigo_ord'] ?? 'ORD' }}
+                                </span>
+                            </div>
+                            <p style="font-size: 12px; color: #637085; margin: 3px 0 0 0;">Control de concurrencia en tiempo real</p>
+                        </div>
+                    </div>
+                    <button type="button" class="tlr-close-x" onclick="document.getElementById('modalOrdenNoDisponible').classList.remove('open')" aria-label="Cerrar">×</button>
+                </div>
+
+                <div class="mcol-alert">
+                    <div style="font-size: 13px; font-weight: 700; color: #991B1B;">
+                        Error: Esta orden acaba de ser tomada por otro técnico
+                    </div>
+                    <div style="font-size: 12px; color: #7F1D1D; line-height: 1.45;">
+                        El sistema bloqueó la asignación duplicada para evitar conflictos de ensamblaje sobre el mismo equipo.
+                    </div>
+                </div>
+
+                <div class="mcol-detail">
+                    <div class="mcol-detail-row">
+                        <span style="color: #637085;">Orden y Cliente</span>
+                        <strong style="color: #172235; text-align: right;">
+                            {{ $colision['equipo'] ?? '' }} · {{ $colision['cliente'] ?? '—' }}
+                        </strong>
+                    </div>
+                    <div class="mcol-detail-row">
+                        <span style="color: #637085;">Asignada a</span>
+                        <strong style="color: #172235;">{{ $colision['tecnico_asignado'] ?? 'Otro técnico' }}</strong>
+                    </div>
+                    <div class="mcol-detail-row">
+                        <span style="color: #637085;">Estado actual</span>
+                        <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: #EFF6FF; color: #1D4ED8; font-size: 11.5px; font-weight: 600;">
+                            <span style="width: 6px; height: 6px; border-radius: 50%; background: #1D4ED8;"></span>
+                            <span>{{ $colision['estado_actual'] ?? 'En Ensamblaje' }} · {{ $colision['hora_inicio'] ?? now()->format('H:i') }}</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end;">
+                    <button
+                        type="button"
+                        onclick="window.location.reload()"
+                        style="height: 40px; padding: 0 18px; border-radius: 8px; border: none; background: #2563EB; color: #FFFFFF; font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; cursor: pointer;"
+                    >
+                        Actualizar Tablero
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- ===================================================================== --}}
+    {{-- MODAL 4: INICIAR REGISTRO EN DISPOSITIVO MÓVIL (QR)                   --}}
+    {{-- ===================================================================== --}}
+    <div id="modalQrMovil" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesTaller()">
+        <div class="mqr-card" role="dialog" aria-modal="true" aria-labelledby="mqrTitulo">
+            <div class="mqr-body">
+                <div style="width: 100%; display: flex; justify-content: flex-end; margin-bottom: -10px;">
+                    <button type="button" class="tlr-close-x" onclick="cerrarModalesTaller()" aria-label="Cerrar">×</button>
+                </div>
+
+                <h2 id="mqrTitulo" style="font-size: 22px; font-weight: 700; color: #182230; margin: 0;">
+                    Iniciar Registro en Dispositivo Móvil — ORD-000000
+                </h2>
+
+                <p id="mqrSub" style="font-size: 15px; color: #667085; line-height: 1.5; margin: 0; max-width: 480px;">
+                    Escanea este código QR con tu celular o tablet para abrir el escáner de componentes.
+                </p>
+
+                <div id="mqrSvgContainer" class="mqr-box"></div>
+
+                <div id="mqrNotaAzul" style="font-size: 14px; font-weight: 500; color: #1764D9;">
+                    Código temporal. Acceso exclusivo para el técnico autorizado.
+                </div>
+
+                <div id="mqrCountdown" style="font-size: 14px; font-weight: 500; color: #182230;">
+                    Expira en 30:00 · Técnico: —
+                </div>
+            </div>
+
+            <div class="mqr-footer">
+                <button
+                    type="button"
+                    onclick="cerrarModalesTaller()"
+                    style="height: 42px; padding: 0 18px; border-radius: 8px; border: none; background: #F2F4F7; color: #182230; font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; cursor: pointer;"
+                >
+                    Cerrar
+                </button>
+                <a
+                    id="mqrBtnAbrirEquipo"
+                    href="#"
+                    style="height: 42px; padding: 0 18px; border-radius: 8px; border: 1px solid #D1D5DB; background: #FFFFFF; color: #182230; font-size: 13.5px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center;"
+                >
+                    Abrir en este equipo
+                </a>
+                <a
+                    id="mqrBtnRenovar"
+                    href="#"
+                    style="height: 42px; padding: 0 18px; border-radius: 8px; border: none; background: #2563EB; color: #FFFFFF; font-size: 13.5px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center;"
+                >
+                    Renovar QR
+                </a>
+            </div>
+        </div>
+    </div>
+
+    {{-- ===================================================================== --}}
+    {{-- MODAL 5: REPORTE TÉCNICO Y DE CALIDAD                                 --}}
+    {{-- ===================================================================== --}}
+    <div id="modalReporteCalidad" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesTaller()">
+        <div class="mrep-card" role="dialog" aria-modal="true" aria-labelledby="mrepTitulo">
+            <div class="mrep-head">
+                <div>
+                    <h2 id="mrepTitulo" style="font-size: 20px; font-weight: 700; color: #202A38; margin: 0;">
+                        Reporte Técnico y de Calidad
+                    </h2>
+                    <p id="mrepSub" style="font-size: 13.5px; color: #596575; margin: 5px 0 0 0;">
+                        Cliente: — | Ingreso: — | Finalización Técnica: —
+                    </p>
+                </div>
+                <button type="button" class="tlr-close-x no-print-modal" onclick="cerrarModalesTaller()" aria-label="Cerrar">×</button>
+            </div>
+
+            <div class="mrep-body">
+                {{-- 1. Resumen de Intervención --}}
+                <div>
+                    <h3 class="mrep-section-title">Resumen de Intervención</h3>
+                    <div id="mrepActividades" class="mrep-soft-box">—</div>
+                </div>
+
+                {{-- 2. Autorización del Presupuesto / Situación Financiera --}}
+                <div>
+                    <h3 id="mrepFinTitulo" class="mrep-section-title">Autorización del Presupuesto</h3>
+                    <div id="mrepFinBox" class="mrep-soft-box"></div>
+                </div>
+
+                {{-- 3. Repuestos Utilizados / Componentes Instalados --}}
+                <div>
+                    <h3 id="mrepCompTitulo" class="mrep-section-title">Componentes Instalados</h3>
+                    <div id="mrepCompBox" class="mrep-soft-box" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+
+                {{-- 4. Pruebas de Control de Calidad --}}
+                <div>
+                    <h3 class="mrep-section-title">Pruebas de Control de Calidad</h3>
+                    <div class="mrep-soft-box" style="display: flex; flex-direction: column; gap: 10px;">
+                        <div id="mrepQaEstado" style="font-weight: 700; color: #25804A;">
+                            Estado: Lista para entrega (Pruebas superadas)
+                        </div>
+                        <div id="mrepQaLista" style="display: flex; flex-direction: column; gap: 6px;"></div>
+                    </div>
+                </div>
+
+                {{-- 5. Nota del técnico --}}
+                <div>
+                    <h3 class="mrep-section-title">Nota del técnico</h3>
+                    <div id="mrepNotaTecnico" class="mrep-soft-box">—</div>
+                </div>
+            </div>
+
+            <div class="mrep-footer">
+                <div id="mrepEstadosBar" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+
+                <div class="no-print-modal" style="display: inline-flex; align-items: center; gap: 10px;">
+                    <button
+                        type="button"
+                        onclick="cerrarModalesTaller()"
+                        style="height: 40px; padding: 0 16px; border-radius: 8px; border: none; background: #F3F4F6; color: #374151; font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; cursor: pointer;"
+                    >
+                        Cerrar
+                    </button>
+                    <button
+                        type="button"
+                        onclick="window.print()"
+                        style="height: 40px; padding: 0 18px; border-radius: 8px; border: none; background: #2463D4; color: #FFFFFF; font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; cursor: pointer;"
+                    >
+                        Exportar PDF
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1013,60 +1615,361 @@
 
 @push('scripts')
 <script>
-    function abrirModalPiezas(data) {
-        document.getElementById('pzModalCodigo').textContent = data.codigo;
-        document.getElementById('pzModalSub').textContent =
-            'Cliente: ' + data.cliente + ' · ' + data.total_unidades + ' unidades · ' + data.estado_tecnico;
-        document.getElementById('pzBtnAbrirOrden').href = data.url_show;
+    (function () {
+        const AUTO_OPEN_QR = {!! $openQrConfigJson !!};
+        const TECNICO_ACTUAL = @php echo json_encode(Auth::user()->nombre_completo ?? 'Técnico', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); @endphp;
 
-        const cont = document.getElementById('pzListaContenedor');
-        cont.innerHTML = '';
+        let reservaActual = null;
+        let qrTimerId = null;
 
-        (data.piezas || []).forEach(function (pz) {
-            const row = document.createElement('div');
-            row.style.cssText = 'border: 1px solid #E5E9EF; border-radius: 10px; padding: 12px 14px; background: #FAFBFD; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;';
+        function detenerTimerQr() {
+            if (qrTimerId !== null) {
+                clearInterval(qrTimerId);
+                qrTimerId = null;
+            }
+        }
 
-            const left = document.createElement('div');
-            left.style.minWidth = '0';
+        window.cerrarModalesTaller = function () {
+            detenerTimerQr();
+            document.getElementById('modalDetalleReserva').classList.remove('open');
+            document.getElementById('modalConfirmarInicio').classList.remove('open');
+            document.getElementById('modalQrMovil').classList.remove('open');
+            document.getElementById('modalReporteCalidad').classList.remove('open');
+        };
 
-            const name = document.createElement('div');
-            name.style.cssText = 'font-size: 13.5px; font-weight: 600; color: #172235;';
-            name.textContent = pz.cantidad + 'x ' + pz.nombre;
+        /* === MODAL 1: DETALLE DE RESERVA === */
+        window.abrirModalReserva = function (data) {
+            window.cerrarModalesTaller();
+            reservaActual = data;
 
-            const meta = document.createElement('div');
-            meta.style.cssText = 'font-size: 11.5px; color: #637085; margin-top: 2px;';
-            meta.textContent = pz.categoria + ' · ' + pz.sku;
+            document.getElementById('mresTitulo').textContent = 'Detalle de Reserva - ' + data.codigo;
+            document.getElementById('mresBadgeFin').textContent = 'Habilitada por Caja - ' + data.estado_financiero;
+            document.getElementById('mresSub').textContent = 'Cliente: ' + data.cliente + ' | Producto: ' + data.titulo;
 
-            left.appendChild(name);
-            left.appendChild(meta);
+            const tbody = document.getElementById('mresTablaBody');
+            tbody.innerHTML = '';
 
-            if (pz.series && pz.series.length > 0) {
-                const sn = document.createElement('div');
-                sn.style.cssText = 'font-size: 11px; color: #157448; font-weight: 600; margin-top: 4px; font-family: var(--font-mono);';
-                sn.textContent = 'S/N: ' + pz.series.join(', ');
-                left.appendChild(sn);
+            const piezas = data.piezas || [];
+            const esPendiente = !!data.es_pendiente;
+
+            piezas.forEach(function (pz, idx) {
+                const tr = document.createElement('tr');
+
+                const tdChk = document.createElement('td');
+                tdChk.style.textAlign = 'center';
+                const chk = document.createElement('input');
+                chk.type = 'checkbox';
+                chk.className = 'mres-chk-item';
+                chk.style.cssText = 'width: 17px; height: 17px; accent-color: #2563EB; cursor: pointer;';
+                chk.checked = !esPendiente;
+                chk.disabled = !esPendiente;
+                chk.setAttribute('aria-label', 'Verificar ' + pz.nombre);
+                chk.addEventListener('change', actualizarContadorReserva);
+                tdChk.appendChild(chk);
+
+                const tdCat = document.createElement('td');
+                tdCat.style.fontWeight = '600';
+                tdCat.textContent = pz.categoria || 'Componente';
+
+                const tdSku = document.createElement('td');
+                tdSku.className = 'code-mono';
+                tdSku.style.fontSize = '12px';
+                tdSku.textContent = pz.sku;
+
+                const tdEsp = document.createElement('td');
+                tdEsp.textContent = pz.especificaciones || pz.nombre;
+
+                const tdEst = document.createElement('td');
+                const badge = document.createElement('span');
+                badge.className = 'tlr-badge green';
+                badge.textContent = pz.estado_stock || (esPendiente ? 'Reservado' : 'Asignado');
+                tdEst.appendChild(badge);
+
+                const tdCant = document.createElement('td');
+                tdCant.style.cssText = 'text-align: center; font-weight: 700;';
+                tdCant.textContent = String(pz.cantidad);
+
+                tr.appendChild(tdChk);
+                tr.appendChild(tdCat);
+                tr.appendChild(tdSku);
+                tr.appendChild(tdEsp);
+                tr.appendChild(tdEst);
+                tr.appendChild(tdCant);
+                tbody.appendChild(tr);
+            });
+
+            const btnIniciar = document.getElementById('mresBtnIniciar');
+            if (esPendiente) {
+                btnIniciar.style.display = 'inline-flex';
+                btnIniciar.style.alignItems = 'center';
+            } else {
+                btnIniciar.style.display = 'none';
             }
 
-            const badge = document.createElement('span');
-            badge.className = 'tlr-badge ' + (pz.requiere_serie ? 'blue' : 'gray');
-            badge.textContent = pz.requiere_serie
-                ? ('Serializado (' + (pz.series ? pz.series.length : 0) + '/' + pz.cantidad + ')')
-                : 'Estándar';
+            actualizarContadorReserva();
+            document.getElementById('modalDetalleReserva').classList.add('open');
+        };
 
-            row.appendChild(left);
-            row.appendChild(badge);
-            cont.appendChild(row);
+        function actualizarContadorReserva() {
+            const checks = Array.from(document.querySelectorAll('#mresTablaBody .mres-chk-item'));
+            const total = checks.length;
+            const marcados = checks.filter(function (c) { return c.checked; }).length;
+            document.getElementById('mresContador').textContent = 'Componentes recibidos: ' + marcados + ' de ' + total;
+
+            const btnIniciar = document.getElementById('mresBtnIniciar');
+            const todosMarcados = total > 0 && marcados === total;
+            btnIniciar.disabled = !todosMarcados;
+            btnIniciar.classList.toggle('ready', todosMarcados);
+        }
+
+        document.getElementById('mresBtnIniciar').addEventListener('click', function () {
+            if (!reservaActual || this.disabled) return;
+            const payload = {
+                tipo: 'ord',
+                codigo: reservaActual.codigo,
+                tecnico: TECNICO_ACTUAL,
+                url_post: reservaActual.url_iniciar,
+            };
+            window.abrirModalConfirmarInicio(payload);
         });
 
-        document.getElementById('modalDetallePiezas').classList.add('open');
-    }
+        /* === MODAL 2: CONFIRMAR INICIO DE TRABAJO === */
+        window.abrirModalConfirmarInicio = function (data) {
+            window.cerrarModalesTaller();
 
-    function cerrarModalPiezas() {
-        document.getElementById('modalDetallePiezas').classList.remove('open');
-    }
+            const titulo = document.getElementById('minitTitulo');
+            const desc = document.getElementById('minitDesc');
+            const form = document.getElementById('formConfirmarInicio');
+            const inpRec = document.getElementById('minitRecepcionInput');
+            const btnSub = document.getElementById('minitBtnSubmit');
 
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') cerrarModalPiezas();
-    });
+            btnSub.disabled = false;
+            btnSub.textContent = 'Sí, Iniciar Trabajo';
+            form.action = data.url_post;
+
+            if (data.tipo === 'ord') {
+                titulo.textContent = '¿Iniciar ' + data.codigo + '?';
+                desc.textContent =
+                    'Al iniciar, esta orden pasará al estado En Ensamblaje, quedará asignada a ' +
+                    data.tecnico +
+                    ' y se generará el código QR para el registro móvil.';
+                inpRec.disabled = false;
+                inpRec.value = '1';
+            } else {
+                titulo.textContent = '¿Iniciar diagnóstico de ' + data.codigo + '?';
+                desc.textContent =
+                    'Al iniciar, esta orden pasará al estado En Diagnóstico y quedará asignada a ' +
+                    data.tecnico + '.';
+                inpRec.disabled = true;
+            }
+
+            document.getElementById('modalConfirmarInicio').classList.add('open');
+        };
+
+        document.getElementById('formConfirmarInicio').addEventListener('submit', function () {
+            const btnSub = document.getElementById('minitBtnSubmit');
+            btnSub.disabled = true;
+            btnSub.textContent = 'Iniciando...';
+        });
+
+        /* === MODAL 4: REGISTRO EN DISPOSITIVO MÓVIL (QR) === */
+        window.abrirModalQr = function (data) {
+            window.cerrarModalesTaller();
+
+            document.getElementById('mqrTitulo').textContent = 'Iniciar Registro en Dispositivo Móvil — ' + data.codigo;
+            document.getElementById('mqrSub').textContent =
+                'Escanea este código QR con tu celular o tablet para abrir el escáner de componentes de la ' + data.codigo + '.';
+
+            const svgCont = document.getElementById('mqrSvgContainer');
+            svgCont.innerHTML = '';
+
+            const tpl = document.getElementById('qr-svg-' + data.codigo);
+            const countdownEl = document.getElementById('mqrCountdown');
+            const btnRenovar = document.getElementById('mqrBtnRenovar');
+
+            if (data.es_mi_orden && tpl) {
+                svgCont.appendChild(tpl.content.cloneNode(true));
+                btnRenovar.style.display = 'inline-flex';
+                btnRenovar.href = data.url_renovar;
+
+                let segundos = Number(data.expires_in_seconds || 1800);
+                function pintarTiempo() {
+                    const m = String(Math.floor(segundos / 60)).padStart(2, '0');
+                    const s = String(segundos % 60).padStart(2, '0');
+                    countdownEl.textContent = segundos > 0
+                        ? ('Expira en ' + m + ':' + s + ' · Técnico: ' + data.tecnico)
+                        : ('Código expirado · Pulsa Renovar QR · Técnico: ' + data.tecnico);
+                }
+                pintarTiempo();
+                qrTimerId = setInterval(function () {
+                    if (segundos > 0) {
+                        segundos--;
+                        pintarTiempo();
+                    } else {
+                        detenerTimerQr();
+                    }
+                }, 1000);
+            } else {
+                const msg = document.createElement('div');
+                msg.style.cssText = 'font-size: 12.5px; color: #637085; padding: 12px; line-height: 1.5;';
+                msg.textContent = 'El código QR móvil está habilitado exclusivamente para el técnico asignado (' + data.tecnico + '). Puedes consultar la orden en este equipo.';
+                svgCont.appendChild(msg);
+                btnRenovar.style.display = 'none';
+                countdownEl.textContent = 'Técnico asignado: ' + data.tecnico;
+            }
+
+            document.getElementById('mqrBtnAbrirEquipo').href = data.url_show;
+            document.getElementById('modalQrMovil').classList.add('open');
+        };
+
+        /* === MODAL 5: REPORTE TÉCNICO Y DE CALIDAD === */
+        window.abrirModalReporte = function (data) {
+            window.cerrarModalesTaller();
+
+            document.getElementById('mrepTitulo').textContent = 'Reporte Técnico y de Calidad - ' + data.codigo;
+            document.getElementById('mrepSub').textContent =
+                'Cliente: ' + data.cliente + ' | Ingreso: ' + data.ingreso + ' | Finalización Técnica: ' + data.egreso;
+
+            const actEl = document.getElementById('mrepActividades');
+            actEl.textContent = data.actividades + (data.programas ? (' — Programas instalados: ' + data.programas) : '');
+
+            // Bloque financiero / presupuesto
+            const fin = data.financiero || {};
+            document.getElementById('mrepFinTitulo').textContent = fin.es_rep
+                ? 'Autorización del Presupuesto'
+                : 'Resumen Financiero de la Orden';
+
+            const finBox = document.getElementById('mrepFinBox');
+            finBox.innerHTML = '';
+
+            function addFinRow(label, val, strong) {
+                const r = document.createElement('div');
+                r.style.cssText = 'display: flex; justify-content: space-between; gap: 12px; padding: 3px 0;';
+                const l = document.createElement('span');
+                l.style.color = '#637085';
+                l.textContent = label;
+                const v = document.createElement('span');
+                v.style.fontWeight = strong ? '700' : '600';
+                v.style.color = '#172235';
+                v.textContent = val;
+                r.appendChild(l);
+                r.appendChild(v);
+                finBox.appendChild(r);
+            }
+
+            if (fin.es_rep) {
+                addFinRow('Estado del presupuesto', fin.presupuesto_estado || '—', true);
+                addFinRow('Fecha de autorización', fin.fecha_autorizacion || '—', false);
+                addFinRow('Asesor responsable', fin.asesor_responsable || '—', false);
+                addFinRow('Importe total', 'Bs. ' + (fin.total_bs || '0,00'), true);
+                addFinRow('Abonos registrados', 'Bs. ' + (fin.abonado_bs || '0,00'), false);
+                addFinRow('Saldo pendiente', 'Bs. ' + (fin.saldo_bs || '0,00'), true);
+            } else {
+                addFinRow('Estado financiero', fin.estado || '—', true);
+                addFinRow('Importe total', 'Bs. ' + (fin.total_bs || '0,00'), true);
+                addFinRow('Abonos registrados', 'Bs. ' + (fin.abonado_bs || '0,00'), false);
+                addFinRow('Saldo pendiente', 'Bs. ' + (fin.saldo_bs || '0,00'), true);
+            }
+
+            // Repuestos / Componentes
+            document.getElementById('mrepCompTitulo').textContent = data.tipo === 'rep'
+                ? 'Repuestos Utilizados'
+                : 'Componentes Instalados';
+
+            const compBox = document.getElementById('mrepCompBox');
+            compBox.innerHTML = '';
+            const comps = data.componentes || [];
+
+            if (comps.length === 0) {
+                const empty = document.createElement('div');
+                empty.style.color = '#637085';
+                empty.textContent = 'No se utilizaron repuestos físicos adicionales en esta intervención.';
+                compBox.appendChild(empty);
+            } else {
+                comps.forEach(function (c) {
+                    const row = document.createElement('div');
+                    row.style.cssText = 'display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid #E5E9EF;';
+
+                    const left = document.createElement('div');
+                    const n = document.createElement('div');
+                    n.style.cssText = 'font-weight: 600; color: #172235;';
+                    n.textContent = c.cantidad + 'x ' + c.nombre;
+                    const s = document.createElement('div');
+                    s.className = 'code-mono';
+                    s.style.cssText = 'font-size: 11px; color: #637085;';
+                    s.textContent = 'SKU: ' + c.sku + (c.series && c.series.length ? (' · S/N: ' + c.series.join(', ')) : '');
+                    left.appendChild(n);
+                    left.appendChild(s);
+
+                    row.appendChild(left);
+                    compBox.appendChild(row);
+                });
+                if (compBox.lastElementChild) {
+                    compBox.lastElementChild.style.borderBottom = 'none';
+                    compBox.lastElementChild.style.paddingBottom = '0';
+                }
+            }
+
+            // Control de calidad
+            document.getElementById('mrepQaEstado').textContent = 'Estado: ' + (data.qa_estado || 'Lista para entrega (Pruebas superadas)');
+            const qaLista = document.getElementById('mrepQaLista');
+            qaLista.innerHTML = '';
+            (data.qa_items || []).forEach(function (qi) {
+                const line = document.createElement('div');
+                line.style.cssText = 'display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #1F2937;';
+                const ic = document.createElement('span');
+                ic.style.cssText = 'font-weight: 700; color: ' + (qi.aprobado ? '#25804A' : '#9CA3AF') + ';';
+                ic.textContent = qi.aprobado ? '✓' : '○';
+                const tx = document.createElement('span');
+                tx.textContent = qi.etiqueta;
+                line.appendChild(ic);
+                line.appendChild(tx);
+                qaLista.appendChild(line);
+            });
+
+            // Nota del técnico
+            document.getElementById('mrepNotaTecnico').textContent = data.observaciones || '—';
+
+            // 3 Estados independientes en el footer
+            const estadosBar = document.getElementById('mrepEstadosBar');
+            estadosBar.innerHTML = '';
+            const est = data.estados || {};
+
+            function addEstadoPill(texto, clase) {
+                const sp = document.createElement('span');
+                sp.className = 'tlr-badge ' + clase;
+                sp.textContent = texto;
+                estadosBar.appendChild(sp);
+            }
+
+            addEstadoPill('Técnico: ' + (est.tecnico || '—'), 'green');
+            addEstadoPill(
+                'Financiero: ' + (est.financiero || '—'),
+                (est.financiero === 'Pagada' || est.financiero === 'Sin Cargo') ? 'green' : 'amber'
+            );
+            addEstadoPill(
+                'Entrega: ' + (est.entrega || 'Pendiente'),
+                est.entrega === 'Entregada' ? 'green' : 'gray'
+            );
+
+            document.getElementById('modalReporteCalidad').classList.add('open');
+        };
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                window.cerrarModalesTaller();
+                const mcol = document.getElementById('modalOrdenNoDisponible');
+                if (mcol) mcol.classList.remove('open');
+            }
+        });
+
+        // Si el técnico pulsó "Renovar QR", reabrir automáticamente el Modal 4 con el QR recién firmado
+        if (AUTO_OPEN_QR) {
+            const btnQr = document.querySelector('.js-open-qr[data-codigo="' + AUTO_OPEN_QR + '"]');
+            if (btnQr && btnQr.dataset.payload) {
+                window.abrirModalQr(JSON.parse(btnQr.dataset.payload));
+            }
+        }
+    })();
 </script>
 @endpush

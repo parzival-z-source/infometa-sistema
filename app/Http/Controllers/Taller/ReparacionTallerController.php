@@ -169,6 +169,7 @@ class ReparacionTallerController extends Controller
         $datos = $request->validate([
             'diagnostico' => ['required', 'string', 'min:8', 'max:3000'],
             'costo_mano_obra_bs' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'id_asesor_asignado' => ['nullable', 'integer', 'exists:usuario,id_usuario'],
             'repuestos' => ['nullable', 'array'],
             'repuestos.*.sku' => ['nullable', 'string', 'exists:producto,sku'],
             'repuestos.*.cantidad' => ['nullable', 'integer', 'min:1'],
@@ -186,12 +187,40 @@ class ReparacionTallerController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        $pres->load('detallesRepuestos.producto');
+        $reparacion->load(['cliente', 'asesor']);
+
+        $asesorAsignado = ! empty($datos['id_asesor_asignado'])
+            ? Usuario::find((int) $datos['id_asesor_asignado'])
+            : $reparacion->asesor;
+
+        $nombresRep = $pres->detallesRepuestos
+            ->map(fn ($d) => $d->producto?->nombre ?? $d->sku)
+            ->filter()
+            ->values();
+
+        $repuestosResumen = $nombresRep->isNotEmpty()
+            ? $nombresRep->take(3)->implode(', ') . ($nombresRep->count() > 3 ? ' y otros repuestos' : '')
+            : 'los repuestos propuestos';
+
+        $verStr = (string) $pres->version;
+        if (! str_starts_with(strtolower($verStr), 'v')) {
+            $verStr = 'v' . $verStr;
+        }
+
         return redirect()
             ->route('taller.reparaciones.show', $reparacion->codigo_rep)
-            ->with(
-                'success',
-                "Presupuesto {$pres->version} (Bs. {$pres->total_bs}) emitido y enviado a Preventa para autorización del cliente."
-            );
+            ->with('presupuesto_enviado', [
+                'codigo_rep' => $reparacion->codigo_rep,
+                'version' => $verStr,
+                'cliente' => $reparacion->cliente?->nombre_razon_social ?? '—',
+                'equipo' => $reparacion->equipo_descripcion,
+                'asesor' => $asesorAsignado?->nombre_completo ?? 'Asesor de Ventas',
+                'fecha_hora' => ($pres->fecha_hora ?? now())->format('d/m/Y · H:i'),
+                'cantidad_repuestos' => (int) $pres->detallesRepuestos->sum('cantidad'),
+                'total_bs' => number_format((float) $pres->total_bs, 2, ',', '.'),
+                'repuestos_resumen' => $repuestosResumen,
+            ]);
     }
 
     public function registrarSinCargo(Request $request, Reparacion $reparacion): RedirectResponse

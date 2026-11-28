@@ -29,6 +29,25 @@
         $asesorRecepcion = $reparacion->asesor?->nombre_completo ?? 'Mostrador';
         $estadoFisicoInicial = trim((string) ($reparacion->diagnostico ? '' : '')) ?: ($reparacion->accesorios_recibidos ? 'Equipo ingresado en recepción con accesorios declarados y sin observaciones críticas adicionales.' : 'Equipo ingresado en mostrador pendiente de verificación física detallada.');
 
+        $presRechazado = $reparacion->presupuestos->sortByDesc('id_presupuesto')->firstWhere('estado', 'Rechazado');
+        $verRechStr = $presRechazado
+            ? (str_starts_with(strtolower((string) $presRechazado->version), 'v') ? (string) $presRechazado->version : ('v' . $presRechazado->version))
+            : null;
+
+        $devolucionPayload = [
+            'codigo_rep' => $reparacion->codigo_rep,
+            'cliente' => $clienteNombre,
+            'cliente_doc' => $clienteDocTipo . ': ' . $clienteDocNum,
+            'equipo' => $reparacion->equipo_descripcion,
+            'accesorios' => $reparacion->accesorios_recibidos ?: 'Sin accesorios declarados',
+            'tiene_presupuesto' => $presRechazado !== null,
+            'version' => $verRechStr,
+            'fecha_contexto' => ($presRechazado?->fecha_decision ?? $reparacion->fecha_ingreso ?? now())->format('d/m/Y · H:i'),
+            'monto_ref_bs' => $presRechazado ? number_format((float) $presRechazado->total_bs, 2, ',', '.') : null,
+            'url_post' => route('taller.reparaciones.preparar-devolucion', $reparacion->codigo_rep),
+        ];
+        $devolucionPayloadJson = json_encode($devolucionPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+
         $repuestosCatJson = json_encode($repuestosCatalogo, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
         $repConfig = [
             'codigo' => $reparacion->codigo_rep,
@@ -42,6 +61,7 @@
             'urlRma' => route('taller.reparaciones.escalar-rma', $reparacion->codigo_rep),
             'urlDevolucion' => route('taller.reparaciones.preparar-devolucion', $reparacion->codigo_rep),
             'urlTablero' => route('taller.dashboard'),
+            'devolucionBase' => $devolucionPayload,
         ];
         $repConfigJson = json_encode($repConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
     @endphp
@@ -718,31 +738,24 @@
         {{-- ================================================================= --}}
         @if ($enFlujoDiagnostico)
             @if ($tieneRechazo && ! $tieneAprobado)
-                <section class="rep-card" style="border-color: #FDE68A; background-color: #FFFDF7;">
+                <section class="rep-card" style="border-color: #FECACA; background-color: #FEF2F2;">
                     <div class="rep-card-head">
                         <div>
-                            <h2 class="rep-card-title" style="color: #92400E;">Presupuesto rechazado por el cliente</h2>
-                            <p class="rep-subtitle" style="color: #92400E;">
+                            <h2 class="rep-card-title" style="color: #991B1B;">Presupuesto {{ $verRechStr }} rechazado por el cliente</h2>
+                            <p class="rep-subtitle" style="color: #7F1D1D;">
                                 Puedes preparar el equipo para devolución sin reparación o emitir una versión ajustada ({{ $siguienteVersion }}).
                             </p>
                         </div>
+                        <button
+                            type="button"
+                            class="rep-btn-primary"
+                            style="background-color: #B91C1C;"
+                            data-payload="{{ $devolucionPayloadJson }}"
+                            onclick="abrirModalPrepararDevolucion(JSON.parse(this.dataset.payload))"
+                        >
+                            Preparar Devolución sin Reparación →
+                        </button>
                     </div>
-                    <form method="POST" action="{{ route('taller.reparaciones.preparar-devolucion', $reparacion->codigo_rep) }}" style="display: flex; flex-direction: column; gap: 14px;">
-                        @csrf
-                        <div class="form-grid-2">
-                            <div class="rep-field">
-                                <label class="rep-label">Cargo por diagnóstico / revisión (Bs. — 0 = Sin Cargo) *</label>
-                                <input type="number" name="cargo_diagnostico_bs" step="0.01" min="0" value="0.00" class="rep-input code-mono" required />
-                            </div>
-                            <div class="rep-field">
-                                <label class="rep-label">Verificación física de reensamble para devolución *</label>
-                                <input type="text" name="observaciones_devolucion" class="rep-input" placeholder="Equipo cerrado íntegro con sus accesorios originales..." required />
-                            </div>
-                        </div>
-                        <div style="display: flex; justify-content: flex-end;">
-                            <button type="submit" class="rep-btn-primary">Marcar «Preparada para Devolución»</button>
-                        </div>
-                    </form>
                 </section>
             @endif
 
@@ -1033,7 +1046,7 @@
 
                             <div class="rep-field">
                                 <label for="p2AsesorSelect" class="rep-label">Asesor asignado *</label>
-                                <select id="p2AsesorSelect" class="rep-input" required>
+                                <select id="p2AsesorSelect" name="id_asesor_asignado" class="rep-input" required>
                                     @foreach ($asesoresVentas as $as)
                                         <option value="{{ $as->id_usuario }}" @selected((int) $reparacion->id_asesor === (int) $as->id_usuario)>
                                             {{ $as->nombre_completo }}
@@ -1303,33 +1316,104 @@
         </div>
     </div>
 
-    {{-- MODAL: PREPARAR DEVOLUCIÓN DESDE PASO 1 (No requiere intervención / No reparable) --}}
-    <div id="modalDevolucionP1" class="modal-backdrop" onclick="if (event.target === this) this.classList.remove('open')">
-        <div class="modal-card" style="max-width: 520px;">
-            <div class="modal-header">
+    {{-- MODAL 2: SOLICITAR CONSUMO INTERNO (SIN CARGO CON INSUMOS) --}}
+    <div id="modalConsumoInterno" class="modal-backdrop" onclick="if (event.target === this) this.classList.remove('open')">
+        <div style="width: 100%; max-width: 520px; background: #FFFFFF; border: 1px solid #DEE4EC; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; gap: 16px; max-height: 92vh; overflow-y: auto;" role="dialog" aria-modal="true" aria-labelledby="mciTitulo">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
                 <div>
-                    <h2 id="modalDevTitulo" class="modal-title">Preparar Equipo para Devolución</h2>
-                    <p class="cell-sub">Registra la verificación física de cierre y el cargo de revisión si aplica.</p>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <h2 id="mciTitulo" style="font-size: 18px; font-weight: 700; color: #172235; margin: 0;">Solicitar Consumo Interno</h2>
+                        <span class="code-mono" style="padding: 3px 8px; border-radius: 6px; background: #EFF6FF; color: #1D4ED8; font-size: 11.5px; font-weight: 700;">{{ $reparacion->codigo_rep }}</span>
+                    </div>
+                    <p style="font-size: 12.5px; color: #637085; margin: 4px 0 0 0;">Reparación gratuita con uso de insumos del almacén.</p>
                 </div>
-                <button type="button" class="modal-close" onclick="document.getElementById('modalDevolucionP1').classList.remove('open')">×</button>
+                <button
+                    type="button"
+                    onclick="document.getElementById('modalConsumoInterno').classList.remove('open')"
+                    aria-label="Cerrar"
+                    style="width: 28px; height: 28px; border-radius: 8px; border: none; background: #F1F5F9; color: #374151; font-size: 18px; line-height: 1; cursor: pointer; flex-shrink: 0;"
+                >×</button>
             </div>
-            <form method="POST" action="{{ route('taller.reparaciones.preparar-devolucion', $reparacion->codigo_rep) }}" style="display: flex; flex-direction: column; gap: 14px;">
+
+            <div style="background: #F8FAFC; border: 1px solid #DEE4EC; border-radius: 10px; padding: 14px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <div style="min-width: 0; flex: 1;">
+                    <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.05em; color: #637085; text-transform: uppercase;">CLIENTE Y EQUIPO</div>
+                    <div style="font-size: 13px; font-weight: 700; color: #172235; margin-top: 3px;">
+                        {{ $clienteNombre }} · {{ $reparacion->equipo_descripcion }}
+                    </div>
+                    <div style="font-size: 11.5px; color: #637085; margin-top: 2px;">
+                        {{ $clienteDocTipo }}: {{ $clienteDocNum }} · Solicitante: {{ Auth::user()->nombre_completo ?? 'Técnico' }}
+                    </div>
+                </div>
+                <div style="text-align: right; flex-shrink: 0;">
+                    <span style="display: inline-flex; padding: 3px 9px; border-radius: 9999px; background: #EAF8F0; color: #157448; font-size: 11.5px; font-weight: 600;">Sin Cargo</span>
+                    <div style="font-size: 12px; font-weight: 700; color: #172235; margin-top: 5px;">Cobro cliente: Bs. 0,00</div>
+                </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                <span style="font-size: 12.5px; font-weight: 700; color: #172235;">Repuestos o insumos a consumir del inventario</span>
+                <div style="border: 1px solid #DEE4EC; border-radius: 8px; overflow: hidden;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+                        <thead>
+                            <tr style="background: #F8FAFC; border-bottom: 1px solid #DEE4EC;">
+                                <th style="padding: 9px 12px; text-align: left; font-size: 10.5px; font-weight: 700; color: #637085;">PRODUCTO / SKU</th>
+                                <th style="padding: 9px 12px; text-align: left; font-size: 10.5px; font-weight: 700; color: #637085;">S/N</th>
+                                <th style="padding: 9px 12px; text-align: right; font-size: 10.5px; font-weight: 700; color: #637085;">CANT.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mciTablaBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <form id="formConsumoInternoModal" method="POST" action="{{ route('taller.reparaciones.sin-cargo', $reparacion->codigo_rep) }}" style="display: flex; flex-direction: column; gap: 14px;">
                 @csrf
+                <input type="hidden" id="mciDiagHidden" name="diagnostico" value="" />
+                <div id="mciRepuestosHidden"></div>
+
                 <div class="rep-field">
-                    <label class="rep-label">Cargo por diagnóstico / revisión (Bs. — 0 = Sin Cargo) *</label>
-                    <input type="number" name="cargo_diagnostico_bs" step="0.01" min="0" value="0.00" class="rep-input code-mono" required />
+                    <label for="mciJustificacion" class="rep-label">Justificación de gratuidad y consumo *</label>
+                    <textarea
+                        id="mciJustificacion"
+                        name="justificacion_sin_cargo"
+                        class="rep-textarea"
+                        style="min-height: 78px; border-color: #DEE4EC;"
+                        placeholder="Describe el motivo de la reparación gratuita y el uso de los insumos del almacén..."
+                        minlength="10"
+                        required
+                    ></textarea>
                 </div>
-                <div class="rep-field">
-                    <label class="rep-label">Observaciones de cierre y reensamble *</label>
-                    <textarea id="devObsInput" name="observaciones_devolucion" rows="3" class="rep-textarea" required placeholder="Equipo reensamblado íntegro y listo para retiro en mostrador..."></textarea>
+
+                <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px 14px; color: #92400E; font-size: 12px; line-height: 1.45; display: flex; align-items: flex-start; gap: 8px;">
+                    <span style="width: 18px; height: 18px; border-radius: 9999px; background: #FDE68A; color: #92400E; font-weight: 800; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;">!</span>
+                    <div>
+                        <strong>Requiere Autorización Administrativa (AUT):</strong> La salida se registrará como consumo interno autorizado sin generar venta, cobro en Caja ni salida comercial SAL.
+                    </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="rep-btn-secondary" style="height: 40px;" onclick="document.getElementById('modalDevolucionP1').classList.remove('open')">Cancelar</button>
-                    <button type="submit" class="rep-btn-primary" style="height: 40px;">Confirmar Devolución</button>
+
+                <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
+                    <button
+                        type="button"
+                        onclick="document.getElementById('modalConsumoInterno').classList.remove('open')"
+                        style="height: 40px; padding: 0 16px; border-radius: 8px; border: none; background: #F1F5F9; color: #374151; font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        id="btnEnviarConsumoInterno"
+                        style="height: 40px; padding: 0 18px; border-radius: 8px; border: none; background: #2563EB; color: #FFFFFF; font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;"
+                    >
+                        Enviar Solicitud al Administrador
+                    </button>
                 </div>
             </form>
         </div>
     </div>
+
+    {{-- MODAL 1 (Presupuesto Enviado) y MODAL 3 (Preparar Devolución sin Reparación) --}}
+    @include('taller.reparaciones._modales-servicio')
 
     {{-- MODAL: AMPLIACIÓN DE PRESUPUESTO (v2, v3...) DESDE EN REPARACIÓN --}}
     <div id="modalAmpliacionV2" class="modal-backdrop" onclick="if (event.target === this) this.classList.remove('open')">
@@ -1503,6 +1587,7 @@
                     nombre: prod.nombre,
                     precio_bs: parseFloat(prod.precio_bs) || 0,
                     stock_disponible: prod.stock_disponible,
+                    requiere_serie: !!prod.requiere_serie,
                     cantidad: 1,
                 });
             }
@@ -1697,6 +1782,18 @@
 
         function recalcularResumenP2() {
             const esSinCargo = !!document.getElementById('chkSinCargoP2')?.checked;
+            const conInsumos = repuestosSel.length > 0;
+            const justifBox = document.getElementById('bloqueJustifSinCargoP2');
+            const justifTxt = document.getElementById('p2JustifSinCargo');
+            const btnEnv = document.getElementById('btnEnviarPresupuestoP2');
+            if (esSinCargo && justifBox && justifTxt && btnEnv) {
+                justifBox.style.display = conInsumos ? 'none' : 'flex';
+                justifTxt.required = !conInsumos;
+                btnEnv.textContent = conInsumos
+                    ? 'Solicitar Consumo Interno →'
+                    : 'Confirmar Servicio Sin Cargo →';
+            }
+
             const moInput = document.getElementById('p2ManoObra');
             const moVal = esSinCargo ? 0 : (parseFloat(moInput?.value) || 0);
 
@@ -1734,17 +1831,20 @@
             if (!chk || !form) return;
 
             const activo = chk.checked;
+            const conInsumos = repuestosSel.length > 0;
             if (activo) {
                 form.action = CFG.urlSinCargo;
                 moInput.value = '0.00';
                 moInput.readOnly = true;
-                justifBox.style.display = 'flex';
-                justifTxt.required = true;
+                justifBox.style.display = conInsumos ? 'none' : 'flex';
+                justifTxt.required = !conInsumos;
                 pill.style.background = '#EAF8F0';
                 pill.style.borderColor = '#A7F3D0';
                 pill.style.color = '#157448';
                 pill.innerHTML = '<span>●</span><span>Sin Cargo</span>';
-                btnEnv.textContent = 'Confirmar Servicio Sin Cargo →';
+                btnEnv.textContent = conInsumos
+                    ? 'Solicitar Consumo Interno →'
+                    : 'Confirmar Servicio Sin Cargo →';
             } else {
                 form.action = CFG.urlPresupuesto;
                 moInput.readOnly = false;
@@ -1827,10 +1927,14 @@
                 return;
             }
 
-            document.getElementById('modalDevTitulo').textContent =
-                conc === 'no_reparable' ? 'Equipo No Reparable — Preparar Devolución' : 'No Requiere Intervención — Preparar Devolución';
-            document.getElementById('devObsInput').value = textoDiag || 'Equipo revisado y cerrado íntegro listo para entrega en mostrador.';
-            document.getElementById('modalDevolucionP1').classList.add('open');
+            const devPayload = Object.assign({}, CFG.devolucionBase || {}, {
+                tiene_presupuesto: false,
+                motivo_titulo: conc === 'no_reparable'
+                    ? 'Equipo no reparable — Devolución al cliente'
+                    : 'Equipo sin intervención técnica',
+                nota_extra: textoDiag ? ('Diagnóstico: ' + textoDiag) : '',
+            });
+            window.abrirModalPrepararDevolucion(devPayload);
         };
 
         /* Buscador en vivo Paso 1 */
@@ -1942,8 +2046,69 @@
             }
         });
 
-        /* Al enviar Paso 2, ensamblar texto diagnóstico completo + limpiar borrador */
-        document.getElementById('formPresupuestoPaso2')?.addEventListener('submit', function () {
+        function abrirModalConsumoInterno(diagnosticoCompleto) {
+            const tbody = document.getElementById('mciTablaBody');
+            const hiddenCont = document.getElementById('mciRepuestosHidden');
+            tbody.innerHTML = '';
+            hiddenCont.innerHTML = '';
+
+            repuestosSel.forEach(function (item, idx) {
+                const tr = document.createElement('tr');
+                tr.style.borderBottom = '1px solid #EEF2F6';
+
+                const tdProd = document.createElement('td');
+                tdProd.style.padding = '10px 12px';
+                const nm = document.createElement('div');
+                nm.style.cssText = 'font-weight: 700; color: #172235;';
+                nm.textContent = item.nombre;
+                const sk = document.createElement('div');
+                sk.className = 'code-mono';
+                sk.style.cssText = 'font-size: 11px; color: #637085; margin-top: 2px;';
+                sk.textContent = item.sku;
+                tdProd.appendChild(nm);
+                tdProd.appendChild(sk);
+
+                const tdSn = document.createElement('td');
+                tdSn.style.cssText = 'padding: 10px 12px; color: #637085; font-size: 12px;';
+                tdSn.textContent = item.requiere_serie ? 'Se asigna al instalar' : 'No aplica';
+
+                const tdCant = document.createElement('td');
+                tdCant.style.cssText = 'padding: 10px 12px; text-align: right; font-weight: 700; color: #172235;';
+                tdCant.textContent = String(item.cantidad);
+
+                tr.appendChild(tdProd);
+                tr.appendChild(tdSn);
+                tr.appendChild(tdCant);
+                tbody.appendChild(tr);
+
+                const hSku = document.createElement('input');
+                hSku.type = 'hidden';
+                hSku.name = 'repuestos_internos[' + idx + '][sku]';
+                hSku.value = item.sku;
+
+                const hCant = document.createElement('input');
+                hCant.type = 'hidden';
+                hCant.name = 'repuestos_internos[' + idx + '][cantidad]';
+                hCant.value = String(item.cantidad);
+
+                hiddenCont.appendChild(hSku);
+                hiddenCont.appendChild(hCant);
+            });
+
+            if (tbody.lastElementChild) {
+                tbody.lastElementChild.style.borderBottom = 'none';
+            }
+
+            document.getElementById('mciDiagHidden').value = diagnosticoCompleto;
+            const justP2 = (document.getElementById('p2JustifSinCargo')?.value || '').trim();
+            if (justP2 && !document.getElementById('mciJustificacion').value.trim()) {
+                document.getElementById('mciJustificacion').value = justP2;
+            }
+            document.getElementById('modalConsumoInterno').classList.add('open');
+        }
+
+        /* Al enviar Paso 2: si es Sin Cargo con repuestos, abrir Modal 2 (Solicitar Consumo Interno) */
+        document.getElementById('formPresupuestoPaso2')?.addEventListener('submit', function (ev) {
             const base = construirTextoDiagnostico();
             const tiempo = (document.getElementById('p2TiempoEstimado')?.value || '').trim();
             const trabajo = (document.getElementById('p2TrabajoPropuesto')?.value || '').trim();
@@ -1955,8 +2120,26 @@
             if (tiempo) extras.push('Tiempo estimado: ' + tiempo);
             if (cond) extras.push('Condiciones: ' + cond);
 
-            document.getElementById('p2DiagnosticoHidden').value = extras.join('\n') || 'Diagnóstico técnico completado en taller.';
+            const diagFinal = extras.join('\n') || 'Diagnóstico técnico completado en taller.';
+            document.getElementById('p2DiagnosticoHidden').value = diagFinal;
+
+            const esSinCargo = !!document.getElementById('chkSinCargoP2')?.checked;
+            if (esSinCargo && repuestosSel.length > 0) {
+                ev.preventDefault();
+                abrirModalConsumoInterno(diagFinal);
+                return;
+            }
+
             try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+        });
+
+        document.getElementById('formConsumoInternoModal')?.addEventListener('submit', function () {
+            try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+            const btn = document.getElementById('btnEnviarConsumoInterno');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Enviando solicitud...';
+            }
         });
 
         /* Eventos radio conclusión, mano de obra y sin cargo */

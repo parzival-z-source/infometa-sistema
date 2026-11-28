@@ -542,6 +542,12 @@ class DashboardController extends Controller
                 'url_show' => route('taller.reparaciones.show', $rep->codigo_rep),
             ];
 
+            $presRechazado = $rep->presupuestos->firstWhere('estado', 'Rechazado');
+            $tieneRechazoSinAprobar = $presRechazado !== null && $presAprobado === null;
+            $verRechStr = $presRechazado
+                ? (str_starts_with(strtolower((string) $presRechazado->version), 'v') ? (string) $presRechazado->version : ('v' . $presRechazado->version))
+                : null;
+
             $card = [
                 'tipo' => 'rep',
                 'ts' => $rep->fecha_ingreso?->timestamp ?? 0,
@@ -553,6 +559,7 @@ class DashboardController extends Controller
                 'es_sin_cargo' => (bool) $rep->es_sin_cargo,
                 'pres_badge_texto' => $presBadgeTexto,
                 'pres_badge_tipo' => $presBadgeTipo,
+                'tiene_rechazo_sin_aprobar' => $tieneRechazoSinAprobar,
                 'ingreso_hora' => $rep->fecha_ingreso?->format('H:i') ?? '—',
                 'egreso_hora' => ($intervencion?->fecha_fin ?? $rep->updated_at)?->format('H:i') ?? '—',
                 'cliente' => $rep->cliente?->nombre_razon_social ?? '—',
@@ -564,6 +571,18 @@ class DashboardController extends Controller
                     'codigo' => $rep->codigo_rep,
                     'tecnico' => $usuarioActual->nombre_completo,
                     'url_post' => route('taller.reparaciones.aceptar', $rep->codigo_rep),
+                ],
+                'devolucion_payload' => [
+                    'codigo_rep' => $rep->codigo_rep,
+                    'cliente' => $rep->cliente?->nombre_razon_social ?? '—',
+                    'cliente_doc' => ($rep->cliente?->tipo_documento ?: 'CI') . ': ' . ($rep->cliente?->ci_nit ?? '—'),
+                    'equipo' => $rep->equipo_descripcion,
+                    'accesorios' => $rep->accesorios_recibidos ?: 'Sin accesorios declarados',
+                    'tiene_presupuesto' => $presRechazado !== null,
+                    'version' => $verRechStr,
+                    'fecha_contexto' => ($presRechazado?->fecha_decision ?? $rep->fecha_ingreso ?? now())->format('d/m/Y · H:i'),
+                    'monto_ref_bs' => $presRechazado ? number_format((float) $presRechazado->total_bs, 2, ',', '.') : null,
+                    'url_post' => route('taller.reparaciones.preparar-devolucion', $rep->codigo_rep),
                 ],
                 'reporte_payload' => $reporteRepPayload,
             ];

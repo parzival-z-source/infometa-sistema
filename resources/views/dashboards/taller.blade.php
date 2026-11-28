@@ -1243,6 +1243,21 @@
                                     <span>Continuar Reparación</span>
                                     <span aria-hidden="true">→</span>
                                 </a>
+
+                                @if (! empty($item['tiene_rechazo_sin_aprobar']))
+                                    @php
+                                        $devCardJson = json_encode($item['devolucion_payload'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+                                    @endphp
+                                    <button
+                                        type="button"
+                                        class="tlr-btn-outline"
+                                        style="border-color: #FECACA; color: #B91C1C;"
+                                        data-payload="{{ $devCardJson }}"
+                                        onclick="abrirModalPrepararDevolucion(JSON.parse(this.dataset.payload))"
+                                    >
+                                        <span>Preparar Devolución</span>
+                                    </button>
+                                @endif
                             </article>
                         @endif
                     @empty
@@ -1611,6 +1626,9 @@
             </div>
         </div>
     </div>
+
+    {{-- Modales compartidos de Servicio Técnico (Presupuesto Enviado y Preparar Devolución) --}}
+    @include('taller.reparaciones._modales-servicio')
 @endsection
 
 @push('scripts')

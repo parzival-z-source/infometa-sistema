@@ -28,36 +28,36 @@ class CompraIngresoService
      */
     public function crearCompra(Usuario $admin, array $datos, array $items): Compra
     {
-        $moneda = $datos['moneda_origen'];
+        $monedaDefault = $datos['moneda_origen'] ?? 'USD';
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
 
-        if (in_array($moneda, ['USD', 'USDT'], true) && $tasaHoy === null) {
-            throw new DomainException('No existe una tasa de cambio fijada para hoy. Configúrala en Tasa de Cambio (CU-14) antes de registrar compras en USD o USDT.');
-        }
-
-        $tasaReferencia = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
-        $tasaUsdHist = $tasaReferencia ? (float) $tasaReferencia->tasa_usd : 0.00;
-        $tasaUsdtHist = $tasaReferencia ? (float) $tasaReferencia->tasa_usdt : 0.00;
-
-        // Consolidar líneas repetidas del mismo SKU si existieran
+        // Consolidar líneas repetidas del mismo SKU y verificar monedas usadas
         $lineasConsolidadas = [];
+        $monedasUsadas = [];
         foreach ($items as $item) {
             $sku = $item['sku'];
             $cantidad = (int) $item['cantidad_adquirida'];
             $costo = (float) $item['costo_unitario'];
+            $monedaLinea = in_array($item['moneda'] ?? '', ['BOB', 'USD', 'USDT'], true)
+                ? (string) $item['moneda']
+                : $monedaDefault;
 
             if ($cantidad <= 0 || $costo <= 0) {
                 throw new DomainException("Cantidad y costo unitario deben ser mayores a 0 para el producto {$sku}.");
             }
 
+            $monedasUsadas[$monedaLinea] = true;
+
             if (isset($lineasConsolidadas[$sku])) {
                 $lineasConsolidadas[$sku]['cantidad_adquirida'] += $cantidad;
                 $lineasConsolidadas[$sku]['costo_unitario'] = $costo;
+                $lineasConsolidadas[$sku]['moneda'] = $monedaLinea;
             } else {
                 $lineasConsolidadas[$sku] = [
                     'sku' => $sku,
                     'cantidad_adquirida' => $cantidad,
                     'costo_unitario' => $costo,
+                    'moneda' => $monedaLinea,
                 ];
             }
         }
@@ -66,21 +66,35 @@ class CompraIngresoService
             throw new DomainException('Debes agregar al menos un producto a la compra.');
         }
 
-        $totalMonedaOrigen = 0.0;
-        foreach ($lineasConsolidadas as $linea) {
-            $totalMonedaOrigen += $linea['cantidad_adquirida'] * $linea['costo_unitario'];
+        $usaDivisa = isset($monedasUsadas['USD']) || isset($monedasUsadas['USDT']);
+        if ($usaDivisa && $tasaHoy === null) {
+            throw new DomainException('No existe un tipo de cambio fijado para hoy. Configúralo antes de registrar compras en USD o USDT.');
         }
 
-        $totalConsolidadoBs = match ($moneda) {
-            'USD' => $totalMonedaOrigen * $tasaUsdHist,
-            'USDT' => $totalMonedaOrigen * $tasaUsdtHist,
-            default => $totalMonedaOrigen,
-        };
+        $tasaReferencia = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
+        $tasaUsdHist = $tasaReferencia ? (float) $tasaReferencia->tasa_usd : 0.00;
+        $tasaUsdtHist = $tasaReferencia ? (float) $tasaReferencia->tasa_usdt : 0.00;
+
+        $monedasUnicas = array_keys($monedasUsadas);
+        $monedaCompra = count($monedasUnicas) === 1 ? $monedasUnicas[0] : 'BOB';
+
+        $totalMonedaOrigen = 0.0;
+        $totalConsolidadoBs = 0.0;
+        foreach ($lineasConsolidadas as $linea) {
+            $subOrigen = $linea['cantidad_adquirida'] * $linea['costo_unitario'];
+            $subBs = match ($linea['moneda']) {
+                'USD' => $subOrigen * $tasaUsdHist,
+                'USDT' => $subOrigen * $tasaUsdtHist,
+                default => $subOrigen,
+            };
+            $totalConsolidadoBs += $subBs;
+            $totalMonedaOrigen += ($monedaCompra === $linea['moneda']) ? $subOrigen : $subBs;
+        }
 
         return DB::transaction(function () use (
             $admin,
             $datos,
-            $moneda,
+            $monedaCompra,
             $lineasConsolidadas,
             $totalMonedaOrigen,
             $totalConsolidadoBs,
@@ -95,7 +109,7 @@ class CompraIngresoService
                 'id_admin' => $admin->id_usuario,
                 'nro_factura_recibo' => trim($datos['nro_factura_recibo']),
                 'fecha' => $datos['fecha'],
-                'moneda_origen' => $moneda,
+                'moneda_origen' => $monedaCompra,
                 'total_moneda_origen' => number_format($totalMonedaOrigen, 2, '.', ''),
                 'total_consolidado_bs' => number_format($totalConsolidadoBs, 2, '.', ''),
                 'tasa_usd_hist' => number_format($tasaUsdHist, 2, '.', ''),
@@ -109,12 +123,30 @@ class CompraIngresoService
                     'sku' => $linea['sku'],
                     'cantidad_adquirida' => $linea['cantidad_adquirida'],
                     'cantidad_recibida' => 0,
-                    'moneda' => $moneda,
+                    'moneda' => $linea['moneda'],
                     'costo_unitario' => number_format($linea['costo_unitario'], 2, '.', ''),
                 ]);
             }
 
             return $compra->load(['proveedor', 'detalles.producto']);
+        });
+    }
+
+    /**
+     * Crea una nueva compra (COM) y registra su ingreso físico inicial (ING) en una sola transacción atómica.
+     *
+     * @return array{compra: Compra, ingreso: IngresoAlmacen}
+     */
+    public function crearCompraConIngreso(Usuario $admin, array $datos, array $items, array $recepciones): array
+    {
+        return DB::transaction(function () use ($admin, $datos, $items, $recepciones): array {
+            $compra = $this->crearCompra($admin, $datos, $items);
+            $ingreso = $this->registrarIngreso($admin, $compra, $recepciones);
+
+            return [
+                'compra' => $compra->fresh(['proveedor', 'detalles.producto', 'ingresos']),
+                'ingreso' => $ingreso,
+            ];
         });
     }
 
@@ -167,18 +199,13 @@ class CompraIngresoService
                 $seriesLimpias = [];
 
                 if ($producto->requiere_serie) {
-                    $rawSeries = $data['series'] ?? [];
-                    if (! is_array($rawSeries) || count($rawSeries) !== $cantidad) {
-                        throw new DomainException(
-                            "El producto {$sku} ({$producto->nombre}) requiere exactamente {$cantidad} números de serie (S/N)."
-                        );
-                    }
+                    $rawSeries = is_array($data['series'] ?? null) ? $data['series'] : [];
+                    $diferirSeries = ! empty($data['diferir_series']);
 
-                    foreach ($rawSeries as $indice => $sn) {
+                    foreach ($rawSeries as $sn) {
                         $snLimpio = strtoupper(trim((string) $sn));
                         if ($snLimpio === '') {
-                            $nro = $indice + 1;
-                            throw new DomainException("Falta ingresar el número de serie #{$nro} para {$sku}.");
+                            continue;
                         }
 
                         if (isset($seriesEnLote[$snLimpio])) {
@@ -187,6 +214,18 @@ class CompraIngresoService
 
                         $seriesEnLote[$snLimpio] = true;
                         $seriesLimpias[] = $snLimpio;
+                    }
+
+                    if (count($seriesLimpias) > $cantidad) {
+                        throw new DomainException(
+                            "Se cargaron más números de serie (" . count($seriesLimpias) . ") que las unidades recibidas ({$cantidad}) para {$sku}."
+                        );
+                    }
+
+                    if (! $diferirSeries && count($seriesLimpias) !== $cantidad) {
+                        throw new DomainException(
+                            "El producto {$sku} ({$producto->nombre}) requiere {$cantidad} números de serie (S/N) o marcar la opción de diferir los restantes."
+                        );
                     }
                 }
 

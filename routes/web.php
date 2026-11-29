@@ -84,7 +84,9 @@ Route::prefix('admin')
 
         // CU-11: Compras a Proveedores e Ingreso Físico de Mercadería
         Route::get('/compras', [CompraController::class, 'index'])->name('compras');
+        Route::get('/compras/create', [CompraController::class, 'create'])->name('compras.create');
         Route::post('/compras', [CompraController::class, 'store'])->name('compras.store');
+        Route::post('/compras/ingresos/{ingreso}/series', [CompraController::class, 'guardarSeries'])->name('compras.ingresos.series');
         Route::get('/compras/{compra}', [CompraController::class, 'show'])->name('compras.show');
         Route::post('/compras/{compra}/ingresos', [CompraController::class, 'registrarIngreso'])->name('compras.ingresos.store');
 

@@ -94,6 +94,8 @@ Route::prefix('admin')
         Route::get('/rma', [RmaController::class, 'index'])->name('rma');
         Route::get('/rma/exportar', [RmaController::class, 'exportar'])->name('rma.exportar');
         Route::get('/rma/trazabilidad', [RmaController::class, 'trazabilidad'])->name('rma.trazabilidad');
+        Route::get('/rma/buscar-serie', [RmaController::class, 'buscarSerie'])->name('rma.buscar-serie');
+        Route::get('/garantias/buscar-serie', [RmaController::class, 'buscarSerie'])->name('garantias.buscar-serie');
         Route::post('/rma', [RmaController::class, 'store'])->name('rma.store');
         Route::get('/rma/{rma}', [RmaController::class, 'show'])->name('rma.show');
         Route::get('/rma/{rma}/reporte-pdf', [RmaController::class, 'reportePdf'])->name('rma.reporte-pdf');
@@ -137,6 +139,7 @@ Route::prefix('preventa')
 
         // CU-17: Gestión de Clientes
         Route::get('/clientes', [ClienteController::class, 'index'])->name('clientes');
+        Route::get('/clientes/verificar-ci', [ClienteController::class, 'verificarCi'])->name('clientes.verificar-ci');
         Route::post('/clientes', [ClienteController::class, 'store'])->name('clientes.store');
         Route::post('/clientes/rapido', [ClienteController::class, 'storeRapido'])->name('clientes.rapido');
         Route::get('/clientes/{cliente}', [ClienteController::class, 'show'])->name('clientes.show');
@@ -162,11 +165,13 @@ Route::prefix('preventa')
 
         // CU-18: Recepción de Equipos para Servicio Técnico
         Route::get('/reparaciones', [RecepcionRepController::class, 'index'])->name('reparaciones');
+        Route::get('/reparaciones/crear', [RecepcionRepController::class, 'create'])->name('reparaciones.create');
         Route::post('/reparaciones', [RecepcionRepController::class, 'store'])->name('reparaciones.store');
         Route::get('/reparaciones/{reparacion}/comprobante', [RecepcionRepController::class, 'comprobante'])->name('reparaciones.comprobante');
 
         // CU-22: Autorización de Presupuestos de Reparación
         Route::get('/presupuestos', [PresupuestoRepController::class, 'index'])->name('presupuestos');
+        Route::get('/presupuestos/{reparacion}', [PresupuestoRepController::class, 'show'])->name('presupuestos.show');
         Route::post('/presupuestos/{presupuesto}/aprobar', [PresupuestoRepController::class, 'aprobar'])->name('presupuestos.aprobar');
         Route::post('/presupuestos/{presupuesto}/rechazar', [PresupuestoRepController::class, 'rechazar'])->name('presupuestos.rechazar');
 
@@ -178,6 +183,11 @@ Route::prefix('preventa')
         Route::get('/entregas/{tipo}/{codigo}', [EntregaController::class, 'show'])->name('entregas.show');
         Route::post('/entregas/{tipo}/{codigo}', [EntregaController::class, 'confirmar'])->name('entregas.confirmar');
     });
+
+// Alias compatible para verificación rápida de CI/NIT del Asesor de Ventas
+Route::get('/asesor/clientes/verificar-ci', [ClienteController::class, 'verificarCi'])
+    ->middleware(['auth', 'role:Asesor de Ventas'])
+    ->name('asesor.clientes.verificar-ci');
 
 // =========================================================================
 // MÓDULO CAJERO (RN-06)
@@ -256,6 +266,8 @@ Route::prefix('taller')
         Route::post('/reparaciones/{reparacion}/repuestos/{detalle}/serie', [ReparacionTallerController::class, 'asignarSerie'])->name('reparaciones.repuestos.serie');
         Route::post('/reparaciones/{reparacion}/foto-trabajo', [ReparacionTallerController::class, 'subirFoto'])->name('reparaciones.foto-trabajo');
         Route::put('/reparaciones/{reparacion}/avance', [ReparacionTallerController::class, 'guardarAvance'])->name('reparaciones.avance');
+        Route::post('/reparaciones/{reparacion}/pasar-calidad', [ReparacionTallerController::class, 'pasarAControlCalidad'])->name('reparaciones.pasar-calidad');
+        Route::post('/reparaciones/{reparacion}/devolver-reparacion', [ReparacionTallerController::class, 'devolverAReparacion'])->name('reparaciones.devolver-reparacion');
         Route::post('/reparaciones/{reparacion}/finalizar', [ReparacionTallerController::class, 'finalizar'])->name('reparaciones.finalizar');
 
         // CU-15: Manuales y Guías Técnicas (SOP) en solo lectura

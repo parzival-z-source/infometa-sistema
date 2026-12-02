@@ -1,16 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'Tasa de Cambio y Parámetros (CU-14) — InfoMeta')
+@section('title', 'Tasa de Cambio y Parámetros — InfoMeta')
 @section('breadcrumb-parent', 'Panel de Administrador')
 @section('breadcrumb-current', 'Tasa de Cambio y Parámetros')
 
 @section('content')
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Parámetros Diarios · CU-14 · RN-09</span>
+            <span class="page-eyebrow">Parámetros Diarios</span>
             <h1 class="page-title">Tasa de Cambio Diaria y Plazo de Reservas</h1>
             <p class="page-subtitle">
-                Fija y bloquea diariamente la tasa USD (solo lectura en Preventa y Caja) y la tasa USDT (exclusiva para Compras CU-11).
+                Fija y bloquea diariamente la tasa USD (solo lectura en Preventa y Caja) y la tasa USDT (exclusiva para Compras).
             </p>
         </div>
     </div>
@@ -36,7 +36,7 @@
                 <span class="kpi-value">
                     {{ $tasaHoy ? 'Bs. ' . number_format((float) $tasaHoy->tasa_usdt, 2) : 'Sin fijar' }}
                 </span>
-                <span class="kpi-meta">Uso exclusivo en Compras (CU-11)</span>
+                <span class="kpi-meta">Uso exclusivo en Compras</span>
             </div>
             <div class="kpi-icon green">USDT</div>
         </div>
@@ -72,7 +72,7 @@
         <div class="card-body">
             @if ($tasaHoy)
                 <div class="banner-warning" style="margin-bottom: 18px;">
-                    <strong>Tasa diaria ya bloqueada (CU-14 flujo 4b):</strong> La tasa de cambio para hoy ya fue registrada y bloqueada. Cualquier ajuste posterior exige registrar un <strong>motivo de corrección obligatorio</strong> que quedará asentado en el registro de auditoría del sistema.
+                    <strong>Tasa diaria ya bloqueada:</strong> La tasa de cambio para hoy ya fue registrada y bloqueada. Cualquier ajuste posterior exige registrar un <strong>motivo de corrección obligatorio</strong> que quedará asentado en el registro de auditoría del sistema.
                 </div>
             @endif
 

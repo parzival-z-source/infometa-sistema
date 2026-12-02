@@ -23,6 +23,21 @@ class RecepcionRepController extends Controller
 
     public function index(Request $request): View
     {
+        $totalRecepciones = Reparacion::count();
+        $enTallerCount = Reparacion::whereIn('estado_tecnico', [
+            'Pendiente de Diagnóstico',
+            'En Diagnóstico',
+            'Pendiente de Autorización',
+            'En Reparación',
+            'Control de Calidad',
+        ])->count();
+        $listasEntregaCount = Reparacion::whereIn('estado_tecnico', [
+            'Lista para Entrega',
+            'Preparada para Devolución',
+        ])
+            ->where('estado_entrega', 'Pendiente')
+            ->count();
+
         $query = Reparacion::with(['cliente', 'asesor', 'tecnico', 'presupuestos'])
             ->orderByDesc('fecha_ingreso')
             ->orderByDesc('codigo_rep');
@@ -32,7 +47,10 @@ class RecepcionRepController extends Controller
             $query->where(function ($q) use ($termino) {
                 $q->where('codigo_rep', 'like', "%{$termino}%")
                     ->orWhere('equipo_descripcion', 'like', "%{$termino}%")
-                    ->orWhereHas('cliente', fn ($cq) => $cq->where('nombre_razon_social', 'like', "%{$termino}%")->orWhere('ci_nit', 'like', "%{$termino}%"));
+                    ->orWhere('falla_reportada', 'like', "%{$termino}%")
+                    ->orWhereHas('cliente', fn ($cq) => $cq
+                        ->where('nombre_razon_social', 'like', "%{$termino}%")
+                        ->orWhere('ci_nit', 'like', "%{$termino}%"));
             });
         }
 
@@ -40,10 +58,21 @@ class RecepcionRepController extends Controller
             $query->where('estado_tecnico', $request->input('estado_tecnico'));
         }
 
-        $reparaciones = $query->get();
+        $reparaciones = $query->paginate(12)->withQueryString();
+
+        return view('preventa.reparaciones.index', compact(
+            'reparaciones',
+            'totalRecepciones',
+            'enTallerCount',
+            'listasEntregaCount'
+        ));
+    }
+
+    public function create(): View
+    {
         $clientes = Cliente::orderBy('nombre_razon_social')->get();
 
-        return view('preventa.reparaciones.index', compact('reparaciones', 'clientes'));
+        return view('preventa.reparaciones.create', compact('clientes'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -57,8 +86,6 @@ class RecepcionRepController extends Controller
             'falla_reportada' => ['required', 'string', 'min:5', 'max:2000'],
             'estado_fisico_inicial' => ['required', 'string', 'min:3', 'max:1000'],
             'accesorios_recibidos' => ['required', 'string', 'max:1000'],
-            'fotos' => ['nullable', 'array', 'max:5'],
-            'fotos.*' => ['image', 'max:15360'],
         ], [
             'id_cliente.required' => 'Selecciona o registra el cliente propietario del equipo.',
             'tipo_equipo.required' => 'Selecciona el tipo de equipo recibido.',
@@ -92,7 +119,7 @@ class RecepcionRepController extends Controller
                     'accesorios_recibidos' => $accesoriosEstructurados,
                     'falla_reportada' => trim($datos['falla_reportada']),
                 ],
-                $request->file('fotos', [])
+                []
             );
         } catch (DomainException $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -102,6 +129,7 @@ class RecepcionRepController extends Controller
 
         return redirect()
             ->route('preventa.reparaciones')
+            ->with('success', "Orden {$reparacion->codigo_rep} registrada correctamente y enviada a Taller.")
             ->with('rep_creada', [
                 'codigo_rep' => $reparacion->codigo_rep,
                 'cliente' => $cliente?->nombre_razon_social ?? '',

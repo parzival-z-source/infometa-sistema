@@ -106,14 +106,47 @@
    ========================================================================== */
 .sidebar {
     width: 248px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
     background-color: var(--sidebar-bg);
-    padding: 26px 16px 22px 16px;
+    padding: 24px 16px 20px 16px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
     flex-shrink: 0;
     z-index: 40;
     transition: transform 0.2s ease;
+}
+
+.sidebar-brand-wrap {
+    flex-shrink: 0;
+    margin-bottom: 22px;
+}
+
+.sidebar-nav-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding-right: 2px;
+    padding-bottom: 24px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(168, 180, 197, 0.25) transparent;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar {
+    width: 5px;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(168, 180, 197, 0.25);
+    border-radius: 9999px;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 .sidebar-top {
@@ -218,10 +251,13 @@
 }
 
 .sidebar-footer {
+    flex-shrink: 0;
+    margin-top: auto;
+    padding-top: 20px;
+    border-top: 1px solid #29354A;
     display: flex;
     flex-direction: column;
     gap: 14px;
-    margin-top: 24px;
 }
 
 .location-box {
@@ -827,10 +863,30 @@ textarea.input-control {
     position: fixed;
     inset: 0;
     background-color: rgba(18, 29, 48, 0.52);
-    z-index: 60;
+    z-index: 100;
     align-items: center;
     justify-content: center;
     padding: 16px;
+}
+
+.ci-dup-alert {
+    display: none;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background-color: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #B91C1C;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.ci-dup-alert a {
+    color: #991B1B;
+    font-weight: 700;
+    text-decoration: underline;
+    margin-left: 4px;
+    white-space: nowrap;
 }
 
 .modal-backdrop.open {

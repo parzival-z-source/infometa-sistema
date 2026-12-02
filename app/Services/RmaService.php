@@ -408,9 +408,22 @@ class RmaService
                 $condicionApta = ! empty($datos['condicion_apta']);
                 if (! $condicionApta) {
                     // Si la pieza enviada por el proveedor no es apta, se mantiene abierto en gestión
+                    $prevNota = trim((string) ($datos['evaluacion_tecnica'] ?? $rmaBloqueado->evaluacion_tecnica ?? ''));
+                    $etiquetaNoApta = '[Unidad recibida de proveedor observada / NO APTA, se mantiene reclamo abierto]';
                     $rmaBloqueado->update([
-                        'evaluacion_tecnica' => trim(($datos['evaluacion_tecnica'] ?? '') . ' [Unidad recibida de proveedor observada / NO APTA, se mantiene reclamo abierto]'),
+                        'evaluacion_tecnica' => $prevNota !== '' ? ($prevNota . "\n" . $etiquetaNoApta) : $etiquetaNoApta,
                     ]);
+
+                    $this->bitacoraService->registrar(
+                        usuario: $admin,
+                        tipoMovimiento: 'Cuarentena RMA',
+                        sku: $producto->sku,
+                        cantidadVariacion: 0,
+                        stockFisicoAnterior: (int) $producto->stock_fisico,
+                        stockFisicoNuevo: (int) $producto->stock_fisico,
+                        documentoOrigen: $rmaBloqueado->codigo_rma,
+                        justificacion: "Unidad recibida del proveedor observada como NO APTA en {$rmaBloqueado->codigo_rma}. El reclamo permanece abierto."
+                    );
 
                     return;
                 }
@@ -530,11 +543,11 @@ class RmaService
     }
 
     /**
-     * Cierra definitivamente el expediente RMA verificando que la entrega física (CU-19) o el reembolso (CU-07) estén cumplidos (RN-12).
+     * Cierra definitivamente el expediente RMA verificando que la entrega física o el reembolso estén cumplidos.
      */
-    public function cerrarExpediente(GarantiaRma $rma): void
+    public function cerrarExpediente(GarantiaRma $rma, ?Usuario $usuario = null): void
     {
-        DB::transaction(function () use ($rma): void {
+        DB::transaction(function () use ($rma, $usuario): void {
             $rmaBloqueado = GarantiaRma::where('codigo_rma', $rma->codigo_rma)->lockForUpdate()->firstOrFail();
 
             if ($rmaBloqueado->estado !== 'Resuelto') {
@@ -549,7 +562,7 @@ class RmaService
 
                     if (! $reembolsoEjecutado) {
                         throw new DomainException(
-                            'No se puede cerrar el expediente RMA mientras falte ejecutar el reembolso efectivo al cliente en Caja (CU-07 / RN-12).'
+                            'No se puede cerrar el expediente RMA mientras falte ejecutar el reembolso efectivo al cliente en Caja.'
                         );
                     }
                 } else {
@@ -557,13 +570,30 @@ class RmaService
 
                     if (! $entregaRegistrada) {
                         throw new DomainException(
-                            'No se puede cerrar el expediente RMA mientras falte registrar el acta de entrega física al cliente en Preventa (CU-19 / RN-12).'
+                            'No se puede cerrar el expediente RMA mientras falte registrar el acta de entrega física al cliente en Preventa.'
                         );
                     }
                 }
             }
 
             $rmaBloqueado->update(['estado' => 'Cerrado']);
+
+            $actor = $usuario ?? \Illuminate\Support\Facades\Auth::user();
+            if ($actor instanceof Usuario) {
+                $producto = Producto::where('sku', $rmaBloqueado->sku)->first();
+                $stockActual = (int) ($producto?->stock_fisico ?? 0);
+
+                $this->bitacoraService->registrar(
+                    usuario: $actor,
+                    tipoMovimiento: 'Cuarentena RMA',
+                    sku: $rmaBloqueado->sku,
+                    cantidadVariacion: 0,
+                    stockFisicoAnterior: $stockActual,
+                    stockFisicoNuevo: $stockActual,
+                    documentoOrigen: $rmaBloqueado->codigo_rma,
+                    justificacion: "Cierre definitivo de expediente {$rmaBloqueado->codigo_rma} tras confirmar entrega/resolución."
+                );
+            }
         });
     }
 }

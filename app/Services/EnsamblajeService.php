@@ -43,7 +43,7 @@ class EnsamblajeService
         bool $recepcionFisicaVerificada
     ): IntervencionTecnica {
         if (! $recepcionFisicaVerificada) {
-            throw new DomainException('Debes confirmar la verificación de recepción física de los componentes en taller antes de iniciar el ensamblaje (CU-04 flujo 4a).');
+            throw new DomainException('Debes confirmar la verificación de recepción física de los componentes en taller antes de iniciar el ensamblaje.');
         }
 
         return DB::transaction(function () use ($tecnico, $orden): IntervencionTecnica {
@@ -56,7 +56,7 @@ class EnsamblajeService
             }
 
             if (! in_array($ordBloqueada->estado_financiero, ['Anticipo Recibido', 'Pagada'], true)) {
-                throw new DomainException('Esta orden aún no cuenta con confirmación de pago o anticipo en Caja (RN-04).');
+                throw new DomainException('Esta orden aún no cuenta con confirmación de pago o anticipo en Caja.');
             }
 
             // RNF-04 / CU-04 flujo 5a: mensaje exacto si otro técnico ya tomó la orden
@@ -289,15 +289,37 @@ class EnsamblajeService
                 throw new DomainException('Fase técnica seleccionada no válida.');
             }
 
-            $checklistNormalizado = [];
-            $enviados = (array) ($datos['checklist'] ?? []);
-            foreach (array_keys(self::CHECKLIST_ITEMS) as $clave) {
-                $checklistNormalizado[$clave] = ! empty($enviados[$clave]);
+            // Impedir avanzar desde Etapa 1 si faltan S/N o fotografías obligatorias
+            if ($nuevaFase !== 'En Ensamblaje') {
+                $progreso = $this->calcularProgresoSerializados($ordBloqueada);
+                if (! $progreso['completo']) {
+                    $faltan = $progreso['total_requeridos'] - $progreso['total_registrados'];
+                    throw new DomainException(
+                        "Faltan {$faltan} de {$progreso['total_requeridos']} componentes por registrar S/N y fotografía obligatoria antes de avanzar de etapa."
+                    );
+                }
             }
 
-            $resultadoCalidad = $datos['resultado_calidad'] ?? $intervencion->resultado_calidad;
-            if ($resultadoCalidad === 'Control Aprobado') {
-                $todosMarcados = collect($checklistNormalizado)->every(fn (bool $ok) => $ok === true);
+            $actualizaChecklist = ! empty($datos['actualizar_checklist']) || array_key_exists('checklist', $datos);
+            $checklistNormalizado = is_array($intervencion->checklist_calidad_json)
+                ? $intervencion->checklist_calidad_json
+                : [];
+
+            if ($actualizaChecklist) {
+                $checklistNormalizado = [];
+                $enviados = (array) ($datos['checklist'] ?? []);
+                foreach (array_keys(self::CHECKLIST_ITEMS) as $clave) {
+                    $checklistNormalizado[$clave] = ! empty($enviados[$clave]);
+                }
+            }
+
+            $resultadoCalidad = array_key_exists('resultado_calidad', $datos)
+                ? ($datos['resultado_calidad'] ?: null)
+                : $intervencion->resultado_calidad;
+
+            if ($actualizaChecklist && $resultadoCalidad === 'Control Aprobado') {
+                $todosMarcados = count($checklistNormalizado) === count(self::CHECKLIST_ITEMS)
+                    && collect($checklistNormalizado)->every(fn (bool $ok) => $ok === true);
                 if (! $todosMarcados) {
                     throw new DomainException('Para marcar «Control Aprobado» debes verificar y marcar los 5 puntos del checklist de calidad.');
                 }
@@ -307,12 +329,17 @@ class EnsamblajeService
                 'estado_tecnico' => $nuevaFase,
             ]);
 
+            $obsCierre = array_key_exists('observaciones_cierre', $datos)
+                ? (trim((string) ($datos['observaciones_cierre'] ?? '')) ?: null)
+                : $intervencion->observaciones_cierre;
+
             $intervencion->update([
                 'actividades_realizadas' => $datos['actividades_realizadas'] ?? $intervencion->actividades_realizadas,
                 'programas_instalados' => $datos['programas_instalados'] ?? $intervencion->programas_instalados,
                 'incidencias' => $datos['incidencias'] ?? $intervencion->incidencias,
+                'observaciones_cierre' => $obsCierre,
                 'checklist_calidad_json' => $checklistNormalizado,
-                'resultado_calidad' => $resultadoCalidad ?: null,
+                'resultado_calidad' => $resultadoCalidad,
             ]);
         });
     }

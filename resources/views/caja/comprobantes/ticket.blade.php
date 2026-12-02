@@ -9,6 +9,11 @@
         $fmtBs = static fn (float $v): string => 'Bs. ' . number_format($v, 2, ',', '.');
         $fmtUsd = static fn (float $v): string => '$us ' . number_format($v, 2, ',', '.');
         $saldoPositivo = ($ticket['saldo_pendiente_bs'] ?? 0) >= 0.01;
+        $prevUrl = url()->previous();
+        $currentUrl = url()->current();
+        $volverUrl = ($prevUrl && strtok($prevUrl, '?') !== strtok($currentUrl, '?') && str_starts_with($prevUrl, url('/')))
+            ? $prevUrl
+            : route('caja.cobros', ['tab' => 'historial']);
     @endphp
 
     <style>
@@ -92,21 +97,45 @@
                 size: 80mm auto;
                 margin: 2mm;
             }
-            body {
+            html, body {
                 background: #FFFFFF !important;
+                margin: 0 !important;
+                padding: 0 !important;
             }
-            .sidebar, .topbar, .no-print, .banner-success, .banner-danger, .banner-warning {
+            .sidebar,
+            .sidebar-overlay,
+            .topbar,
+            .breadcrumbs,
+            .no-print,
+            .banner-success,
+            .banner-danger,
+            .banner-warning,
+            .banner-info {
                 display: none !important;
+            }
+            .app-shell,
+            .main-wrapper {
+                display: block !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                min-height: auto !important;
+                background: #FFFFFF !important;
             }
             .content-area {
                 padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
             }
             .tkp-wrapper {
                 padding: 0 !important;
+                display: flex !important;
+                justify-content: center !important;
             }
             .ticket-80mm {
                 width: 100% !important;
-                max-width: none !important;
+                max-width: 80mm !important;
+                margin: 0 auto !important;
                 background: #FFFFFF !important;
                 border: none !important;
                 border-radius: 0 !important;
@@ -123,7 +152,7 @@
                 <p class="tkp-subtitle">Comprobante de control interno en formato 80 mm · {{ $ticket['doc_codigo'] }}</p>
             </div>
             <div class="tkp-actions">
-                <a href="{{ route('caja.cobros', ['tab' => 'historial']) }}" class="btn btn-secondary">← Volver al Historial</a>
+                <a href="{{ $volverUrl }}" class="btn btn-secondary">← Volver</a>
                 <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Ticket (80mm)</button>
             </div>
         </div>

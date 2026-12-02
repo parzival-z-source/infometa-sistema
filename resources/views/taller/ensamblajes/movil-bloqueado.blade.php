@@ -16,7 +16,7 @@
         </div>
 
         <div class="banner-danger">
-            <strong>Acceso móvil bloqueado (CU-05 flujo 7a):</strong><br>
+            <strong>Acceso móvil bloqueado:</strong><br>
             {{ $motivoBloqueo }}
         </div>
 

@@ -154,18 +154,17 @@
         .cat-kpi-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 20px;
+            gap: 16px;
         }
 
         .cat-kpi-card {
-            min-height: 110px;
             background-color: #FFFFFF;
-            border: 1px solid #E5EAF1;
-            border-radius: 10px;
+            border: 1px solid #E5E9EF;
+            border-radius: 12px;
             padding: 18px 20px;
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
+            align-items: center;
             gap: 14px;
         }
 
@@ -173,34 +172,48 @@
             display: flex;
             flex-direction: column;
             gap: 4px;
+            min-width: 0;
+            flex: 1;
         }
 
         .cat-kpi-title {
             font-size: 13px;
             font-weight: 600;
-            color: #17233B;
+            color: #172333;
+            line-height: 1.3;
         }
 
         .cat-kpi-meta {
-            font-size: 12px;
-            color: #68758B;
+            font-size: 11.5px;
+            font-weight: 400;
+            color: #697586;
+            line-height: 1.35;
         }
 
         .cat-kpi-meta.warn {
             color: #B66A09;
+            font-weight: 500;
+        }
+
+        .cat-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
         }
 
         .cat-kpi-num {
-            margin-top: 6px;
-            font-size: 38px;
+            font-size: 32px;
             font-weight: 700;
-            color: #17233B;
-            line-height: 1.05;
+            color: #172333;
+            line-height: 1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
             letter-spacing: -0.02em;
         }
 
         .cat-kpi-num.warn {
-            color: #B66A09;
+            color: #B45309;
         }
 
         .cat-kpi-icon {
@@ -1244,14 +1257,16 @@
                 <div class="cat-kpi-copy">
                     <span class="cat-kpi-title">Productos en catálogo</span>
                     <span class="cat-kpi-meta">{{ $totalCategorias }} categorías de componentes</span>
-                    <span class="cat-kpi-num">{{ $totalProductos }}</span>
                 </div>
-                <div class="cat-kpi-icon blue" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                        <line x1="12" y1="22.08" x2="12" y2="12"></line>
-                    </svg>
+                <div class="cat-kpi-right">
+                    <span class="cat-kpi-num">{{ $totalProductos }}</span>
+                    <div class="cat-kpi-icon blue" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                        </svg>
+                    </div>
                 </div>
             </article>
 
@@ -1259,12 +1274,14 @@
                 <div class="cat-kpi-copy">
                     <span class="cat-kpi-title">Unidades disponibles</span>
                     <span class="cat-kpi-meta">{{ $unidadesFisicas }} físicas / {{ $unidadesReservadas }} reservadas</span>
-                    <span class="cat-kpi-num">{{ $unidadesDisponibles }}</span>
                 </div>
-                <div class="cat-kpi-icon blue" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
+                <div class="cat-kpi-right">
+                    <span class="cat-kpi-num">{{ $unidadesDisponibles }}</span>
+                    <div class="cat-kpi-icon blue" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                    </div>
                 </div>
             </article>
 
@@ -1272,14 +1289,16 @@
                 <div class="cat-kpi-copy">
                     <span class="cat-kpi-title">Productos con stock bajo</span>
                     <span class="cat-kpi-meta warn">Por debajo de la alerta mínima</span>
-                    <span class="cat-kpi-num warn">{{ $productosStockBajo }}</span>
                 </div>
-                <div class="cat-kpi-icon amber" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                        <line x1="12" y1="9" x2="12" y2="13"></line>
-                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                    </svg>
+                <div class="cat-kpi-right">
+                    <span class="cat-kpi-num warn">{{ $productosStockBajo }}</span>
+                    <div class="cat-kpi-icon amber" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                    </div>
                 </div>
             </article>
         </section>

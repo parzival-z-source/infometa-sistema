@@ -28,6 +28,9 @@
         'Técnico de Ensamblaje' => 'Módulo técnico',
         default => 'InfoMeta',
     };
+    $logoInfoMetaUrl = file_exists(public_path('images/login-infometa.png'))
+        ? asset('images/login-infometa.png')
+        : asset('images/logo-infometa.png');
 @endphp
 
 <div class="app-shell">
@@ -35,11 +38,14 @@
 
     <!-- SIDEBAR DE NAVEGACIÓN -->
     <aside id="appSidebar" class="sidebar">
-        <div class="sidebar-top">
+        <div class="sidebar-brand-wrap">
             <a href="{{ url('/') }}" class="brand">
-                <div class="brand-icon">IM</div>
+                <img src="{{ $logoInfoMetaUrl }}" alt="InfoMeta" style="width: 36px; height: 36px; object-fit: contain; border-radius: 8px; background: white; padding: 2px;">
                 <span class="brand-name">InfoMeta</span>
             </a>
+        </div>
+
+        <div class="sidebar-nav-scroll">
 
             @if ($rolNombre === 'Administrador')
                 <style>
@@ -358,19 +364,6 @@
         </div>
 
         <div class="sidebar-footer">
-            <div class="location-box">
-                <div class="location-row">
-                    <svg class="location-pin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                        <circle cx="12" cy="10" r="3"></circle>
-                    </svg>
-                    <div class="location-text">
-                        <span class="location-title">Santa Cruz, Bolivia</span>
-                        <span class="location-sub">Alto San Pedro</span>
-                    </div>
-                </div>
-            </div>
-            <div class="sidebar-divider"></div>
             <div class="user-profile">
                 <div class="user-avatar">{{ $iniciales }}</div>
                 <div style="min-width: 0;">
@@ -401,86 +394,19 @@
             </div>
 
             <div class="topbar-status">
-                @if ($rolNombre === 'Asesor de Ventas')
-                    <div class="online-indicator">
-                        <span class="online-dot" style="background-color: #25815F;"></span>
-                        <span>Inventario actualizado</span>
-                    </div>
-                    <div class="topbar-divider"></div>
-                    <span>{{ $fechaHoyTexto }}</span>
-                    @if (isset($topbarTasaVigente) && $topbarTasaVigente)
-                        <div class="topbar-divider"></div>
-                        <span class="tc-pill-neutral" title="Tasa de cambio vigente de solo lectura">
-                            Tasa del día: <strong>{{ number_format((float) $topbarTasaVigente->tasa_usd, 2, ',', '.') }} Bs/USD</strong>
-                        </span>
-                    @endif
-                    <div class="topbar-divider"></div>
-                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
-                        @csrf
-                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
-                    </form>
-                @elseif ($rolNombre === 'Cajero')
+                @if ($rolNombre === 'Cajero')
                     <div class="online-indicator">
                         <span class="online-dot" style="background-color: {{ ($sidebarCajaTurnoAbierto ?? false) ? '#25815F' : '#B65D12' }};"></span>
                         <span>{{ ($sidebarCajaTurnoAbierto ?? false) ? 'Turno Abierto' : 'Turno Cerrado' }}</span>
                     </div>
-                    <div class="topbar-divider"></div>
-                    <span>{{ $fechaHoyTexto }}</span>
-                    @if (isset($topbarTasaVigente) && $topbarTasaVigente)
-                        <div class="topbar-divider"></div>
-                        <span class="tc-pill-neutral" title="Tasa de cambio vigente de solo lectura">
-                            Tasa del día: <strong>{{ number_format((float) $topbarTasaVigente->tasa_usd, 2, ',', '.') }} Bs/USD</strong>
-                        </span>
-                    @endif
-                    <div class="topbar-divider"></div>
-                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
-                        @csrf
-                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
-                    </form>
-                @elseif ($rolNombre === 'Técnico de Ensamblaje')
-                    <div class="online-indicator">
-                        <span class="online-dot" style="background-color: #25815F;"></span>
-                        <span style="color: #25815F;">Sistema en línea</span>
-                    </div>
-                    <div class="topbar-divider"></div>
-                    <span>{{ $fechaHoyTexto }}</span>
-                    <div class="topbar-divider"></div>
-                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
-                        @csrf
-                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
-                    </form>
-                @elseif ($rolNombre === 'Administrador')
-                    <div class="online-indicator">
-                        <span class="online-dot" style="background-color: #25815F;"></span>
-                        <span style="color: #25815F;">Sistema en línea</span>
-                    </div>
-                    <div class="topbar-divider"></div>
-                    <span>{{ $fechaHoyTexto }}</span>
-                    <div class="topbar-divider"></div>
-                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
-                        @csrf
-                        <button type="submit" class="btn btn-secondary btn-sm">Cerrar sesión</button>
-                    </form>
                 @else
-                    @if (isset($topbarTasaVigente) && $topbarTasaVigente)
-                        <span class="tc-pill" title="Tasa de cambio vigente de solo lectura">
-                            USD Bs. {{ number_format((float) $topbarTasaVigente->tasa_usd, 2) }}
-                        </span>
-                        <div class="topbar-divider"></div>
-                    @endif
-
                     <div class="online-indicator">
-                        <span class="online-dot"></span>
-                        <span>Sistema en línea</span>
+                        <span class="online-dot" style="background-color: #25815F;"></span>
+                        <span style="color: #25815F;">Sistema en línea</span>
                     </div>
-                    <div class="topbar-divider"></div>
-                    <span>{{ $fechaHoyTexto }}</span>
-                    <div class="topbar-divider"></div>
-                    <form method="POST" action="{{ route('logout') }}" style="display: inline;">
-                        @csrf
-                        <button type="submit" class="btn btn-secondary btn-sm">Salir</button>
-                    </form>
                 @endif
+                <div class="topbar-divider"></div>
+                <span>{{ $fechaHoyTexto }}</span>
             </div>
         </header>
 

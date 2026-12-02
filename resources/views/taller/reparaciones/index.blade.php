@@ -1,16 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'Diagnóstico y Reparaciones REP (CU-06) — Taller | InfoMeta')
+@section('title', 'Diagnóstico y Reparaciones REP — Taller | InfoMeta')
 @section('breadcrumb-parent', 'Panel de Taller')
 @section('breadcrumb-current', 'Diagnóstico y Reparaciones (REP)')
 
 @section('content')
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Servicio Técnico · CU-06 · RN-04 · RN-13</span>
+            <span class="page-eyebrow">Servicio Técnico</span>
             <h1 class="page-title">Tablero de Diagnóstico y Reparaciones (REP)</h1>
             <p class="page-subtitle">
-                Los equipos ingresan directamente a diagnóstico sin pago previo. Toda reparación con costo exige presupuesto aprobado en CU-22.
+                Los equipos ingresan directamente a diagnóstico sin pago previo. Toda reparación con costo exige presupuesto aprobado por el cliente.
             </p>
         </div>
     </div>

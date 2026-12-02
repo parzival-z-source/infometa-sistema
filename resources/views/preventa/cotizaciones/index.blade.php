@@ -618,7 +618,8 @@
                                                 method="POST"
                                                 action="{{ route('preventa.cotizaciones.anular', $cot->codigo_cot) }}"
                                                 style="display: inline;"
-                                                onsubmit="return confirm('¿Confirmas anular el borrador {{ $cot->codigo_cot }}?');"
+                                                data-codigo="{{ $cot->codigo_cot }}"
+                                                onsubmit="return abrirModalAnularCotizacion(event, this)"
                                             >
                                                 @csrf
                                                 @method('PATCH')
@@ -637,22 +638,6 @@
                                                     </svg>
                                                 </button>
                                             </form>
-                                        @elseif ($cot->estado === 'Confirmada')
-                                            <!-- Imprimir proforma -->
-                                            <a
-                                                href="{{ route('preventa.cotizaciones.show', [$cot->codigo_cot, 'print' => 1]) }}"
-                                                target="_blank"
-                                                rel="noopener"
-                                                class="cot-icon-btn"
-                                                title="Imprimir proforma"
-                                                aria-label="Imprimir proforma {{ $cot->codigo_cot }}"
-                                            >
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                                                    <rect x="6" y="14" width="12" height="8"></rect>
-                                                </svg>
-                                            </a>
                                         @endif
                                     </div>
                                 </td>
@@ -764,8 +749,6 @@
                     </button>
                     <a
                         href="{{ route('preventa.cotizaciones.show', [$ordConf['codigo_cot'], 'print' => 1]) }}"
-                        target="_blank"
-                        rel="noopener"
                         class="btn"
                         style="background-color: #2563EB; color: #FFFFFF; border: none; height: 44px; padding: 0 20px; border-radius: 8px; font-weight: 600;"
                     >
@@ -775,4 +758,63 @@
             </div>
         </div>
     @endif
+
+    {{-- Modal propio de confirmación: Anular borrador de cotización --}}
+    <div id="modalConfirmarAnularCot" class="modal-backdrop" onclick="if (event.target === this) cerrarModalAnularCotizacion()" role="dialog" aria-modal="true" aria-labelledby="tituloAnularCot">
+        <div style="width: 100%; max-width: 440px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2); display: flex; flex-direction: column; gap: 16px;">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+                <div style="display: flex; align-items: flex-start; gap: 12px;">
+                    <span style="width: 40px; height: 40px; border-radius: 11px; background: #FEF2F2; border: 1px solid #FECACA; color: #DC2626; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 18px; font-weight: 700;">!</span>
+                    <div>
+                        <h2 id="tituloAnularCot" style="margin: 0; font-size: 16.5px; font-weight: 700; color: #0F172A;">¿Anular borrador de cotización?</h2>
+                        <p id="textoAnularCot" style="margin: 4px 0 0 0; font-size: 12.5px; color: #64748B; line-height: 1.45;">
+                            Esta acción marcará el borrador como anulado.
+                        </p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="cerrarModalAnularCotizacion()" aria-label="Cerrar">×</button>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #EEF2F6; padding-top: 14px;">
+                <button type="button" class="btn btn-secondary" onclick="cerrarModalAnularCotizacion()">Cancelar</button>
+                <button type="button" onclick="confirmarAnularCotizacion()" style="height: 38px; padding: 0 16px; border-radius: 8px; border: none; background: #DC2626; color: #FFFFFF; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;">
+                    Confirmar Anulación
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            let formAnularPendiente = null;
+
+            window.abrirModalAnularCotizacion = function (ev, form) {
+                ev.preventDefault();
+                formAnularPendiente = form;
+                const cod = form.dataset.codigo || '';
+                const txt = document.getElementById('textoAnularCot');
+                if (txt) {
+                    txt.innerHTML = 'Se anulará el borrador <strong class="code-mono">' + cod + '</strong>. Podrás consultarlo en el historial como anulado.';
+                }
+                document.getElementById('modalConfirmarAnularCot')?.classList.add('open');
+                return false;
+            };
+
+            window.cerrarModalAnularCotizacion = function () {
+                formAnularPendiente = null;
+                document.getElementById('modalConfirmarAnularCot')?.classList.remove('open');
+            };
+
+            window.confirmarAnularCotizacion = function () {
+                if (formAnularPendiente) {
+                    formAnularPendiente.submit();
+                }
+            };
+
+            document.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Escape') {
+                    window.cerrarModalAnularCotizacion();
+                }
+            });
+        })();
+    </script>
 @endsection

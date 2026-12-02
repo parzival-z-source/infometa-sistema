@@ -7,11 +7,33 @@
 @section('content')
     <style>
         @media print {
-            .sidebar, .topbar, .no-print, .banner-success, .banner-danger, .banner-info {
+            @page {
+                margin: 14mm;
+            }
+            .sidebar,
+            .sidebar-overlay,
+            .topbar,
+            .breadcrumbs,
+            .no-print,
+            .banner-success,
+            .banner-warning,
+            .banner-danger,
+            .banner-info {
                 display: none !important;
+            }
+            .app-shell,
+            .main-wrapper {
+                display: block !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                min-height: auto !important;
+                background: #FFFFFF !important;
             }
             .content-area {
                 padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
             }
             .card {
                 border: none !important;

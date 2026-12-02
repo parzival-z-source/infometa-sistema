@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Producto;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 class CompatibilidadService
@@ -76,6 +77,9 @@ class CompatibilidadService
      */
     public function analizarSeleccion(Collection $productos): array
     {
+        $productos = new EloquentCollection(
+            $productos->filter(static fn ($item): bool => $item instanceof Producto)->values()->all()
+        );
         $productos->loadMissing('categoria');
 
         $presentesPorPrefijo = [];

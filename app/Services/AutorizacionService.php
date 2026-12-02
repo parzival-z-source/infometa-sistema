@@ -132,7 +132,7 @@ class AutorizacionService
             stockFisicoAnterior: $anterior,
             stockFisicoNuevo: $nuevo,
             documentoOrigen: $aut->codigo_aut,
-            justificacion: "Ajuste excepcional aprobado ({$aut->codigo_aut}): {$aut->justificacion_solicitud} | Decisión Admin: {$justificacionDecision}"
+            justificacion: "Ajuste excepcional aprobado ({$aut->codigo_aut}): {$aut->justificacion_solicitud}\nDecisión Admin: {$justificacionDecision}"
         );
     }
 

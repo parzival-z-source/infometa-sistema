@@ -137,7 +137,7 @@ class ReparacionService
             if ($intervencion) {
                 $intervencion->update([
                     'fecha_fin' => now(),
-                    'observaciones_cierre' => 'Orden derivada al módulo de Garantías y RMA: ' . $diagLimpio,
+                    'observaciones_cierre' => "Orden derivada al módulo de Garantías y RMA:\n" . $diagLimpio,
                 ]);
             }
         });
@@ -394,7 +394,7 @@ class ReparacionService
                     stockFisicoAnterior: (int) $producto->stock_fisico,
                     stockFisicoNuevo: (int) $producto->stock_fisico,
                     documentoOrigen: $repBloqueada->codigo_rep,
-                    justificacion: "Reserva automática de repuesto por aprobación de presupuesto {$presBloqueado->version} en {$repBloqueada->codigo_rep} (CU-22)."
+                    justificacion: "Reserva automática de repuesto por aprobación de presupuesto {$presBloqueado->version} en {$repBloqueada->codigo_rep}."
                 );
             }
 
@@ -484,7 +484,7 @@ class ReparacionService
                 ->exists();
 
             if (! $tieneRechazo) {
-                throw new DomainException('Solo se prepara devolución sin reparación cuando el cliente rechazó el presupuesto en CU-22.');
+                throw new DomainException('Solo se prepara devolución sin reparación cuando el cliente rechazó el presupuesto.');
             }
 
             if ($cargoDiagnosticoBs > 0) {
@@ -517,7 +517,7 @@ class ReparacionService
             if ($intervencion) {
                 $intervencion->update([
                     'fecha_fin' => now(),
-                    'observaciones_cierre' => 'Equipo verificado y cerrado para devolución sin reparación: ' . trim($observacionesDevolucion),
+                    'observaciones_cierre' => "Equipo verificado y cerrado para devolución sin reparación:\n" . trim($observacionesDevolucion),
                 ]);
             }
         });
@@ -622,17 +622,28 @@ class ReparacionService
                 throw new DomainException('Fase técnica seleccionada no válida.');
             }
 
-            $checklistNormalizado = [];
-            $enviados = (array) ($datos['checklist'] ?? []);
-            foreach (array_keys(self::CHECKLIST_ITEMS_REP) as $clave) {
-                $checklistNormalizado[$clave] = ! empty($enviados[$clave]);
+            $intervencion = $this->obtenerIntervencionActiva($repBloqueada);
+
+            $checklistNormalizado = $intervencion?->checklist_calidad_json ?? [];
+            if (array_key_exists('checklist', $datos)) {
+                $checklistNormalizado = [];
+                $enviados = (array) ($datos['checklist'] ?? []);
+                foreach (array_keys(self::CHECKLIST_ITEMS_REP) as $clave) {
+                    $checklistNormalizado[$clave] = ! empty($enviados[$clave]);
+                }
             }
 
-            $resultadoCalidad = $datos['resultado_calidad'] ?? null;
+            $resultadoCalidad = array_key_exists('resultado_calidad', $datos)
+                ? ($datos['resultado_calidad'] ?: null)
+                : ($intervencion?->resultado_calidad ?? null);
+
             if ($resultadoCalidad === 'Control Aprobado') {
-                $todosOk = collect($checklistNormalizado)->every(fn (bool $v) => $v === true);
+                $todosOk = count($checklistNormalizado) === count(self::CHECKLIST_ITEMS_REP)
+                    && collect(array_keys(self::CHECKLIST_ITEMS_REP))->every(
+                        fn (string $clave) => ! empty($checklistNormalizado[$clave])
+                    );
                 if (! $todosOk) {
-                    throw new DomainException('Debes marcar los 4 ítems del checklist QA para registrar «Control Aprobado».');
+                    throw new DomainException('Debes marcar las 4 pruebas obligatorias de Control de Calidad para aprobar y finalizar.');
                 }
             }
 
@@ -640,15 +651,26 @@ class ReparacionService
                 'estado_tecnico' => $nuevaFase,
             ]);
 
-            $intervencion = $this->obtenerIntervencionActiva($repBloqueada);
             if ($intervencion) {
-                $intervencion->update([
-                    'actividades_realizadas' => $datos['actividades_realizadas'] ?? $intervencion->actividades_realizadas,
-                    'programas_instalados' => $datos['programas_instalados'] ?? $intervencion->programas_instalados,
-                    'incidencias' => $datos['incidencias'] ?? $intervencion->incidencias,
+                $actualizacion = [
                     'checklist_calidad_json' => $checklistNormalizado,
-                    'resultado_calidad' => $resultadoCalidad ?: null,
-                ]);
+                    'resultado_calidad' => $resultadoCalidad,
+                ];
+
+                if (array_key_exists('actividades_realizadas', $datos)) {
+                    $actualizacion['actividades_realizadas'] = $datos['actividades_realizadas'];
+                }
+                if (array_key_exists('programas_instalados', $datos)) {
+                    $actualizacion['programas_instalados'] = $datos['programas_instalados'];
+                }
+                if (array_key_exists('incidencias', $datos)) {
+                    $actualizacion['incidencias'] = $datos['incidencias'];
+                }
+                if (array_key_exists('observaciones_cierre', $datos)) {
+                    $actualizacion['observaciones_cierre'] = trim((string) ($datos['observaciones_cierre'] ?? '')) ?: null;
+                }
+
+                $intervencion->update($actualizacion);
             }
         });
     }

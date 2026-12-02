@@ -579,10 +579,36 @@
                             <span class="em-pill-pending">Pendiente</span>
                         </div>
 
+                        @php
+                            $seriesDispSlot = ($seriesDisponiblesPorSku ?? collect())->get($slot['sku'], collect());
+                            $selId = 'sel_' . $inpId;
+                        @endphp
                         <form id="{{ $formId }}" method="POST" action="{{ route('taller.ensamblajes.series.store', $orden->codigo_ord) }}" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 10px;">
                             @csrf
                             <input type="hidden" name="return_url" value="{{ $urlPasoComponentes }}" />
                             <input type="hidden" name="sku" value="{{ $slot['sku'] }}" />
+
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label for="{{ $selId }}" style="font-size: 11px; font-weight: 600; color: #526173;">
+                                    S/N disponibles en almacén
+                                </label>
+                                <select
+                                    id="{{ $selId }}"
+                                    class="em-sn-input"
+                                    style="background: #F8FAFC; color: {{ $seriesDispSlot->isNotEmpty() ? '#17212F' : '#64748B' }};"
+                                    @disabled($seriesDispSlot->isEmpty())
+                                    onchange="const inp = document.getElementById('{{ $inpId }}'); if (inp && this.value) { inp.value = this.value; }"
+                                >
+                                    @if ($seriesDispSlot->isNotEmpty())
+                                        <option value="">Seleccionar S/N de almacén ({{ $seriesDispSlot->count() }} disponibles)...</option>
+                                        @foreach ($seriesDispSlot as $uDisp)
+                                            <option value="{{ $uDisp->numero_serie }}">{{ $uDisp->numero_serie }}</option>
+                                        @endforeach
+                                    @else
+                                        <option value="" disabled selected>Sin unidades serializadas disponibles en almacén</option>
+                                    @endif
+                                </select>
+                            </div>
 
                             <div class="em-sn-input-row">
                                 <input
@@ -590,7 +616,9 @@
                                     type="text"
                                     name="numero_serie"
                                     class="em-sn-input"
-                                    placeholder="Ingresar Número de Serie (S/N)"
+                                    placeholder="Ingresar o escanear S/N..."
+                                    autocomplete="off"
+                                    oninput="const sel = document.getElementById('{{ $selId }}'); if (sel && !sel.disabled) { const v = this.value.trim(); sel.value = Array.from(sel.options).some(o => o.value === v) ? v : ''; }"
                                     required
                                 />
                                 <button
@@ -777,13 +805,39 @@
 @include('taller.movil._scanner-y-preview')
 
 <script>
+    function mostrarErrorInlineMovilOrd(snEl, mensaje) {
+        if (!snEl) return;
+        snEl.style.borderColor = '#EF4444';
+        snEl.style.boxShadow = '0 0 0 2px rgba(239, 68, 68, 0.2)';
+        let errEl = document.getElementById('err_' + snEl.id);
+        if (!errEl) {
+            errEl = document.createElement('p');
+            errEl.id = 'err_' + snEl.id;
+            errEl.style.cssText = 'margin: -4px 0 0 0; font-size: 12px; font-weight: 600; color: #DC2626;';
+            snEl.closest('.em-sn-input-row')?.insertAdjacentElement('afterend', errEl);
+        }
+        errEl.textContent = mensaje;
+        errEl.style.display = 'block';
+        snEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        snEl.focus();
+
+        if (!snEl.dataset.errBound) {
+            snEl.dataset.errBound = '1';
+            snEl.addEventListener('input', function () {
+                snEl.style.borderColor = '';
+                snEl.style.boxShadow = '';
+                const e = document.getElementById('err_' + snEl.id);
+                if (e) e.style.display = 'none';
+            });
+        }
+    }
+
     function enviarSerieConFoto(formId, inputId, fileEl) {
         if (!fileEl.files || fileEl.files.length === 0) return;
         const snEl = document.getElementById(inputId);
         if (!snEl || !snEl.value.trim()) {
-            alert('Primero escanea o ingresa el Número de Serie (S/N) antes de subir la foto de etiqueta.');
+            mostrarErrorInlineMovilOrd(snEl, 'Primero escanea o ingresa el Número de Serie (S/N) antes de subir la foto de etiqueta.');
             fileEl.value = '';
-            if (snEl) snEl.focus();
             return;
         }
         document.getElementById(formId).submit();

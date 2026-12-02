@@ -433,7 +433,7 @@ class ReparacionTallerController extends Controller
     public function guardarAvance(Request $request, Reparacion $reparacion): RedirectResponse
     {
         $datos = $request->validate([
-            'estado_tecnico' => ['required', Rule::in(['En Reparación', 'Control de Calidad'])],
+            'estado_tecnico' => ['nullable', Rule::in(['En Reparación', 'Control de Calidad'])],
             'actividades_realizadas' => ['nullable', 'string', 'max:3000'],
             'programas_instalados' => ['nullable', 'string', 'max:2000'],
             'incidencias' => ['nullable', 'string', 'max:2000'],
@@ -443,23 +443,25 @@ class ReparacionTallerController extends Controller
             'return_url' => ['nullable', 'string'],
         ]);
 
-        try {
-            $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, $datos);
+        $faseDestino = $datos['estado_tecnico'] ?? $reparacion->estado_tecnico;
+        $payload = [
+            'estado_tecnico' => $faseDestino,
+        ];
 
-            if (array_key_exists('observaciones_cierre', $datos)) {
-                $interv = $this->reparacionService->obtenerIntervencionActiva($reparacion);
-                if ($interv) {
-                    $interv->update([
-                        'observaciones_cierre' => trim((string) ($datos['observaciones_cierre'] ?? '')) ?: null,
-                    ]);
-                }
+        foreach (['actividades_realizadas', 'programas_instalados', 'incidencias', 'observaciones_cierre', 'checklist', 'resultado_calidad'] as $campo) {
+            if ($request->has($campo)) {
+                $payload[$campo] = $datos[$campo] ?? null;
             }
+        }
+
+        try {
+            $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, $payload);
         } catch (DomainException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
         if (
-            $datos['estado_tecnico'] !== 'Control de Calidad'
+            $faseDestino !== 'Control de Calidad'
             && is_string($datos['return_url'] ?? null)
             && str_starts_with($datos['return_url'], url('/'))
         ) {
@@ -469,25 +471,93 @@ class ReparacionTallerController extends Controller
 
         return redirect()
             ->route('taller.reparaciones.show', $reparacion->codigo_rep)
-            ->with('success', 'Pruebas de control de calidad y avance guardados.');
+            ->with('success', $faseDestino === 'Control de Calidad'
+                ? 'Avance guardado. La orden avanzó a Control de Calidad.'
+                : 'Avance técnico guardado correctamente.');
+    }
+
+    public function pasarAControlCalidad(Request $request, Reparacion $reparacion): RedirectResponse
+    {
+        $datos = $request->validate([
+            'actividades_realizadas' => ['required', 'string', 'min:3', 'max:3000'],
+            'incidencias' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'actividades_realizadas.required' => 'Describe las actividades técnicas realizadas antes de avanzar a Control de Calidad.',
+            'actividades_realizadas.min' => 'Describe brevemente las actividades realizadas (mínimo 3 caracteres).',
+        ]);
+
+        try {
+            $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, [
+                'estado_tecnico' => 'Control de Calidad',
+                'actividades_realizadas' => trim($datos['actividades_realizadas']),
+                'incidencias' => trim((string) ($datos['incidencias'] ?? '')) ?: null,
+                'resultado_calidad' => null,
+            ]);
+        } catch (DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('taller.reparaciones.show', $reparacion->codigo_rep)
+            ->with('success', "Avance guardado. La orden {$reparacion->codigo_rep} pasó a etapa de Control de Calidad.");
+    }
+
+    public function devolverAReparacion(Request $request, Reparacion $reparacion): RedirectResponse
+    {
+        $datos = $request->validate([
+            'motivo_correccion' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'motivo_correccion.required' => 'Indica el motivo o la corrección pendiente antes de devolver la orden a reparación.',
+            'motivo_correccion.min' => 'Detalla el motivo de la corrección (mínimo 5 caracteres).',
+        ]);
+
+        $intervActual = $this->reparacionService->obtenerIntervencionActiva($reparacion);
+        $incidenciasPrevias = trim((string) ($intervActual?->incidencias ?? ''));
+        $notaCorreccion = '[Corrección QA ' . now()->format('d/m H:i') . ']: ' . trim($datos['motivo_correccion']);
+        $incidenciasActualizadas = $incidenciasPrevias !== ''
+            ? $incidenciasPrevias . "\n" . $notaCorreccion
+            : $notaCorreccion;
+
+        try {
+            $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, [
+                'estado_tecnico' => 'En Reparación',
+                'incidencias' => $incidenciasActualizadas,
+                'resultado_calidad' => 'Requiere Correcciones',
+            ]);
+        } catch (DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('taller.reparaciones.show', $reparacion->codigo_rep)
+            ->with('warning', "Orden {$reparacion->codigo_rep} devuelta a «En Reparación» para realizar correcciones.");
     }
 
     public function finalizar(Request $request, Reparacion $reparacion): RedirectResponse
     {
         $datos = $request->validate([
             'observaciones_cierre' => ['nullable', 'string', 'max:2000'],
-            'checklist' => ['nullable', 'array'],
-            'resultado_calidad' => ['nullable', Rule::in(['Control Aprobado', 'Requiere Correcciones'])],
+            'checklist' => ['required', 'array'],
+        ], [
+            'checklist.required' => 'Debes completar las 4 pruebas obligatorias de Control de Calidad antes de finalizar.',
         ]);
 
-        try {
-            if (($datos['resultado_calidad'] ?? null) === 'Control Aprobado' && ! empty($datos['checklist'])) {
-                $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, [
-                    'estado_tecnico' => 'Control de Calidad',
-                    'checklist' => $datos['checklist'],
-                    'resultado_calidad' => 'Control Aprobado',
-                ]);
+        $clavesObligatorias = array_keys(ReparacionService::CHECKLIST_ITEMS_REP);
+        foreach ($clavesObligatorias as $clave) {
+            if (empty($datos['checklist'][$clave])) {
+                return back()
+                    ->withInput()
+                    ->with('error', 'Debes marcar las 4 pruebas obligatorias de Control de Calidad antes de aprobar y marcar «Lista para Entrega».');
             }
+        }
+
+        try {
+            $this->reparacionService->guardarAvanceYCalidad(Auth::user(), $reparacion, [
+                'estado_tecnico' => 'Control de Calidad',
+                'checklist' => $datos['checklist'],
+                'resultado_calidad' => 'Control Aprobado',
+                'observaciones_cierre' => $datos['observaciones_cierre'] ?? null,
+            ]);
 
             $this->reparacionService->finalizarReparacion(
                 Auth::user(),
@@ -495,11 +565,11 @@ class ReparacionTallerController extends Controller
                 $datos['observaciones_cierre'] ?? null
             );
         } catch (DomainException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
         return redirect()
-            ->route('taller.dashboard')
-            ->with('success', "Reparación {$reparacion->codigo_rep} finalizada como «Lista para Entrega».");
+            ->route('taller.reparaciones.show', $reparacion->codigo_rep)
+            ->with('success', "Control de Calidad aprobado. Reparación {$reparacion->codigo_rep} finalizada como «Lista para Entrega».");
     }
 }

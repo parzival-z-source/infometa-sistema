@@ -80,43 +80,55 @@
         /* 3 Tarjetas KPI */
         .com-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 20px;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
         }
 
         .com-kpi-card {
             background-color: #FFFFFF;
             border: 1px solid #E5E9EF;
             border-radius: 12px;
-            padding: 21px 23px;
+            padding: 18px 20px;
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
+            align-items: center;
             gap: 14px;
         }
 
         .com-kpi-copy {
             display: flex;
             flex-direction: column;
-            gap: 5px;
+            gap: 4px;
+            min-width: 0;
+            flex: 1;
         }
 
         .com-kpi-label {
-            font-size: 12.5px;
+            font-size: 13px;
             font-weight: 600;
-            color: #697586;
+            color: #172333;
+            line-height: 1.3;
+        }
+
+        .com-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
         }
 
         .com-kpi-val {
-            font-size: 25px;
+            font-size: 32px;
             font-weight: 700;
             color: #172333;
-            line-height: 1.15;
+            line-height: 1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
             letter-spacing: -0.02em;
         }
 
         .com-kpi-val.money {
-            font-size: 24px;
+            font-size: 22px;
         }
 
         .com-kpi-val.amber {
@@ -125,7 +137,9 @@
 
         .com-kpi-sub {
             font-size: 11.5px;
+            font-weight: 400;
             color: #697586;
+            line-height: 1.35;
         }
 
         .com-kpi-sub.green {
@@ -858,36 +872,42 @@
             <article class="com-kpi-card">
                 <div class="com-kpi-copy">
                     <span class="com-kpi-label">Compras del Mes</span>
-                    <span class="com-kpi-val">{{ $comprasMes }} {{ $comprasMes === 1 ? 'compra' : 'compras' }}</span>
                     <span class="com-kpi-sub">{{ $periodoLabel }}</span>
                 </div>
-                <div class="com-kpi-badge blue">COM</div>
+                <div class="com-kpi-right">
+                    <span class="com-kpi-val">{{ $comprasMes }}</span>
+                    <div class="com-kpi-badge blue">COM</div>
+                </div>
             </article>
 
             <article class="com-kpi-card">
                 <div class="com-kpi-copy">
                     <span class="com-kpi-label">Total Invertido (Mes)</span>
-                    <span class="com-kpi-val money">Bs. {{ number_format($totalInvertidoBs, 2, ',', '.') }}</span>
                     <span class="com-kpi-sub green">
                         @if ($tasaUsdRef > 0)
-                            Equivalente ref.: $us {{ number_format($equivalenteUsdRef, 2, ',', '.') }} (TC: {{ number_format($tasaUsdRef, 2, ',', '.') }})
+                            Ref.: $us {{ number_format($equivalenteUsdRef, 2, ',', '.') }} (TC {{ number_format($tasaUsdRef, 2, ',', '.') }})
                         @else
                             Consolidado en moneda nacional
                         @endif
                     </span>
                 </div>
-                <div class="com-kpi-badge green">Bs.</div>
+                <div class="com-kpi-right">
+                    <span class="com-kpi-val money">Bs. {{ number_format($totalInvertidoBs, 2, ',', '.') }}</span>
+                    <div class="com-kpi-badge green">Bs.</div>
+                </div>
             </article>
 
             <article class="com-kpi-card">
                 <div class="com-kpi-copy">
                     <span class="com-kpi-label">Recepciones Pendientes</span>
-                    <span class="com-kpi-val amber">{{ $recepcionesPendientes }} {{ $recepcionesPendientes === 1 ? 'compra' : 'compras' }}</span>
                     <span class="com-kpi-sub">
                         {{ $recepcionesParcialesCount }} recepción parcial · {{ $pendientesIngresoCount }} pendiente de ingreso
                     </span>
                 </div>
-                <div class="com-kpi-badge amber">ING</div>
+                <div class="com-kpi-right">
+                    <span class="com-kpi-val amber">{{ $recepcionesPendientes }}</span>
+                    <div class="com-kpi-badge amber">ING</div>
+                </div>
             </article>
         </section>
 

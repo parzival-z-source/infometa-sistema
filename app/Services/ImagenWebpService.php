@@ -62,7 +62,7 @@ class ImagenWebpService
         imagedestroy($imagen);
 
         if (strlen($webpBinario) > self::MAX_PESO_BYTES) {
-            throw new DomainException('No fue posible comprimir la fotografía por debajo de 500 KB (RNF-11). Intenta con otra toma.');
+            throw new DomainException('No fue posible comprimir la fotografía por debajo de 500 KB. Intenta con otra toma.');
         }
 
         $carpetaLimpia = trim(strtolower(preg_replace('/[^a-zA-Z0-9_\-]/', '', $subcarpeta)), '/') ?: 'general';

@@ -34,7 +34,6 @@
                 'ci_nit' => $orden->cliente?->ci_nit ?? '—',
                 'telefono' => $orden->cliente?->telefono ?: 'No registrado',
                 'correo' => $orden->cliente?->correo ?: 'No registrado',
-                'direccion' => $orden->cliente?->direccion ?: 'Santa Cruz de la Sierra',
             ],
             'items' => $itemsPos,
             'total_unidades' => (int) $orden->detalles->sum('cantidad'),

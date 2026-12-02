@@ -45,7 +45,7 @@
                     <span class="cell-sub">CI/NIT: {{ $reparacion->cliente?->ci_nit }} · Tel: {{ $reparacion->cliente?->telefono ?? '—' }}</span>
                 </div>
                 <div>
-                    <span class="cell-sub">Estado Inicial</span>
+                    <span class="cell-sub">Estado Actual</span>
                     <span class="cell-main">Técnico: {{ $reparacion->estado_tecnico }}</span>
                     <span class="cell-sub">Todo trabajo con costo requerirá aprobación previa del presupuesto por parte del cliente.</span>
                 </div>
@@ -58,24 +58,17 @@
                 </div>
                 <div>
                     <span class="form-label">Accesorios y Condición Física Externa</span>
-                    <p style="font-size: 13.5px; color: var(--text-secondary); margin-top: 4px;">{{ $reparacion->accesorios_recibidos ?? 'Sin accesorios adicionales declarados.' }}</p>
+                    <div style="margin-top: 4px; color: var(--text-secondary);">
+                        <x-texto-estructurado :texto="$reparacion->accesorios_recibidos" vacio="Sin accesorios adicionales declarados." />
+                    </div>
                 </div>
                 <div>
                     <span class="form-label">Falla Reportada por el Cliente</span>
-                    <p style="font-size: 13.5px; color: var(--text-primary); margin-top: 4px;">{{ $reparacion->falla_reportada }}</p>
-                </div>
-            </div>
-
-            @if ($fotos->isNotEmpty())
-                <div>
-                    <span class="form-label">Evidencias Fotográficas de Recepción ({{ $fotos->count() }})</span>
-                    <div style="display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap;">
-                        @foreach ($fotos as $f)
-                            <img src="{{ asset('storage/' . $f->ruta_archivo_webp) }}" alt="Recepción" style="width: 140px; height: 95px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border-light);" />
-                        @endforeach
+                    <div style="margin-top: 4px; color: var(--text-primary);">
+                        <x-texto-estructurado :texto="$reparacion->falla_reportada" />
                     </div>
                 </div>
-            @endif
+            </div>
 
             <div style="display: flex; justify-content: space-around; margin-top: 34px; text-align: center; font-size: 12px;">
                 <div style="border-top: 1px solid #374151; width: 210px; padding-top: 6px;">

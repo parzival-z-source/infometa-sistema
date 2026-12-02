@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Compra ' . $compra->codigo_com . ' — Ingreso Físico (CU-11) | InfoMeta')
+@section('title', 'Compra ' . $compra->codigo_com . ' — Ingreso Físico | InfoMeta')
 @section('breadcrumb-parent', 'Compras a Proveedores')
 @section('breadcrumb-current', $compra->codigo_com)
 
@@ -13,7 +13,7 @@
 
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Detalle de Compra e Ingreso Físico · CU-11</span>
+            <span class="page-eyebrow">Detalle de Compra e Ingreso Físico</span>
             <h1 class="page-title">
                 <span class="code-mono" style="font-size: 26px; color: var(--primary);">{{ $compra->codigo_com }}</span>
                 — {{ $compra->proveedor?->razon_social }}
@@ -78,7 +78,7 @@
                 <div>
                     <span class="cell-main" style="font-size: 15px;">Registrar Ingreso Físico a Almacén (ING-000000)</span>
                     <span class="cell-sub">
-                        Puedes registrar ingresos parciales o totales. Los productos serializados exigen escanear/ingresar un S/N único por cada unidad recibida (RNF-06).
+                        Puedes registrar ingresos parciales o totales. Los productos serializados exigen escanear/ingresar un S/N único por cada unidad recibida.
                     </span>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="rellenarTodoPendiente()">
@@ -182,7 +182,7 @@
 
                 <div style="padding: 16px 22px; border-top: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
                     <span class="cell-sub">
-                        Al confirmar se generará el código <span class="code-mono">ING-000000</span>, se sumará al stock físico y se registrará en <span class="code-mono">bitacora_auditoria</span> bajo transacción ACID.
+                        Al confirmar se generará el código <span class="code-mono">ING-000000</span>, se sumará al stock físico y se registrará en la bitácora de auditoría.
                     </span>
                     <button type="submit" class="btn btn-primary">Confirmar Ingreso Físico (ING)</button>
                 </div>

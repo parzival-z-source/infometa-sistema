@@ -42,6 +42,10 @@ class RmaController extends Controller
     {
         $termino = trim((string) $request->input('q', $request->input('buscar', '')));
         $estadoFiltro = trim((string) $request->input('estado', ''));
+        $tabActivo = $request->input('tab') === 'taller' ? 'taller' : 'expedientes';
+        $filtroTaller = in_array((string) $request->input('estado_taller', 'todas'), ['todas', 'pendientes', 'registradas'], true)
+            ? (string) $request->input('estado_taller', 'todas')
+            : 'todas';
 
         $casosRma = $this->construirQueryRma($request)
             ->paginate(10)
@@ -57,12 +61,106 @@ class RmaController extends Controller
                 ->groupBy('codigo_origen')
             : collect();
 
-        // Órdenes REP escaladas por Taller sin RMA abierto aún
-        $repEscaladas = Reparacion::with('cliente')
+        // Todas las reparaciones derivadas a RMA desde Taller (pendientes y ya registradas)
+        $repsDerivadasModels = Reparacion::with([
+            'cliente',
+            'tecnico',
+            'unidadesSerializadas.producto',
+            'unidadesSerializadas.ingresoAlmacen.compra.proveedor',
+            'garantiasRma',
+        ])
             ->where('estado_tecnico', 'Derivada a RMA')
-            ->whereDoesntHave('garantiasRma')
             ->orderByDesc('fecha_ingreso')
             ->get();
+
+        // Extraer S/N candidatos para autocompletado batch en unidad_serializada
+        $snCandidatosPorRep = [];
+        foreach ($repsDerivadasModels as $rep) {
+            $sn = $this->extraerSnDeReparacion($rep);
+            if ($sn !== null) {
+                $snCandidatosPorRep[$rep->codigo_rep] = $sn;
+            }
+        }
+
+        $snUnicos = array_values(array_unique(array_map('strtoupper', array_values($snCandidatosPorRep))));
+        $unidadesPorSn = count($snUnicos) > 0
+            ? UnidadSerializada::with(['producto', 'ordenMaestra.cliente', 'ingresoAlmacen.compra.proveedor'])
+                ->whereIn('numero_serie', $snUnicos)
+                ->get()
+                ->keyBy(fn (UnidadSerializada $u) => strtoupper($u->numero_serie))
+            : collect();
+
+        // Órdenes pagadas o entregadas recientes para autocompletado ORD por cliente
+        $ordenesBase = OrdenMaestra::with('cliente')
+            ->where('estado_financiero', '!=', 'Anulada')
+            ->where(function (Builder $q): void {
+                $q->whereIn('estado_financiero', ['Pagada', 'Anticipo Recibido'])
+                    ->orWhere('estado_entrega', 'Entregada');
+            })
+            ->orderByDesc('fecha_hora')
+            ->limit(150)
+            ->get(['codigo_ord', 'id_cliente', 'tipo_orden', 'estado_financiero', 'estado_entrega', 'fecha_hora']);
+
+        $ordenesPorCliente = $ordenesBase
+            ->groupBy('id_cliente')
+            ->map(fn ($items) => $items->map(fn (OrdenMaestra $o) => [
+                'codigo_ord' => $o->codigo_ord,
+                'fecha' => $o->fecha_hora?->format('d/m/Y') ?? '',
+                'tipo_orden' => $o->tipo_orden,
+                'estado_entrega' => $o->estado_entrega,
+                'cliente' => $o->cliente?->nombre_razon_social ?? '',
+            ])->values()->all())
+            ->all();
+
+        // Pre-resolver datos estructurados de cada derivación desde Taller
+        $derivacionesTaller = $repsDerivadasModels->map(function (Reparacion $rep) use ($snCandidatosPorRep, $unidadesPorSn, $ordenesPorCliente) {
+            $snDetectado = $snCandidatosPorRep[$rep->codigo_rep] ?? null;
+            $unidad = $snDetectado ? $unidadesPorSn->get(strtoupper($snDetectado)) : null;
+
+            $skuDetectado = $unidad?->sku;
+            $provDetectadoId = $unidad?->ingresoAlmacen?->compra?->id_proveedor;
+            $provDetectadoNombre = $unidad?->ingresoAlmacen?->compra?->proveedor?->razon_social;
+
+            if (! $provDetectadoId && $skuDetectado) {
+                $provDetectadoId = $this->resolverProveedorParaRma($skuDetectado, $snDetectado);
+            }
+
+            $rmaVinculado = $rep->garantiasRma->sortByDesc('created_at')->first();
+            $pendiente = $rmaVinculado === null;
+
+            $accesoriosLimpios = $this->formatearAccesoriosRep($rep->accesorios_recibidos);
+
+            return [
+                'codigo_rep' => $rep->codigo_rep,
+                'fecha_corta' => $rep->fecha_ingreso?->format('d/m/Y') ?? '—',
+                'fecha_hora' => $rep->fecha_ingreso?->format('d/m/Y H:i') ?? '—',
+                'id_cliente' => $rep->id_cliente,
+                'cliente_nombre' => $rep->cliente?->nombre_razon_social ?? 'Cliente',
+                'cliente_ci' => $rep->cliente?->ci_nit ?? '',
+                'tecnico_nombre' => $rep->tecnico?->nombre_completo ?? 'Taller Técnico',
+                'equipo_descripcion' => (string) ($rep->equipo_descripcion ?? ''),
+                'numero_serie' => $snDetectado ?? '',
+                'sku' => $skuDetectado ?? '',
+                'producto_nombre' => $unidad?->producto?->nombre ?? '',
+                'codigo_ord_origen' => $unidad?->codigo_ord ?? '',
+                'id_proveedor' => $provDetectadoId ? (int) $provDetectadoId : null,
+                'proveedor_nombre' => $provDetectadoNombre ?? '',
+                'accesorios_recibidos' => $accesoriosLimpios,
+                'falla_reportada' => trim((string) ($rep->falla_reportada ?? '')),
+                'diagnostico' => trim((string) ($rep->diagnostico ?? '')),
+                'ordenes_cliente' => $ordenesPorCliente[$rep->id_cliente] ?? [],
+                'pendiente' => $pendiente,
+                'rma_codigo' => $rmaVinculado?->codigo_rma,
+                'rma_estado' => $rmaVinculado?->estado,
+                'rma_url' => $rmaVinculado ? route('admin.rma.show', $rmaVinculado->codigo_rma) : null,
+            ];
+        })->sortBy([
+            fn (array $a, array $b) => ($a['pendiente'] === $b['pendiente']) ? 0 : ($a['pendiente'] ? -1 : 1),
+        ])->values();
+
+        $countPendientesTaller = $derivacionesTaller->where('pendiente', true)->count();
+        $countRegistradasTaller = $derivacionesTaller->where('pendiente', false)->count();
+        $repEscaladas = $repsDerivadasModels->filter(fn (Reparacion $r) => $r->garantiasRma->isEmpty())->values();
 
         // KPIs reales
         $countCuarentena = GarantiaRma::where('estado', 'En Cuarentena')->count();
@@ -79,16 +177,18 @@ class RmaController extends Controller
         $proveedores = Proveedor::where('estado', 'Activo')->orderBy('razon_social')->get();
         $productos = Producto::where('estado', 'Activo')->orderBy('nombre')->get();
         $clientes = Cliente::orderBy('nombre_razon_social')->get();
-        $ordenesRecientes = OrdenMaestra::with('cliente')
-            ->orderByDesc('fecha_hora')
-            ->limit(40)
-            ->get(['codigo_ord', 'id_cliente', 'fecha_hora']);
+        $ordenesRecientes = $ordenesBase->take(50);
 
         return view('admin.rma.index', compact(
             'casosRma',
             'expedientes',
             'evidenciasPorRma',
             'repEscaladas',
+            'derivacionesTaller',
+            'countPendientesTaller',
+            'countRegistradasTaller',
+            'tabActivo',
+            'filtroTaller',
             'countCuarentena',
             'countProveedor',
             'totalRma',
@@ -100,6 +200,7 @@ class RmaController extends Controller
             'productos',
             'clientes',
             'ordenesRecientes',
+            'ordenesPorCliente',
             'termino',
             'estadoFiltro'
         ));
@@ -157,6 +258,56 @@ class RmaController extends Controller
         $resultados = $this->rmaService->buscarTrazabilidad((string) $request->query('q', ''));
 
         return response()->json(['resultados' => $resultados]);
+    }
+
+    public function buscarSerie(Request $request): JsonResponse
+    {
+        $sn = strtoupper(trim((string) $request->query('sn', '')));
+        if ($sn === '') {
+            return response()->json(['encontrado' => false]);
+        }
+
+        $unidad = UnidadSerializada::with([
+            'producto',
+            'ordenMaestra.cliente',
+            'reparacion.cliente',
+            'ingresoAlmacen.compra.proveedor',
+        ])
+            ->where('numero_serie', $sn)
+            ->first();
+
+        if (! $unidad) {
+            return response()->json(['encontrado' => false, 'numero_serie' => $sn]);
+        }
+
+        $cliente = $unidad->ordenMaestra?->cliente ?? $unidad->reparacion?->cliente;
+        $compra = $unidad->ingresoAlmacen?->compra;
+        $proveedor = $compra?->proveedor;
+        $idProveedor = $proveedor?->id_proveedor ?? $this->resolverProveedorParaRma($unidad->sku, $unidad->numero_serie);
+        $proveedorNombre = $proveedor?->razon_social;
+
+        if (! $proveedorNombre && $idProveedor) {
+            $proveedorNombre = Proveedor::where('id_proveedor', $idProveedor)->value('razon_social');
+        }
+
+        $rmaActivo = GarantiaRma::where('numero_serie_defectuoso', $unidad->numero_serie)
+            ->where('estado', '!=', 'Cerrado')
+            ->first();
+
+        return response()->json([
+            'encontrado' => true,
+            'numero_serie' => $unidad->numero_serie,
+            'sku' => $unidad->sku,
+            'producto_nombre' => $unidad->producto?->nombre,
+            'estado_unidad' => $unidad->estado,
+            'codigo_ord_origen' => $unidad->codigo_ord,
+            'id_cliente' => $cliente?->id_cliente,
+            'cliente_nombre' => $cliente?->nombre_razon_social,
+            'id_proveedor' => $idProveedor,
+            'proveedor_nombre' => $proveedorNombre,
+            'codigo_com' => $compra?->codigo_com,
+            'rma_activo' => $rmaActivo?->codigo_rma,
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -230,7 +381,7 @@ class RmaController extends Controller
         if (! empty($datos['evaluacion_tecnica'])) {
             $notas[] = trim($datos['evaluacion_tecnica']);
         }
-        if ($request->boolean('solicitar_verificacion_taller')) {
+        if ($request->boolean('solicitar_verificacion_taller') && empty($datos['codigo_rep_origen'])) {
             $notas[] = '[Verificación técnica solicitada al Taller]';
         }
         $datos['evaluacion_tecnica'] = count($notas) > 0 ? implode("\n", $notas) : null;
@@ -487,6 +638,17 @@ class RmaController extends Controller
 
     public function dictamen(Request $request, GarantiaRma $rma): RedirectResponse
     {
+        $rma->loadMissing('producto');
+
+        $dictamenInput = (string) $request->input('dictamen_proveedor', '');
+        $tipoResolucionInput = $dictamenInput === 'Rechazado'
+            ? 'Devolución sin solución favorable'
+            : (string) $request->input('tipo_resolucion', '');
+
+        $request->merge([
+            'tipo_resolucion' => $tipoResolucionInput,
+        ]);
+
         $datos = $request->validate([
             'dictamen_proveedor' => ['required', Rule::in(['Aceptado', 'Rechazado'])],
             'tipo_resolucion' => ['required', Rule::in([
@@ -496,19 +658,69 @@ class RmaController extends Controller
                 'Devolución sin solución favorable',
             ])],
             'numero_serie_reemplazo' => ['nullable', 'string', 'max:100'],
-            'evaluacion_tecnica' => ['nullable', 'string', 'max:2000'],
+            'condicion_recibida' => ['nullable', Rule::in(['apta', 'no_apta'])],
             'condicion_apta' => ['nullable', 'boolean'],
             'generar_aut_reembolso' => ['nullable', 'boolean'],
+            'observaciones_resolucion' => ['nullable', 'string', 'max:2000'],
+            'evaluacion_tecnica' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'dictamen_proveedor.required' => 'Selecciona el dictamen del proveedor (Aceptado o Rechazado).',
+            'tipo_resolucion.required' => 'Selecciona el tipo de resolución acordada con el proveedor.',
         ]);
 
+        $condicionApta = array_key_exists('condicion_recibida', $datos) && $datos['condicion_recibida'] !== null
+            ? ($datos['condicion_recibida'] === 'apta')
+            : ($request->has('condicion_apta') ? $request->boolean('condicion_apta') : true);
+
+        if (
+            $datos['dictamen_proveedor'] === 'Aceptado'
+            && $datos['tipo_resolucion'] === 'Reemplazo'
+            && $condicionApta
+            && $rma->producto?->requiere_serie
+            && trim((string) ($datos['numero_serie_reemplazo'] ?? '')) === ''
+        ) {
+            return back()
+                ->withInput()
+                ->withErrors(['numero_serie_reemplazo' => 'Ingresa el número de serie (S/N) de la unidad de reemplazo recibida.']);
+        }
+
+        $obsNueva = trim((string) ($datos['observaciones_resolucion'] ?? ''));
+        $evalActual = trim((string) ($rma->evaluacion_tecnica ?? ''));
+        if ($obsNueva !== '') {
+            $prefijo = $condicionApta ? 'Resolución proveedor' : 'Incidencia proveedor (No apta)';
+            $lineaNueva = '[' . $prefijo . ' · ' . now()->format('d/m/Y H:i') . '] ' . $obsNueva;
+            $evaluacionFinal = $evalActual !== '' ? ($evalActual . "\n" . $lineaNueva) : $lineaNueva;
+        } elseif (! empty($datos['evaluacion_tecnica']) && trim((string) $datos['evaluacion_tecnica']) !== $evalActual) {
+            $evaluacionFinal = trim((string) $datos['evaluacion_tecnica']);
+        } else {
+            $evaluacionFinal = $rma->evaluacion_tecnica;
+        }
+
+        $payload = [
+            'dictamen_proveedor' => $datos['dictamen_proveedor'],
+            'tipo_resolucion' => $datos['tipo_resolucion'],
+            'numero_serie_reemplazo' => $datos['numero_serie_reemplazo'] ?? null,
+            'evaluacion_tecnica' => $evaluacionFinal,
+            'condicion_apta' => $condicionApta,
+            'generar_aut_reembolso' => $request->boolean('generar_aut_reembolso'),
+        ];
+
         try {
-            $this->rmaService->registrarDictamenProveedor(Auth::user(), $rma, $datos);
+            $this->rmaService->registrarDictamenProveedor(Auth::user(), $rma, $payload);
         } catch (DomainException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        $esNoApta = $datos['dictamen_proveedor'] === 'Aceptado'
+            && in_array($datos['tipo_resolucion'], ['Reemplazo', 'Reparación'], true)
+            && ! $condicionApta;
+
+        $mensaje = $esNoApta
+            ? "Incidencia registrada: la unidad recibida fue marcada como no apta y {$rma->codigo_rma} permanece en Gestión con Proveedor."
+            : "Resolución registrada correctamente para {$rma->codigo_rma}. Expediente actualizado a Resuelto.";
+
         return $this->redirigirSegunOrigen($request, $rma)
-            ->with('success', "Resolución registrada correctamente para {$rma->codigo_rma}.");
+            ->with('success', $mensaje);
     }
 
     public function solicitarAut(Request $request, GarantiaRma $rma): RedirectResponse
@@ -695,7 +907,7 @@ class RmaController extends Controller
     public function cerrar(Request $request, GarantiaRma $rma): RedirectResponse
     {
         try {
-            $this->rmaService->cerrarExpediente($rma);
+            $this->rmaService->cerrarExpediente($rma, Auth::user());
         } catch (DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -743,7 +955,7 @@ class RmaController extends Controller
     }
 
     /**
-     * @return array<int, array{titulo: string, detalle: string, completado: bool}>
+     * @return array<int, array{titulo: string, detalle: string, fecha_hora: string, usuario: string, completado: bool}>
      */
     private function construirHistorialRma(GarantiaRma $rma, $autorizaciones, $bitacoraEventos): array
     {
@@ -751,42 +963,82 @@ class RmaController extends Controller
 
         $eventos[] = [
             'titulo' => 'Recepción y aislamiento en cuarentena',
-            'detalle' => ($rma->created_at?->format('d/m/Y H:i') ?? '—') . ' · ' . ($rma->administrador?->nombre_completo ?? 'Administrador'),
+            'detalle' => 'Unidad defectuosa ingresada y aislada del stock vendible.',
+            'fecha_hora' => $rma->created_at?->format('d/m/Y H:i') ?? '—',
+            'usuario' => $rma->administrador?->nombre_completo ?? 'Administrador',
             'completado' => true,
         ];
+
+        $evEnvio = $bitacoraEventos->first(
+            fn ($b) => str_contains((string) $b->justificacion, 'Envío de unidad a proveedor')
+        );
 
         if ($rma->referencia_reclamo || $rma->estado !== 'En Cuarentena') {
             $eventos[] = [
                 'titulo' => 'Reclamación enviada al proveedor',
                 'detalle' => ($rma->proveedor?->razon_social ?? 'Proveedor') . ($rma->referencia_reclamo ? ' · Ref. ' . $rma->referencia_reclamo : ''),
+                'fecha_hora' => $evEnvio?->fecha_hora?->format('d/m/Y H:i') ?? ($rma->updated_at?->format('d/m/Y H:i') ?? '—'),
+                'usuario' => $evEnvio?->usuario?->nombre_completo ?? ($rma->administrador?->nombre_completo ?? 'Administrador'),
                 'completado' => true,
             ];
         } else {
             $eventos[] = [
-                'titulo' => 'Pendiente envío al proveedor',
-                'detalle' => 'Unidad en Almacén de Cuarentena esperando despacho o reemplazo autorizado.',
+                'titulo' => 'Pendiente de envío al proveedor',
+                'detalle' => 'Unidad en Almacén de Cuarentena esperando despacho al distribuidor.',
+                'fecha_hora' => 'Pendiente',
+                'usuario' => 'Administrador',
                 'completado' => false,
             ];
         }
 
+        foreach ($bitacoraEventos as $b) {
+            if (str_contains((string) $b->justificacion, 'NO APTA')) {
+                $eventos[] = [
+                    'titulo' => 'Unidad recibida observada (No apta)',
+                    'detalle' => 'Se mantuvo el reclamo abierto con el proveedor para nueva atención.',
+                    'fecha_hora' => $b->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                    'usuario' => $b->usuario?->nombre_completo ?? 'Administrador',
+                    'completado' => false,
+                ];
+            }
+        }
+
         foreach ($autorizaciones as $aut) {
+            $usuarioAut = $aut->administradorResolutor?->nombre_completo
+                ?? $aut->solicitante?->nombre_completo
+                ?? 'Administrador';
+
             $eventos[] = [
                 'titulo' => "Autorización {$aut->codigo_aut} ({$aut->tipo_operacion})",
-                'detalle' => ($aut->fecha_solicitud?->format('d/m/Y H:i') ?? '—') . ' · Estado: ' . $aut->estado,
+                'detalle' => 'Estado: ' . $aut->estado,
+                'fecha_hora' => ($aut->fecha_resolucion ?? $aut->fecha_solicitud)?->format('d/m/Y H:i') ?? '—',
+                'usuario' => $usuarioAut,
                 'completado' => in_array($aut->estado, ['Aprobada Pendiente', 'Ejecutada'], true),
             ];
         }
 
+        $evResolucion = $bitacoraEventos->last(
+            fn ($b) => str_contains((string) $b->justificacion, 'Dictamen')
+                || str_contains((string) $b->justificacion, 'Respuesta favorable')
+                || str_contains((string) $b->justificacion, 'Nota de Crédito')
+                || str_contains((string) $b->justificacion, 'Reingreso a stock vendible')
+                || str_contains((string) $b->justificacion, 'Reemplazo RMA con stock propio')
+        );
+
         if ($rma->tipo_resolucion) {
             $eventos[] = [
                 'titulo' => 'Resolución registrada: ' . $rma->tipo_resolucion,
-                'detalle' => 'Dictamen: ' . $rma->dictamen_proveedor . ($rma->numero_serie_reemplazo ? ' · S/N: ' . $rma->numero_serie_reemplazo : ''),
+                'detalle' => 'Dictamen: ' . $rma->dictamen_proveedor . ($rma->numero_serie_reemplazo ? ' · S/N sustituto: ' . $rma->numero_serie_reemplazo : ''),
+                'fecha_hora' => $evResolucion?->fecha_hora?->format('d/m/Y H:i') ?? ($rma->updated_at?->format('d/m/Y H:i') ?? '—'),
+                'usuario' => $evResolucion?->usuario?->nombre_completo ?? ($rma->administrador?->nombre_completo ?? 'Administrador'),
                 'completado' => true,
             ];
         } elseif ($rma->estado === 'En Gestión con Proveedor') {
             $eventos[] = [
                 'titulo' => 'En espera de dictamen del proveedor',
                 'detalle' => 'Evaluación de garantía en curso con ' . ($rma->proveedor?->razon_social ?? 'el proveedor') . '.',
+                'fecha_hora' => 'En curso',
+                'usuario' => 'Administrador',
                 'completado' => false,
             ];
         }
@@ -796,20 +1048,32 @@ class RmaController extends Controller
 
         if ($entrega) {
             $eventos[] = [
-                'titulo' => 'Entrega física confirmada al cliente',
-                'detalle' => ($entrega->fecha_hora?->format('d/m/Y H:i') ?? '—') . ' · Recibió: ' . $entrega->receptor_nombre,
+                'titulo' => 'Entrega física confirmada (Acta #' . $entrega->id_entrega . ')',
+                'detalle' => 'Recibió: ' . $entrega->receptor_nombre . ' (' . $entrega->tipo_receptor . ')',
+                'fecha_hora' => $entrega->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                'usuario' => $entrega->asesor?->nombre_completo ?? 'Asesor de Ventas',
                 'completado' => true,
             ];
         } elseif ($reembolso) {
             $eventos[] = [
                 'titulo' => 'Reembolso ejecutado en Caja',
-                'detalle' => ($reembolso->fecha_hora?->format('d/m/Y H:i') ?? '—') . ' · Bs. ' . number_format((float) $reembolso->total_consolidado_bs, 2, ',', '.'),
+                'detalle' => 'Desembolso Bs. ' . number_format((float) $reembolso->total_consolidado_bs, 2, ',', '.'),
+                'fecha_hora' => $reembolso->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                'usuario' => 'Cajero',
                 'completado' => true,
             ];
         } elseif ($rma->estado === 'Resuelto') {
             $eventos[] = [
-                'titulo' => 'Pendiente de entrega o reembolso final',
-                'detalle' => 'Habilitado para Asesor de Ventas (Entregas) o Caja antes de cerrar el expediente.',
+                'titulo' => 'Pendiente de entrega o liquidación final',
+                'detalle' => $rma->origen === 'Stock Propio'
+                    ? 'Listo para confirmación de destino y cierre por el Administrador.'
+                    : ($rma->tipo_resolucion === 'Nota de Crédito'
+                        ? 'En espera de reembolso autorizado en Caja.'
+                        : 'Habilitado para registro de Acta de Entrega en Mostrador.'),
+                'fecha_hora' => 'Pendiente',
+                'usuario' => $rma->origen === 'Stock Propio'
+                    ? 'Administrador'
+                    : ($rma->tipo_resolucion === 'Nota de Crédito' ? 'Cajero' : 'Asesor de Ventas'),
                 'completado' => false,
             ];
         }
@@ -817,12 +1081,58 @@ class RmaController extends Controller
         if ($rma->estado === 'Cerrado') {
             $eventos[] = [
                 'titulo' => 'Expediente RMA cerrado',
-                'detalle' => ($rma->updated_at?->format('d/m/Y H:i') ?? '—') . ' · Cierre definitivo',
+                'detalle' => 'Garantía finalizada con trazabilidad completa.',
+                'fecha_hora' => $rma->updated_at?->format('d/m/Y H:i') ?? '—',
+                'usuario' => $entrega?->asesor?->nombre_completo ?? ($rma->administrador?->nombre_completo ?? 'Administrador'),
                 'completado' => true,
             ];
         }
 
         return $eventos;
+    }
+
+    private function extraerSnDeReparacion(Reparacion $rep): ?string
+    {
+        $unidadVinculada = $rep->unidadesSerializadas->first();
+        if ($unidadVinculada && trim((string) $unidadVinculada->numero_serie) !== '') {
+            return strtoupper(trim((string) $unidadVinculada->numero_serie));
+        }
+
+        $fuentes = [
+            (string) ($rep->equipo_descripcion ?? ''),
+            (string) ($rep->diagnostico ?? ''),
+            (string) ($rep->falla_reportada ?? ''),
+        ];
+
+        foreach ($fuentes as $texto) {
+            if (preg_match('/(?:S\/N|Serie|SN)\s*[:#\-]?\s*([A-Za-z0-9][A-Za-z0-9\-_]{3,})/iu', $texto, $m)) {
+                return strtoupper(trim($m[1]));
+            }
+        }
+
+        return null;
+    }
+
+    private function formatearAccesoriosRep(?string $raw): string
+    {
+        $texto = trim((string) ($raw ?? ''));
+        if ($texto === '') {
+            return '';
+        }
+
+        if (preg_match('/^Estado\s+f[íi]sico\s+inicial\s*:\s*(.*?)\s*\|\s*Accesorios\s*:\s*(.*)$/isu', $texto, $m)) {
+            $partes = [];
+            if (trim($m[1]) !== '') {
+                $partes[] = 'Estado físico: ' . trim($m[1]);
+            }
+            if (trim($m[2]) !== '') {
+                $partes[] = 'Accesorios: ' . trim($m[2]);
+            }
+
+            return implode(' · ', $partes);
+        }
+
+        return $texto;
     }
 
     private function resolverProveedorParaRma(string $sku, ?string $sn): ?int

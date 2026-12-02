@@ -7,6 +7,7 @@
     $dRma = $detalle['rma'];
     $dProgreso = $detalle['progresoSeries'];
     $dSeriesDisp = $detalle['seriesDisponiblesPorSku'];
+    $dEvidencias = $detalle['evidenciasEtiquetas'] ?? collect();
     $dUrlMovil = $detalle['urlMovil'];
     $dQrSvg = $detalle['qrSvg'];
     $dClienteNombre = $detalle['clienteNombre'];
@@ -17,31 +18,22 @@
     $dFilas = $detalle['filasProductos'];
 
     $seriesListas = $dProgreso ? $dProgreso['completo'] : true;
+    $totalReqSn = $dProgreso ? (int) $dProgreso['total_requeridos'] : 0;
+    $totalRegSn = $dProgreso ? (int) $dProgreso['total_registrados'] : 0;
+    $faltantesSn = max(0, $totalReqSn - $totalRegSn);
     $puedeConfirmar = $dDiag['habilitado'] && $seriesListas;
     $requiereCapturaSn = $dOrden && $dOrden->tipo_orden === 'Venta Directa' && $dProgreso && ! $dProgreso['completo'] && $dDiag['habilitado'];
-    $returnUrlSeries = $returnUrlSeries ?? route('preventa.entregas', ['seleccion' => $dTipo . ':' . $dCodigo]) . '#panel-detalle-entrega';
+    $returnUrlSeries = $returnUrlSeries ?? route('preventa.entregas.show', [$dTipo, $dCodigo]);
 @endphp
 
-<div class="ent-detail-section">
-    <div class="ent-detail-top">
-        <div>
-            <h2 style="font-size: 18px; font-weight: 600; color: #172333;">Detalle y confirmación de entrega</h2>
-            <p style="font-size: 12.5px; color: #697586; margin-top: 2px;">
-                Selecciona una operación de la tabla para comprobar sus requisitos.
-            </p>
-        </div>
-        <span class="ent-selected-pill">
-            <span class="code-mono" style="font-weight: 700;">{{ $dCodigo }}</span>
-            <span>·</span>
-            <span>{{ $dTipoLabel }}</span>
-        </span>
-    </div>
-
-    <div class="ent-detail-grid">
-        <!-- Columna Izquierda: Información de la operación -->
+<div class="ent-detail-grid">
+    {{-- ===================================================================== --}}
+    {{-- COLUMNA IZQUIERDA (7 cols): Información de la operación y Productos   --}}
+    {{-- ===================================================================== --}}
+    <div class="ent-col-left">
         <section class="ent-card">
             <div class="ent-card-header">
-                <h3 style="font-size: 15px; font-weight: 600; color: #172333;">Información de la operación</h3>
+                <h2 style="font-size: 15px; font-weight: 600; color: #172333; margin: 0;">Información de la operación</h2>
                 @if ($dDiag['habilitado'])
                     <span class="ent-pill ent-pill-ok">
                         <span class="ent-dot" style="background: #16805E;"></span>
@@ -56,20 +48,20 @@
             </div>
 
             <div class="ent-card-body">
-                <!-- Grid 3 columnas -->
+                {{-- Datos resumidos en 3 bloques --}}
                 <div class="ent-meta-3">
                     <div>
-                        <div class="ent-meta-kicker">CLIENTE</div>
+                        <div class="ent-meta-kicker">Cliente</div>
                         <div class="ent-meta-val">{{ $dClienteNombre }}</div>
                         <div class="ent-meta-sub code-mono">CI/NIT: {{ $dClienteCi }}</div>
                     </div>
                     <div>
-                        <div class="ent-meta-kicker">CÓDIGO ORIGINAL</div>
+                        <div class="ent-meta-kicker">Código original</div>
                         <div class="ent-meta-val code-mono" style="color: #2264E5;">{{ $dCodigo }}</div>
                         <div class="ent-meta-sub">{{ $dTipoLabel }}</div>
                     </div>
                     <div>
-                        <div class="ent-meta-kicker">ESTADOS VERIFICADOS</div>
+                        <div class="ent-meta-kicker">Estados verificados</div>
                         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px;">
                             <span class="ent-pill {{ in_array($dEstFin, ['Pagada', 'Sin Cargo', 'Garantía'], true) ? 'ent-pill-ok' : 'ent-pill-warn' }}">
                                 {{ $dEstFin }}
@@ -79,54 +71,94 @@
                     </div>
                 </div>
 
-                <!-- Tabla PRODUCTOS O EQUIPO A ENTREGAR -->
+                {{-- Tabla compacta de 4 columnas: Producto | Cant. | Trazabilidad S/N | Acción --}}
                 <div>
-                    <div class="ent-meta-kicker" style="margin-bottom: 10px;">PRODUCTOS O EQUIPO A ENTREGAR</div>
-                    <div class="table-responsive" style="border: 1px solid #E5E9EF; border-radius: 8px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+                        <div class="ent-meta-kicker">Productos o equipo a entregar</div>
+                        @if ($dOrden && $totalReqSn > 0)
+                            <span class="ent-pill {{ $seriesListas ? 'ent-pill-ok' : 'ent-pill-warn' }}">
+                                {{ $totalRegSn }} / {{ $totalReqSn }} S/N registrados
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="ent-table-wrap">
                         <table class="ent-subtable">
                             <thead>
                                 <tr>
-                                    <th>Producto / equipo</th>
-                                    <th>Código SKU</th>
-                                    <th style="text-align: center;">Cant.</th>
-                                    <th>Número de serie (S/N)</th>
-                                    <th>Verificación</th>
-                                    <th style="text-align: center;">Foto S/N</th>
+                                    <th>Producto</th>
+                                    <th style="text-align: center; width: 58px;">Cant.</th>
+                                    <th>Trazabilidad S/N</th>
+                                    <th style="text-align: right; width: 155px;">Acción</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach ($dFilas as $fila)
+                                    @php
+                                        $payloadComp = json_encode([
+                                            'sku' => $fila['sku'],
+                                            'nombre' => $fila['nombre'],
+                                            'marca' => $fila['marca'] ?? '',
+                                            'pendientes' => (int) ($fila['pendientes_sku'] ?? $fila['cantidad']),
+                                            'requerida' => (int) ($fila['cantidad_requerida'] ?? $fila['cantidad']),
+                                        ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+                                    @endphp
                                     <tr>
-                                        <td style="font-weight: 600; color: #172333;">{{ $fila['nombre'] }}</td>
-                                        <td><span class="code-mono" style="font-size: 11.5px; color: #697586;">{{ $fila['sku'] }}</span></td>
-                                        <td style="text-align: center; font-weight: 600;">{{ $fila['cantidad'] }}</td>
                                         <td>
-                                            <span class="code-mono" style="font-size: 11.5px; color: {{ $fila['verificacion_ok'] ? '#172333' : '#A46B11' }};">
-                                                {{ $fila['sn'] }}
-                                            </span>
+                                            <div class="ent-prod-cell">
+                                                <span class="ent-prod-name">{{ $fila['nombre'] }}</span>
+                                                <span class="ent-prod-sku">{{ $fila['sku'] }}</span>
+                                            </div>
+                                        </td>
+                                        <td style="text-align: center; font-weight: 600; color: #172333;">
+                                            {{ $fila['cantidad'] }}
                                         </td>
                                         <td>
-                                            @if ($fila['verificacion_ok'])
-                                                <span class="ent-pill ent-pill-ok">
-                                                    <span class="ent-dot" style="background: #16805E;"></span>
-                                                    <span>{{ $fila['verificacion'] }}</span>
+                                            @if (! ($fila['requiere_serie'] ?? false))
+                                                <span class="ent-pill ent-pill-neutral">
+                                                    {{ $fila['sn'] && $fila['sn'] !== 'No aplica' ? $fila['sn'] : 'No requiere S/N' }}
                                                 </span>
-                                            @else
+                                            @elseif ($fila['pendiente'] ?? false)
                                                 <span class="ent-pill ent-pill-warn">
                                                     <span class="ent-dot" style="background: #A46B11;"></span>
-                                                    <span>{{ $fila['verificacion'] }}</span>
+                                                    <span>Pendiente ({{ $fila['cantidad_registrada'] }}/{{ $fila['cantidad_requerida'] }})</span>
                                                 </span>
+                                            @else
+                                                <div class="ent-sn-ready">
+                                                    <span class="code-mono" style="font-size: 12px; font-weight: 600; color: #172333;">
+                                                        {{ $fila['sn'] }}
+                                                    </span>
+                                                    @if (! empty($fila['foto_url']))
+                                                        <button
+                                                            type="button"
+                                                            class="ent-thumb-btn"
+                                                            title="Ver foto de etiqueta WebP"
+                                                            data-url="{{ $fila['foto_url'] }}"
+                                                            data-titulo="{{ $fila['nombre'] }}"
+                                                            data-sn="{{ $fila['sn'] }}"
+                                                            data-peso="{{ $fila['foto_peso_kb'] ?? '' }}"
+                                                            onclick="abrirModalFotoEntrega(this)"
+                                                        >
+                                                            <img src="{{ $fila['foto_url'] }}" alt="Etiqueta {{ $fila['sn'] }}" />
+                                                        </button>
+                                                    @endif
+                                                </div>
                                             @endif
                                         </td>
-                                        <td style="text-align: center;">
-                                            @if ($fila['tiene_foto'])
-                                                <span title="Foto WebP registrada" style="display: inline-flex; width: 22px; height: 22px; border-radius: 9999px; background: #E9F7EF; color: #16805E; align-items: center; justify-content: center;">
-                                                    ✓
-                                                </span>
-                                            @elseif ($fila['foto_aplica'])
-                                                <span title="Foto S/N pendiente" style="color: #A46B11; font-weight: 700;">!</span>
+                                        <td style="text-align: right;">
+                                            @if ($requiereCapturaSn && ($fila['pendiente'] ?? false))
+                                                <button
+                                                    type="button"
+                                                    class="ent-btn-sn-row"
+                                                    data-comp="{{ $payloadComp }}"
+                                                    onclick="abrirModalRegistrarSnEntrega(JSON.parse(this.dataset.comp))"
+                                                >
+                                                    + Registrar S/N y Foto
+                                                </button>
+                                            @elseif ($fila['pendiente'] ?? false)
+                                                <span class="ent-pill ent-pill-warn">Pendiente</span>
                                             @else
-                                                <span style="color: #9CA3AF;">—</span>
+                                                <span class="ent-pill ent-pill-ok">✓ Listo</span>
                                             @endif
                                         </td>
                                     </tr>
@@ -136,69 +168,37 @@
                     </div>
                 </div>
 
-                <!-- Bloque integrado de captura S/N + WebP para Ventas Directas con S/N pendiente -->
-                @if ($requiereCapturaSn)
-                    <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 14px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <div>
-                                <div style="font-size: 13.5px; font-weight: 700; color: #92400E;">
-                                    Captura obligatoria de S/N y Foto Etiqueta WebP (Venta Directa)
-                                </div>
-                                <div style="font-size: 12px; color: #92400E; margin-top: 2px;">
-                                    Registradas {{ $dProgreso['total_registrados'] }} de {{ $dProgreso['total_requeridos'] }} unidades serializadas. Completa los S/N para habilitar «Confirmar Entrega».
-                                </div>
-                            </div>
-                            @if ($dUrlMovil)
-                                <a href="{{ $dUrlMovil }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
-                                    Abrir captura móvil QR
-                                </a>
-                            @endif
-                        </div>
-
-                        <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start;">
-                            <form method="POST" action="{{ route('preventa.entregas.ord.series', $dOrden->codigo_ord) }}" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 10px;">
-                                @csrf
-                                <input type="hidden" name="return_url" value="{{ $returnUrlSeries }}" />
-
-                                <div class="form-group">
-                                    <label class="form-label">Producto serializado pendiente *</label>
-                                    <select id="ent_sku_inline" name="sku" class="input-control" onchange="cargarDatalistEntregaInline()" required>
-                                        @foreach ($dProgreso['items'] as $it)
-                                            @if ($it['requiere_serie'] && $it['pendientes'] > 0)
-                                                <option value="{{ $it['sku'] }}">{{ $it['sku'] }} — {{ $it['nombre'] }} (Faltan {{ $it['pendientes'] }})</option>
-                                            @endif
-                                        @endforeach
-                                    </select>
-                                </div>
-
-                                <div class="form-grid-2">
-                                    <div class="form-group">
-                                        <label class="form-label">Número de serie (S/N) *</label>
-                                        <input type="text" name="numero_serie" list="dlEntSeriesInline" class="input-control code-mono" placeholder="Escanear o elegir S/N..." required />
-                                        <datalist id="dlEntSeriesInline"></datalist>
+                {{-- Tira compacta de evidencias fotográficas registradas (solo si existen) --}}
+                @if ($dEvidencias->isNotEmpty())
+                    <div class="ent-evidencias-strip">
+                        <div class="ent-meta-kicker">Evidencias fotográficas registradas ({{ $dEvidencias->count() }})</div>
+                        <div class="ent-evidencias-grid">
+                            @foreach ($dEvidencias as $ev)
+                                <button
+                                    type="button"
+                                    class="ent-ev-item"
+                                    data-url="{{ $ev['url'] }}"
+                                    data-titulo="{{ $ev['nombre'] }}"
+                                    data-sn="{{ $ev['numero_serie'] }}"
+                                    data-peso="{{ $ev['peso_kb'] ?? '' }}"
+                                    onclick="abrirModalFotoEntrega(this)"
+                                >
+                                    <img src="{{ $ev['url'] }}" alt="Etiqueta {{ $ev['numero_serie'] }}" class="ent-ev-thumb" />
+                                    <div style="min-width: 0; flex: 1;">
+                                        <div class="code-mono" style="font-size: 11.5px; font-weight: 700; color: #172333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                            {{ $ev['numero_serie'] }}
+                                        </div>
+                                        <div style="font-size: 11px; color: #697586; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px;">
+                                            {{ $ev['sku'] }}{{ ! empty($ev['peso_kb']) ? ' · ' . $ev['peso_kb'] . ' KB WebP' : '' }}
+                                        </div>
                                     </div>
-                                    <div class="form-group">
-                                        <label class="form-label">Foto etiqueta (WebP &lt; 500 KB) *</label>
-                                        <input type="file" name="foto_etiqueta" accept="image/*" class="input-control" style="padding-top: 7px;" required />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <button type="submit" class="btn btn-primary btn-sm">Vincular S/N y Foto WebP</button>
-                                </div>
-                            </form>
-
-                            @if ($dQrSvg)
-                                <div style="padding: 8px; background: #FFFFFF; border: 1px solid #E5E9EF; border-radius: 8px; text-align: center;">
-                                    {!! $dQrSvg !!}
-                                    <div style="font-size: 10.5px; color: #697586; margin-top: 4px;">Handoff QR móvil</div>
-                                </div>
-                            @endif
+                                </button>
+                            @endforeach
                         </div>
                     </div>
                 @endif
 
-                <!-- Banner informativo azul -->
+                {{-- Banner informativo azul --}}
                 <div class="ent-info-blue">
                     <span style="font-weight: 700;">ⓘ</span>
                     <span>
@@ -213,14 +213,18 @@
                 </div>
             </div>
         </section>
+    </div>
 
-        <!-- Columna Derecha: Confirmación de recepción -->
+    {{-- ===================================================================== --}}
+    {{-- COLUMNA DERECHA (5 cols): Confirmación de recepción                   --}}
+    {{-- ===================================================================== --}}
+    <div class="ent-col-right">
         <section class="ent-card">
             <div class="ent-card-header">
-                <h3 style="font-size: 15px; font-weight: 600; color: #172333;">Confirmación de recepción</h3>
+                <h2 style="font-size: 15px; font-weight: 600; color: #172333; margin: 0;">Confirmación de recepción</h2>
             </div>
 
-            <form method="POST" action="{{ route('preventa.entregas.confirmar', [$dTipo, $dCodigo]) }}" class="ent-card-body">
+            <form method="POST" action="{{ route('preventa.entregas.confirmar', [$dTipo, $dCodigo]) }}" class="ent-card-body" id="formConfirmarEntrega">
                 @csrf
 
                 @if (! $dDiag['habilitado'])
@@ -228,18 +232,23 @@
                         {{ $dDiag['motivo'] }}
                     </div>
                 @elseif (! $seriesListas)
-                    <div class="banner-warning" style="font-size: 12.5px;">
-                        <strong>S/N pendiente:</strong> Registra los números de serie y fotos WebP a la izquierda para habilitar la confirmación.
+                    <div class="ent-warn-banner">
+                        <span style="flex-shrink: 0;">⚠</span>
+                        <span>
+                            Faltan {{ $faltantesSn }} de {{ $totalReqSn }} números de serie y fotografías obligatorias para habilitar la entrega.
+                        </span>
                     </div>
                 @else
                     <div class="ent-ok-banner">
-                        ✓ Todos los requisitos están cumplidos. Se puede registrar la entrega física.
+                        <span style="flex-shrink: 0;">✓</span>
+                        <span>Todos los requisitos verificados. Listo para confirmar entrega.</span>
                     </div>
                 @endif
 
                 <div class="form-group">
-                    <label class="form-label">Nombre de la persona que recibe *</label>
+                    <label class="form-label" for="receptor_nombre">Nombre de la persona que recibe *</label>
                     <input
+                        id="receptor_nombre"
                         type="text"
                         name="receptor_nombre"
                         value="{{ old('receptor_nombre', $dClienteNombre) }}"
@@ -249,8 +258,9 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">CI / Documento de identificación *</label>
+                    <label class="form-label" for="receptor_ci">CI / Documento de identificación *</label>
                     <input
+                        id="receptor_ci"
                         type="text"
                         name="receptor_ci"
                         value="{{ old('receptor_ci', $dClienteCi) }}"
@@ -260,8 +270,8 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Tipo de receptor *</label>
-                    <select name="tipo_receptor" class="input-control" required>
+                    <label class="form-label" for="tipo_receptor">Tipo de receptor *</label>
+                    <select id="tipo_receptor" name="tipo_receptor" class="input-control" required>
                         <option value="Titular" @selected(old('tipo_receptor', 'Titular') === 'Titular')>Titular</option>
                         <option value="Tercero autorizado" @selected(old('tipo_receptor') === 'Tercero autorizado')>Tercero autorizado</option>
                     </select>
@@ -279,8 +289,9 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Observaciones de entrega</label>
+                    <label class="form-label" for="observaciones_entrega">Observaciones de entrega</label>
                     <textarea
+                        id="observaciones_entrega"
                         name="observaciones"
                         rows="2"
                         class="input-control"
@@ -291,6 +302,7 @@
 
                 <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 12px; color: #334155; line-height: 1.45; cursor: pointer;">
                     <input
+                        id="chkConfirmacionEntrega"
                         type="checkbox"
                         name="confirmacion_verificada"
                         value="1"
@@ -302,10 +314,11 @@
                 </label>
 
                 <button
+                    id="btnConfirmarEntrega"
                     type="submit"
                     class="ent-confirm-btn"
-                    @disabled(! $puedeConfirmar)
-                    style="{{ ! $puedeConfirmar ? 'opacity: 0.5; cursor: not-allowed;' : '' }}"
+                    data-requisitos-ok="{{ $puedeConfirmar ? '1' : '0' }}"
+                    @disabled(! $puedeConfirmar || ! old('confirmacion_verificada'))
                 >
                     ✓ Confirmar Entrega
                 </button>
@@ -314,19 +327,390 @@
     </div>
 </div>
 
+{{-- ========================================================================= --}}
+{{-- MODAL 1: CAPTURAR S/N EN MÓVIL (QR)                                       --}}
+{{-- ========================================================================= --}}
+@if ($requiereCapturaSn && $dQrSvg && $dUrlMovil)
+    <div id="modalQrEntrega" class="modal-backdrop" onclick="if (event.target === this) cerrarModalQrEntrega()">
+        <div class="modal-card" style="max-width: 460px; display: flex; flex-direction: column; gap: 16px;">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title">Capturar S/N en Móvil (QR)</h2>
+                    <p class="cell-sub">Escanea con tu teléfono para fotografiar etiquetas S/N directo desde la cámara.</p>
+                </div>
+                <button type="button" class="modal-close" onclick="cerrarModalQrEntrega()" aria-label="Cerrar">×</button>
+            </div>
+
+            <div style="background: #F8FAFC; border: 1px solid #E5E9EF; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;">
+                <div style="background: #FFFFFF; padding: 12px; border-radius: 12px; border: 1px solid #E2E8F0; display: inline-flex;">
+                    {!! $dQrSvg !!}
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;">
+                    <span class="ent-selected-pill" style="white-space: nowrap; flex-shrink: 0;">
+                        <span class="code-mono" style="font-weight: 700;">{{ $dCodigo }}</span>
+                    </span>
+                    <span class="ent-pill ent-pill-neutral" id="entQrTimerBadge">
+                        Vigencia: 30:00
+                    </span>
+                </div>
+
+                <p style="font-size: 12px; color: #637085; margin: 0; line-height: 1.45;">
+                    Enlace temporal exclusivo para <strong>{{ auth()->user()?->nombre_completo }}</strong>. Al terminar en el teléfono, recarga esta pantalla para confirmar el acta.
+                </p>
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 1px solid #EEF2F6; padding-top: 14px;">
+                <a href="{{ route('preventa.entregas.show', ['tipo' => $dTipo, 'codigo' => $dCodigo, 'abrir_qr' => 1]) }}" class="ent-modal-btn-sec">
+                    Renovar QR
+                </a>
+                <a href="{{ $dUrlMovil }}" class="ent-modal-btn-pri">
+                    Abrir en este equipo →
+                </a>
+            </div>
+        </div>
+    </div>
+@endif
+
+{{-- ========================================================================= --}}
+{{-- MODAL 2: REGISTRAR S/N Y FOTO DE ETIQUETA (PRESELECCIONADO)               --}}
+{{-- ========================================================================= --}}
 @if ($requiereCapturaSn)
     @php
-        $seriesInlineJs = $dSeriesDisp->map(fn ($col) => $col->pluck('numero_serie')->values());
+        $seriesModalJs = $dSeriesDisp->map(fn ($col) => $col->pluck('numero_serie')->values());
     @endphp
-    <script>
-        const seriesDispInline = {!! json_encode($seriesInlineJs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
-        function cargarDatalistEntregaInline() {
-            const sku = document.getElementById('ent_sku_inline')?.value;
-            const dl = document.getElementById('dlEntSeriesInline');
-            if (!dl) return;
-            const arr = (sku && seriesDispInline[sku]) ? seriesDispInline[sku] : [];
-            dl.innerHTML = arr.map(s => `<option value="${s}"></option>`).join('');
-        }
-        cargarDatalistEntregaInline();
-    </script>
+    <div id="modalRegistrarSnEntrega" class="modal-backdrop" onclick="if (event.target === this) cerrarModalRegistrarSnEntrega()">
+        <div class="modal-card" style="max-width: 500px; display: flex; flex-direction: column; gap: 16px;">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title">Registrar S/N y Foto de Etiqueta</h2>
+                    <p class="cell-sub">Selecciona un S/N disponible o escanea con lector HID y adjunta la fotografía.</p>
+                </div>
+                <button type="button" class="modal-close" onclick="cerrarModalRegistrarSnEntrega()" aria-label="Cerrar">×</button>
+            </div>
+
+            <div style="background: #F8FAFC; border: 1px solid #E5E9EF; border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                <div style="min-width: 0; flex: 1;">
+                    <div id="entModalProdNombre" style="font-size: 13.5px; font-weight: 700; color: #172333;">—</div>
+                    <div id="entModalProdSku" class="code-mono" style="font-size: 11.5px; color: #637085; margin-top: 2px;">—</div>
+                </div>
+                <span id="entModalProdPend" class="ent-pill ent-pill-warn">Pendiente</span>
+            </div>
+
+            <form
+                id="formModalSnEntrega"
+                method="POST"
+                action="{{ route('preventa.entregas.ord.series', $dOrden->codigo_ord) }}"
+                enctype="multipart/form-data"
+                style="display: flex; flex-direction: column; gap: 14px;"
+            >
+                @csrf
+                <input type="hidden" name="return_url" value="{{ $returnUrlSeries }}" />
+                <input type="hidden" id="entModalSkuInput" name="sku" value="" />
+
+                <div class="form-group">
+                    <label for="entModalSnSelect" class="form-label">S/N disponibles en almacén</label>
+                    <select
+                        id="entModalSnSelect"
+                        class="input-control code-mono"
+                        onchange="seleccionarSnDisponibleEntrega(this.value)"
+                    >
+                        <option value="">Selecciona un S/N disponible...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="entModalSnInput" class="form-label">Número de serie (S/N) *</label>
+                    <input
+                        id="entModalSnInput"
+                        type="text"
+                        name="numero_serie"
+                        list="dlEntModalSeries"
+                        class="input-control code-mono"
+                        placeholder="Escanea con lector HID o escribe el S/N..."
+                        autocomplete="off"
+                        oninput="sincronizarSelectModalEntrega(this.value)"
+                        required
+                    />
+                    <datalist id="dlEntModalSeries"></datalist>
+                </div>
+
+                <div class="form-group">
+                    <span class="form-label">Foto de etiqueta S/N *</span>
+                    <label for="entModalFotoInput" id="entModalDropzone" class="ent-dropzone">
+                        <input
+                            id="entModalFotoInput"
+                            type="file"
+                            name="foto_etiqueta"
+                            accept="image/*"
+                            style="display: none;"
+                            onchange="mostrarPreviewFotoEntrega(this)"
+                            required
+                        />
+                        <div id="entModalDropPlaceholder" style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
+                            <span class="ent-dropzone-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                    <circle cx="12" cy="13" r="4"></circle>
+                                </svg>
+                            </span>
+                            <span style="font-size: 13px; font-weight: 600; color: #172333;">
+                                Seleccionar foto de etiqueta S/N · WebP &lt; 500 KB
+                            </span>
+                            <span style="font-size: 11.5px; color: #697586;">
+                                Haz clic aquí para elegir la imagen (se comprimirá automáticamente).
+                            </span>
+                        </div>
+
+                        <div id="entModalPreviewBox" class="ent-preview-box">
+                            <img id="entModalPreviewImg" src="" alt="Vista previa de etiqueta S/N" class="ent-preview-img" />
+                            <div style="min-width: 0; flex: 1;">
+                                <div id="entModalPreviewName" style="font-size: 12.5px; font-weight: 600; color: #172333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+                                <div id="entModalPreviewSize" style="font-size: 11.5px; color: #166534; margin-top: 2px;"></div>
+                                <span style="display: inline-block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: #2264E5;">
+                                    Cambiar foto
+                                </span>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; border-top: 1px solid #EEF2F6; padding-top: 14px;">
+                    <button type="button" class="ent-modal-btn-sec" onclick="cerrarModalRegistrarSnEntrega()">Cancelar</button>
+                    <button type="submit" id="btnGuardarSnEntrega" class="ent-modal-btn-pri">
+                        Guardar S/N y Foto
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 @endif
+
+{{-- ========================================================================= --}}
+{{-- MODAL 3: VISTA AMPLIADA DE FOTO WEBP REGISTRADA                           --}}
+{{-- ========================================================================= --}}
+<div id="modalFotoEntrega" class="modal-backdrop" onclick="if (event.target === this) cerrarModalFotoEntrega()">
+    <div class="modal-card" style="max-width: 560px; display: flex; flex-direction: column; gap: 14px;">
+        <div class="modal-header">
+            <div style="min-width: 0;">
+                <h2 class="modal-title" id="entFotoModalSn">Evidencia fotográfica</h2>
+                <p class="cell-sub" id="entFotoModalMeta">—</p>
+            </div>
+            <button type="button" class="modal-close" onclick="cerrarModalFotoEntrega()" aria-label="Cerrar">×</button>
+        </div>
+        <div style="background: #F8FAFC; border: 1px solid #E5E9EF; border-radius: 10px; padding: 10px; display: flex; justify-content: center; align-items: center;">
+            <img id="entFotoModalImg" src="" alt="Evidencia S/N" style="max-width: 100%; max-height: 65vh; border-radius: 8px; object-fit: contain;" />
+        </div>
+        <div style="display: flex; justify-content: flex-end;">
+            <button type="button" class="ent-modal-btn-sec" onclick="cerrarModalFotoEntrega()">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        /* Checkbox reactivo de Confirmación de Entrega */
+        const chkConf = document.getElementById('chkConfirmacionEntrega');
+        const btnConf = document.getElementById('btnConfirmarEntrega');
+        function actualizarBtnConfirmarEntrega() {
+            if (!btnConf) return;
+            const reqOk = btnConf.dataset.requisitosOk === '1';
+            btnConf.disabled = !(reqOk && (!chkConf || chkConf.checked));
+        }
+        if (chkConf) {
+            chkConf.addEventListener('change', actualizarBtnConfirmarEntrega);
+        }
+        actualizarBtnConfirmarEntrega();
+
+        /* Lightbox de evidencias fotográficas */
+        window.abrirModalFotoEntrega = function (btn) {
+            const modal = document.getElementById('modalFotoEntrega');
+            const img = document.getElementById('entFotoModalImg');
+            const snEl = document.getElementById('entFotoModalSn');
+            const metaEl = document.getElementById('entFotoModalMeta');
+            if (!modal || !img || !btn) return;
+            img.src = btn.dataset.url || '';
+            snEl.textContent = btn.dataset.sn ? ('S/N: ' + btn.dataset.sn) : 'Evidencia fotográfica';
+            const peso = btn.dataset.peso ? (' · ' + btn.dataset.peso + ' KB WebP') : '';
+            metaEl.textContent = (btn.dataset.titulo || '') + peso;
+            modal.classList.add('open');
+        };
+
+        window.cerrarModalFotoEntrega = function () {
+            document.getElementById('modalFotoEntrega')?.classList.remove('open');
+        };
+
+        /* Modal QR con temporizador de vigencia (30 min) */
+        let qrRestanteSeg = 30 * 60;
+        let qrInterval = null;
+        function renderQrTimer() {
+            const badge = document.getElementById('entQrTimerBadge');
+            if (!badge) return;
+            if (qrRestanteSeg <= 0) {
+                badge.textContent = 'QR expirado — renueva el código';
+                badge.className = 'ent-pill ent-pill-warn';
+                return;
+            }
+            const m = String(Math.floor(qrRestanteSeg / 60)).padStart(2, '0');
+            const s = String(qrRestanteSeg % 60).padStart(2, '0');
+            badge.textContent = 'Vigencia: ' + m + ':' + s;
+        }
+
+        window.abrirModalQrEntrega = function () {
+            const modal = document.getElementById('modalQrEntrega');
+            if (!modal) return;
+            modal.classList.add('open');
+            renderQrTimer();
+            if (!qrInterval) {
+                qrInterval = setInterval(function () {
+                    qrRestanteSeg = Math.max(0, qrRestanteSeg - 1);
+                    renderQrTimer();
+                }, 1000);
+            }
+        };
+
+        window.cerrarModalQrEntrega = function () {
+            document.getElementById('modalQrEntrega')?.classList.remove('open');
+        };
+
+        @if ($requiereCapturaSn)
+            const SERIES_POR_SKU_ENT = {!! json_encode($seriesModalJs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
+
+            window.abrirModalRegistrarSnEntrega = function (comp) {
+                const modal = document.getElementById('modalRegistrarSnEntrega');
+                if (!modal || !comp) return;
+
+                document.getElementById('entModalSkuInput').value = comp.sku || '';
+                document.getElementById('entModalProdNombre').textContent = comp.nombre || comp.sku;
+                document.getElementById('entModalProdSku').textContent = comp.sku + (comp.marca ? (' · ' + comp.marca) : '');
+                document.getElementById('entModalProdPend').textContent = 'Faltan ' + comp.pendientes + ' de ' + comp.requerida;
+
+                const lista = Array.isArray(SERIES_POR_SKU_ENT[comp.sku]) ? SERIES_POR_SKU_ENT[comp.sku] : [];
+                const sel = document.getElementById('entModalSnSelect');
+                if (sel) {
+                    sel.innerHTML = '';
+                    if (lista.length > 0) {
+                        const ph = document.createElement('option');
+                        ph.value = '';
+                        ph.textContent = 'Seleccionar S/N de almacén (' + lista.length + ' disponibles)...';
+                        sel.appendChild(ph);
+                        lista.forEach(function (sn) {
+                            const opt = document.createElement('option');
+                            opt.value = sn;
+                            opt.textContent = sn;
+                            sel.appendChild(opt);
+                        });
+                        sel.disabled = false;
+                        sel.value = '';
+                    } else {
+                        const emptyOpt = document.createElement('option');
+                        emptyOpt.value = '';
+                        emptyOpt.textContent = 'Sin unidades serializadas disponibles en almacén';
+                        emptyOpt.disabled = true;
+                        emptyOpt.selected = true;
+                        sel.appendChild(emptyOpt);
+                        sel.disabled = true;
+                    }
+                }
+
+                const dl = document.getElementById('dlEntModalSeries');
+                if (dl) {
+                    dl.innerHTML = '';
+                    lista.forEach(function (sn) {
+                        const opt = document.createElement('option');
+                        opt.value = sn;
+                        dl.appendChild(opt);
+                    });
+                }
+
+                const snInp = document.getElementById('entModalSnInput');
+                const fotoInp = document.getElementById('entModalFotoInput');
+                const dz = document.getElementById('entModalDropzone');
+                const phBox = document.getElementById('entModalDropPlaceholder');
+                const pvBox = document.getElementById('entModalPreviewBox');
+
+                if (snInp) snInp.value = '';
+                if (fotoInp) fotoInp.value = '';
+                if (dz) dz.classList.remove('has-file');
+                if (phBox) phBox.style.display = 'flex';
+                if (pvBox) pvBox.classList.remove('visible');
+
+                modal.classList.add('open');
+                setTimeout(function () { snInp?.focus(); }, 60);
+            };
+
+            window.cerrarModalRegistrarSnEntrega = function () {
+                document.getElementById('modalRegistrarSnEntrega')?.classList.remove('open');
+            };
+
+            window.seleccionarSnDisponibleEntrega = function (val) {
+                const snInp = document.getElementById('entModalSnInput');
+                if (!snInp || !val) return;
+                snInp.value = val;
+                snInp.focus();
+            };
+
+            window.sincronizarSelectModalEntrega = function (val) {
+                const sel = document.getElementById('entModalSnSelect');
+                if (!sel || sel.disabled) return;
+                const norm = String(val || '').trim().toUpperCase();
+                const match = Array.from(sel.options).find(function (opt) { return opt.value.toUpperCase() === norm; });
+                sel.value = match ? match.value : '';
+            };
+
+            window.mostrarPreviewFotoEntrega = function (input) {
+                const dz = document.getElementById('entModalDropzone');
+                const phBox = document.getElementById('entModalDropPlaceholder');
+                const pvBox = document.getElementById('entModalPreviewBox');
+                const img = document.getElementById('entModalPreviewImg');
+                const nameEl = document.getElementById('entModalPreviewName');
+                const sizeEl = document.getElementById('entModalPreviewSize');
+
+                if (!input || !input.files || !input.files[0]) {
+                    dz?.classList.remove('has-file');
+                    if (phBox) phBox.style.display = 'flex';
+                    pvBox?.classList.remove('visible');
+                    return;
+                }
+
+                const file = input.files[0];
+                if (nameEl) nameEl.textContent = file.name;
+                if (sizeEl) sizeEl.textContent = Math.max(1, Math.round(file.size / 1024)) + ' KB · se comprimirá a WebP < 500 KB';
+
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    if (img) img.src = e.target.result;
+                    dz?.classList.add('has-file');
+                    if (phBox) phBox.style.display = 'none';
+                    pvBox?.classList.add('visible');
+                };
+                reader.readAsDataURL(file);
+            };
+
+            const formModalSn = document.getElementById('formModalSnEntrega');
+            if (formModalSn) {
+                formModalSn.addEventListener('submit', function () {
+                    const btn = document.getElementById('btnGuardarSnEntrega');
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.textContent = 'Comprimiendo y guardando...';
+                    }
+                });
+            }
+
+            if ({{ request()->boolean('abrir_qr') ? 'true' : 'false' }}) {
+                abrirModalQrEntrega();
+            }
+        @endif
+
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') {
+                cerrarModalQrEntrega();
+                cerrarModalFotoEntrega();
+                if (typeof cerrarModalRegistrarSnEntrega === 'function') {
+                    cerrarModalRegistrarSnEntrega();
+                }
+            }
+        });
+    })();
+</script>

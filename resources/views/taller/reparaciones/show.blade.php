@@ -1,37 +1,134 @@
 @extends('layouts.app')
 
+@php
+    $estadoTecActual = $reparacion->estado_tecnico;
+    $ultimoPresupuesto = $reparacion->presupuestos->sortByDesc('id_presupuesto')->first();
+    $tienePresupuestoPendiente = $reparacion->presupuestos->contains('estado', 'Pendiente de Autorización');
+    $tieneRechazo = $reparacion->presupuestos->contains('estado', 'Rechazado');
+    $tieneAprobado = $reparacion->presupuestos->contains('estado', 'Aprobado');
+    $presupuestoRechazado = ($ultimoPresupuesto?->estado === 'Rechazado') && ! $tieneAprobado;
+    $enFlujoDevolucionRechazo = $presupuestoRechazado
+        && ! in_array($estadoTecActual, ['Preparada para Devolución', 'Lista para Entrega', 'Derivada a RMA'], true)
+        && $reparacion->estado_entrega !== 'Entregada';
+
+    $enFlujoDiagnostico = $esMiOrden && $estadoTecActual === 'En Diagnóstico' && ! $enFlujoDevolucionRechazo;
+    $pasoInicial = ($enFlujoDiagnostico && $paso === 'presupuesto') ? 'presupuesto' : 'diagnostico';
+
+    $breadcrumbEtapa = $enFlujoDevolucionRechazo
+        ? 'Devolución de Equipo sin Reparación'
+        : match ($estadoTecActual) {
+            'Pendiente de Diagnóstico' => 'Diagnóstico de Servicio Técnico',
+            'En Diagnóstico' => $pasoInicial === 'presupuesto'
+                ? 'Diagnóstico › Presupuesto de Reparación'
+                : 'Diagnóstico de Servicio Técnico',
+            'Pendiente de Autorización' => 'Presupuesto en Espera de Autorización',
+            'En Reparación' => 'Ejecución de Reparación en Taller',
+            'Control de Calidad' => 'Control de Calidad de Servicio Técnico',
+            default => 'Orden Técnica Finalizada',
+        };
+@endphp
+
 @section('title', 'Orden ' . $reparacion->codigo_rep . ' — Servicio Técnico | InfoMeta')
 @section('breadcrumb-parent', 'Módulo técnico › Tablero de Órdenes')
-@section('breadcrumb-current', ($esMiOrden && $reparacion->estado_tecnico === 'Control de Calidad')
-    ? ($reparacion->codigo_rep . ' › Control de Calidad')
-    : (($esMiOrden && $reparacion->estado_tecnico === 'En Diagnóstico' && $paso === 'presupuesto')
-        ? 'Diagnóstico › Presupuesto de Reparación'
-        : 'Diagnóstico de Servicio Técnico'))
+@section('breadcrumb-current', $reparacion->codigo_rep . ' › ' . $breadcrumbEtapa)
 
 @section('content')
     @php
-        $tienePresupuestoPendiente = $reparacion->presupuestos->contains('estado', 'Pendiente de Autorización');
-        $tieneRechazo = $reparacion->presupuestos->contains('estado', 'Rechazado');
-        $tieneAprobado = $reparacion->presupuestos->contains('estado', 'Aprobado');
         $checklistGuardado = $intervencion?->checklist_calidad_json ?? [];
         $siguienteVersion = 'v' . ($reparacion->presupuestos->count() + 1);
-        $enFlujoDiagnostico = $esMiOrden && $reparacion->estado_tecnico === 'En Diagnóstico';
-        $pasoInicial = ($enFlujoDiagnostico && $paso === 'presupuesto') ? 'presupuesto' : 'diagnostico';
 
-        $estadoTone = match ($reparacion->estado_tecnico) {
-            'En Diagnóstico', 'En Reparación', 'Control de Calidad' => ['bg' => '#EFF6FF', 'fg' => '#1D4ED8', 'dot' => '#2563EB'],
-            'Pendiente de Autorización' => ['bg' => '#FFF8EB', 'fg' => '#96651D', 'dot' => '#D97706'],
-            'Lista para Entrega', 'Preparada para Devolución' => ['bg' => '#EAF8F0', 'fg' => '#157448', 'dot' => '#15945C'],
-            'Derivada a RMA' => ['bg' => '#FEF2F2', 'fg' => '#B91C1C', 'dot' => '#DC2626'],
-            default => ['bg' => '#F1F5F9', 'fg' => '#475569', 'dot' => '#64748B'],
-        };
+        $tituloEtapa = $enFlujoDevolucionRechazo
+            ? 'Devolución de Equipo sin Reparación'
+            : match ($estadoTecActual) {
+                'Pendiente de Diagnóstico' => 'Diagnóstico de Servicio Técnico',
+                'En Diagnóstico' => $pasoInicial === 'presupuesto' ? 'Presupuesto de Reparación' : 'Diagnóstico de Servicio Técnico',
+                'Pendiente de Autorización' => 'Presupuesto en Espera de Autorización',
+                'En Reparación' => 'Ejecución de Reparación en Taller',
+                'Control de Calidad' => 'Control de Calidad de Servicio Técnico',
+                default => 'Orden Técnica Finalizada',
+            };
+
+        $subtituloEtapa = $enFlujoDevolucionRechazo
+            ? 'El cliente rechazó el presupuesto propuesto. Verifica el equipo y prepáralo para su devolución en mostrador.'
+            : match ($estadoTecActual) {
+                'Pendiente de Diagnóstico' => 'Evalúa el equipo recibido y define el presupuesto o siguiente paso.',
+                'En Diagnóstico' => $pasoInicial === 'presupuesto'
+                    ? 'Define los repuestos, mano de obra y condiciones para autorización del cliente.'
+                    : 'Evalúa el equipo recibido y define el presupuesto o siguiente paso.',
+                'Pendiente de Autorización' => 'El Asesor de Ventas está confirmando el presupuesto con el cliente.',
+                'En Reparación' => 'Registra el trabajo realizado, los repuestos utilizados y avanza a Control de Calidad al concluir.',
+                'Control de Calidad' => 'Verifica todas las pruebas obligatorias antes de liberar el equipo para entrega.',
+                default => 'El trabajo técnico ha concluido y el equipo se encuentra listo para el siguiente paso operativo.',
+            };
+
+        $pasoStepperActivo = $enFlujoDevolucionRechazo
+            ? 2
+            : match ($estadoTecActual) {
+                'Pendiente de Diagnóstico', 'En Diagnóstico' => 1,
+                'Pendiente de Autorización' => 2,
+                'En Reparación' => 3,
+                'Control de Calidad' => 4,
+                default => 6,
+            };
+
+        $etapasStepper = [
+            1 => 'Diagnóstico',
+            2 => 'Autorización',
+            3 => 'En Reparación',
+            4 => 'Control de Calidad',
+            5 => 'Lista para Entrega',
+        ];
+
+        $estadoTone = $enFlujoDevolucionRechazo
+            ? ['bg' => '#FEF2F2', 'fg' => '#B91C1C', 'dot' => '#DC2626']
+            : match ($estadoTecActual) {
+                'En Diagnóstico', 'En Reparación', 'Control de Calidad' => ['bg' => '#EFF6FF', 'fg' => '#1D4ED8', 'dot' => '#2563EB'],
+                'Pendiente de Autorización' => ['bg' => '#FFF8EB', 'fg' => '#96651D', 'dot' => '#D97706'],
+                'Lista para Entrega', 'Preparada para Devolución' => ['bg' => '#EAF8F0', 'fg' => '#157448', 'dot' => '#15945C'],
+                'Derivada a RMA' => ['bg' => '#FEF2F2', 'fg' => '#B91C1C', 'dot' => '#DC2626'],
+                default => ['bg' => '#F1F5F9', 'fg' => '#475569', 'dot' => '#64748B'],
+            };
 
         $clienteNombre = $reparacion->cliente?->nombre_razon_social ?? '—';
         $clienteDocTipo = $reparacion->cliente?->tipo_documento ?: 'CI';
         $clienteDocNum = $reparacion->cliente?->ci_nit ?? '—';
         $fechaIngresoFmt = $reparacion->fecha_ingreso?->format('d/m/Y · H:i') ?? '—';
         $asesorRecepcion = $reparacion->asesor?->nombre_completo ?? 'Mostrador';
-        $estadoFisicoInicial = trim((string) ($reparacion->diagnostico ? '' : '')) ?: ($reparacion->accesorios_recibidos ? 'Equipo ingresado en recepción con accesorios declarados y sin observaciones críticas adicionales.' : 'Equipo ingresado en mostrador pendiente de verificación física detallada.');
+
+        // Separar limpiamente "Estado físico inicial" y "Accesorios" guardados en recepción (UTF-8)
+        $rawAccesorios = trim((string) ($reparacion->accesorios_recibidos ?? ''));
+        $estadoFisicoInicial = 'Sin observaciones físicas adicionales registradas en recepción.';
+        $accesoriosSolo = 'Ninguno declarado.';
+        if ($rawAccesorios !== '') {
+            if (preg_match('/^Estado\s+f[íi]sico\s+inicial\s*:\s*(.*?)\s*\|\s*Accesorios\s*:\s*(.*)$/isu', $rawAccesorios, $mAcc)) {
+                $estadoFisicoInicial = trim($mAcc[1]) !== '' ? trim($mAcc[1]) : $estadoFisicoInicial;
+                $accesoriosSolo = trim($mAcc[2]) !== '' ? trim($mAcc[2]) : $accesoriosSolo;
+            } elseif (preg_match('/^Estado\s+f[íi]sico\s+inicial\s*:\s*(.*)$/isu', $rawAccesorios, $mEst)) {
+                $estadoFisicoInicial = trim($mEst[1]) !== '' ? trim($mEst[1]) : $estadoFisicoInicial;
+            } else {
+                $limpioAcc = preg_replace('/^Accesorios\s*:\s*/iu', '', $rawAccesorios);
+                $accesoriosSolo = trim((string) $limpioAcc) !== '' ? trim((string) $limpioAcc) : $accesoriosSolo;
+            }
+        }
+
+        // Resumen financiero de presupuestos aprobados para etapas de Reparación y Control de Calidad
+        $presAprobados = $reparacion->presupuestos->where('estado', 'Aprobado');
+        $totalManoObraAprob = (float) $presAprobados->sum('costo_mano_obra_bs');
+        $totalRepuestosAprob = (float) $presAprobados->sum('costo_repuestos_bs');
+        $totalAprobadoBs = (float) ($resumenFinRep['total_bs'] ?? $presAprobados->sum('total_bs'));
+        $abonadoBs = (float) ($resumenFinRep['abonado_bs'] ?? 0);
+        $saldoPendienteBs = (float) ($resumenFinRep['saldo_bs'] ?? max(0, $totalAprobadoBs - $abonadoBs));
+
+        $estadoFinResultante = $reparacion->es_sin_cargo
+            ? 'Sin Cargo'
+            : ($abonadoBs >= ($totalAprobadoBs - 0.05) && $totalAprobadoBs > 0
+                ? 'Pagada'
+                : ($abonadoBs > 0 ? 'Anticipo Recibido' : 'Pendiente de Cobro'));
+
+        $repuestosReqSerie = $detallesAprobados->filter(fn ($d) => (bool) $d->producto?->requiere_serie);
+        $totalSeriesReq = $repuestosReqSerie->count();
+        $totalSeriesOk = $repuestosReqSerie->filter(fn ($d) => ! empty($d->numero_serie_asignado))->count();
+        $seriesCompletas = $totalSeriesOk >= $totalSeriesReq;
 
         $presRechazado = $reparacion->presupuestos->sortByDesc('id_presupuesto')->firstWhere('estado', 'Rechazado');
         $verRechStr = $presRechazado
@@ -43,7 +140,7 @@
             'cliente' => $clienteNombre,
             'cliente_doc' => $clienteDocTipo . ': ' . $clienteDocNum,
             'equipo' => $reparacion->equipo_descripcion,
-            'accesorios' => $reparacion->accesorios_recibidos ?: 'Sin accesorios declarados',
+            'accesorios' => $accesoriosSolo,
             'tiene_presupuesto' => $presRechazado !== null,
             'version' => $verRechStr,
             'fecha_contexto' => ($presRechazado?->fecha_decision ?? $reparacion->fecha_ingreso ?? now())->format('d/m/Y · H:i'),
@@ -621,9 +718,316 @@
             display: block;
         }
 
+        /* Stepper horizontal de 5 etapas */
+        .rep-stepper {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 13px 20px;
+            background-color: #FFFFFF;
+            border: 1px solid #DEE4EC;
+            border-radius: 12px;
+            box-shadow: var(--shadow-card);
+            flex-wrap: wrap;
+        }
+
+        .rep-step-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #64748B;
+            white-space: nowrap;
+        }
+
+        .rep-step-dot {
+            width: 24px;
+            height: 24px;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11.5px;
+            font-weight: 700;
+            background-color: #F1F5F9;
+            color: #64748B;
+            flex-shrink: 0;
+        }
+
+        .rep-step-item.done {
+            color: #157448;
+            font-weight: 600;
+        }
+
+        .rep-step-item.done .rep-step-dot {
+            background-color: #EAF8F0;
+            color: #157448;
+            border: 1px solid #BDE3CD;
+        }
+
+        .rep-step-item.active {
+            color: #2563EB;
+            font-weight: 700;
+        }
+
+        .rep-step-item.active .rep-step-dot {
+            background-color: #2563EB;
+            color: #FFFFFF;
+        }
+
+        .rep-step-line {
+            flex: 1;
+            min-width: 16px;
+            height: 2px;
+            background-color: #E2E8F0;
+            border-radius: 2px;
+        }
+
+        .rep-step-line.done {
+            background-color: #86EFAC;
+        }
+
+        /* Grid de etapas Reparación / Control de Calidad */
+        .rep-stage-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        .rep-stage-footer {
+            padding-top: 14px;
+            border-top: 1px solid #EEF2F6;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .rep-btn-soft-danger {
+            height: 41px;
+            padding: 0 16px;
+            border-radius: 8px;
+            border: 1px solid #FCA5A5;
+            background-color: #FFFFFF;
+            color: #B91C1C;
+            font-family: var(--font-sans);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .rep-btn-soft-danger:hover {
+            background-color: #FEF2F2;
+            border-color: #F87171;
+        }
+
+        .rep-qa-check-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            padding: 12px 14px;
+            border-radius: 9px;
+            border: 1px solid #DEE4EC;
+            background-color: #FFFFFF;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .rep-qa-check-row:hover {
+            border-color: #BFDBFE;
+            background-color: #F8FAFC;
+        }
+
+        .rep-qa-check-row.checked {
+            border-color: #BDE3CD;
+            background-color: #F3FBF6;
+        }
+
+        .rep-qa-check-row input[type="checkbox"] {
+            width: 17px;
+            height: 17px;
+            margin-top: 1px;
+            accent-color: #157448;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+
+        .rep-photo-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 10px;
+        }
+
+        .rep-photo-tile {
+            border: 1px solid #DEE4EC;
+            border-radius: 8px;
+            overflow: hidden;
+            text-decoration: none;
+            background: #F8FAFC;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .rep-photo-tile img {
+            width: 100%;
+            height: 82px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .rep-photo-tile span {
+            padding: 5px 7px;
+            font-size: 10.5px;
+            font-weight: 600;
+            color: #475569;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Bloque de Devolución sin Reparación (Presupuesto rechazado) */
+        .rep-dev-banner {
+            background-color: #FEF2F2;
+            border: 1px solid #FECACA;
+            border-radius: 12px;
+            padding: 16px 20px;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            color: #991B1B;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .rep-dev-banner-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            background-color: #FEE2E2;
+            color: #DC2626;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .rep-dev-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        .rep-dev-box {
+            background-color: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 9px;
+            padding: 13px 15px;
+            font-size: 13px;
+            color: #334155;
+            line-height: 1.5;
+            white-space: pre-line;
+        }
+
+        .rep-dev-box.rejection {
+            background-color: #FEF2F2;
+            border-color: #FECACA;
+            color: #7F1D1D;
+        }
+
+        .rep-dev-breakdown {
+            background-color: #F8FAFC;
+            border: 1px solid #DEE4EC;
+            border-radius: 10px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            font-size: 13px;
+        }
+
+        .rep-dev-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .rep-dev-check-box {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            padding: 13px 14px;
+            border-radius: 10px;
+            border: 1px solid #DEE4EC;
+            background-color: #F8FAFC;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .rep-dev-check-box:hover {
+            border-color: #FCA5A5;
+            background-color: #FEF2F2;
+        }
+
+        .rep-dev-check-box.checked {
+            border-color: #DC2626;
+            background-color: #FEF2F2;
+        }
+
+        .rep-dev-check-box input[type="checkbox"] {
+            width: 17px;
+            height: 17px;
+            margin-top: 2px;
+            accent-color: #DC2626;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+
+        .rep-btn-danger-full {
+            width: 100%;
+            height: 44px;
+            padding: 0 20px;
+            border-radius: 8px;
+            border: none;
+            background-color: #DC2626;
+            color: #FFFFFF;
+            font-family: var(--font-sans);
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: background-color 0.15s ease, opacity 0.15s ease;
+        }
+
+        .rep-btn-danger-full:hover:not(:disabled) {
+            background-color: #B91C1C;
+        }
+
+        .rep-btn-danger-full:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
         @media (max-width: 1120px) {
             .rep-grid-p1,
-            .rep-grid-p2 {
+            .rep-grid-p2,
+            .rep-stage-grid,
+            .rep-dev-grid {
                 grid-template-columns: 1fr;
             }
             .rep-sum-grid {
@@ -635,43 +1039,54 @@
             .rep-sum-grid {
                 grid-template-columns: 1fr;
             }
+            .rep-step-line {
+                display: none;
+            }
         }
     </style>
 
     <div class="rep-page">
-        @if ($esMiOrden && $reparacion->estado_tecnico === 'Control de Calidad')
-            @include('taller.reparaciones._control-calidad')
-        @else
-        {{-- 1. Cabecera dinámica --}}
+        {{-- 1. Cabecera dinámica según estado real --}}
         <header class="rep-header">
             <div>
                 <span class="rep-eyebrow">PANEL DEL TÉCNICO</span>
                 <div class="rep-title-row">
-                    <h1 id="repPageTitle" class="rep-title">
-                        {{ $pasoInicial === 'presupuesto' ? 'Presupuesto de Reparación' : 'Diagnóstico de Servicio Técnico' }}
-                    </h1>
-                    <span id="repVersionBadge" class="rep-ver-badge" style="display: {{ $pasoInicial === 'presupuesto' ? 'inline-flex' : 'none' }};">
+                    <h1 id="repPageTitle" class="rep-title">{{ $tituloEtapa }}</h1>
+                    <span id="repVersionBadge" class="rep-ver-badge" style="display: {{ $enFlujoDiagnostico && $pasoInicial === 'presupuesto' ? 'inline-flex' : 'none' }};">
                         Versión {{ $siguienteVersion }}
                     </span>
                 </div>
-                <p id="repPageSubtitle" class="rep-subtitle">
-                    {{ $pasoInicial === 'presupuesto'
-                        ? 'Define los repuestos, mano de obra y condiciones para autorización del cliente.'
-                        : 'Evalúa el equipo recibido, adjunta evidencia inicial y define el siguiente paso técnico.' }}
-                </p>
+                <p id="repPageSubtitle" class="rep-subtitle">{{ $subtituloEtapa }}</p>
             </div>
 
             <div>
-                <a id="btnVolverTablero" href="{{ route('taller.dashboard') }}" class="rep-btn-back" style="display: {{ $pasoInicial === 'presupuesto' ? 'none' : 'inline-flex' }};">
+                <a id="btnVolverTablero" href="{{ route('taller.dashboard') }}" class="rep-btn-back" style="display: {{ $enFlujoDiagnostico && $pasoInicial === 'presupuesto' ? 'none' : 'inline-flex' }};">
                     <span>← Volver al tablero</span>
                 </a>
-                <button type="button" id="btnVolverDiagnostico" class="rep-btn-back" style="display: {{ $pasoInicial === 'presupuesto' ? 'inline-flex' : 'none' }};" onclick="irAPaso('diagnostico')">
+                <button type="button" id="btnVolverDiagnostico" class="rep-btn-back" style="display: {{ $enFlujoDiagnostico && $pasoInicial === 'presupuesto' ? 'inline-flex' : 'none' }};" onclick="irAPaso('diagnostico')">
                     <span>← Volver al diagnóstico</span>
                 </button>
             </div>
         </header>
 
-        {{-- Tarjeta de Resumen de la Orden REP --}}
+        {{-- 2. Stepper horizontal compacto de 5 etapas --}}
+        <nav class="rep-stepper" aria-label="Progreso técnico de la orden">
+            @foreach ($etapasStepper as $numPaso => $nombrePaso)
+                @php
+                    $esDone = $numPaso < $pasoStepperActivo;
+                    $esActive = $numPaso === $pasoStepperActivo;
+                @endphp
+                <div class="rep-step-item {{ $esDone ? 'done' : ($esActive ? 'active' : '') }}">
+                    <span class="rep-step-dot">{{ $esDone ? '✓' : $numPaso }}</span>
+                    <span>{{ $numPaso }}. {{ $nombrePaso }}</span>
+                </div>
+                @if ($numPaso < count($etapasStepper))
+                    <div class="rep-step-line {{ $esDone ? 'done' : '' }}" aria-hidden="true"></div>
+                @endif
+            @endforeach
+        </nav>
+
+        {{-- 3. Tarjeta de Resumen de la Orden REP --}}
         <section class="rep-summary-card">
             <div class="rep-sum-top">
                 <div class="rep-sum-top-left">
@@ -690,7 +1105,7 @@
 
                 <span class="rep-status-pill" style="background-color: {{ $estadoTone['bg'] }}; color: {{ $estadoTone['fg'] }};">
                     <span style="width: 7px; height: 7px; border-radius: 50%; background-color: {{ $estadoTone['dot'] }};"></span>
-                    <span>{{ $reparacion->estado_tecnico }}</span>
+                    <span>{{ $enFlujoDevolucionRechazo ? 'Presupuesto Rechazado' : $reparacion->estado_tecnico }}</span>
                 </span>
             </div>
 
@@ -707,11 +1122,13 @@
                 </div>
                 <div>
                     <div class="rep-sum-kicker">FALLA REPORTADA</div>
-                    <div class="rep-sum-val" style="font-weight: 500; font-style: italic;">“{{ $reparacion->falla_reportada }}”</div>
+                    <div class="rep-sum-val" style="font-weight: 400;">
+                        <x-texto-estructurado :texto="$reparacion->falla_reportada" :compacto="true" />
+                    </div>
                 </div>
                 <div>
                     <div class="rep-sum-kicker">ACCESORIOS ENTREGADOS</div>
-                    <div class="rep-sum-val" style="font-weight: 500;">{{ $reparacion->accesorios_recibidos ?: 'Ninguno declarado.' }}</div>
+                    <div class="rep-sum-val" style="font-weight: 500;">{{ $accesoriosSolo }}</div>
                 </div>
             </div>
 
@@ -741,31 +1158,184 @@
         @endif
 
         {{-- ================================================================= --}}
+        {{-- ESTADO: PRESUPUESTO RECHAZADO (DEVOLUCIÓN SIN REPARACIÓN)         --}}
+        {{-- ================================================================= --}}
+        @if ($enFlujoDevolucionRechazo && $presRechazado)
+            <div class="rep-dev-banner" role="alert">
+                <span class="rep-dev-banner-icon" aria-hidden="true">!</span>
+                <div style="min-width: 0; flex: 1;">
+                    <strong>Presupuesto {{ $verRechStr }} rechazado por el cliente</strong> — No se ejecutarán trabajos ni se reservarán repuestos. Verifica el equipo y sus accesorios para habilitar la devolución sin reparación.
+                </div>
+            </div>
+
+            <div class="rep-dev-grid">
+                {{-- Columna Izquierda: Resumen del diagnóstico y rechazo (solo lectura) --}}
+                <section class="rep-card">
+                    <div class="rep-card-head">
+                        <h2 class="rep-card-title">Resumen del diagnóstico y rechazo</h2>
+                        <span class="badge badge-danger">{{ $verRechStr }} · Rechazado</span>
+                    </div>
+
+                    <div class="rep-field">
+                        <span class="rep-label">Diagnóstico registrado previamente</span>
+                        <div class="rep-dev-box" style="white-space: normal;">
+                            <x-texto-estructurado :texto="$reparacion->diagnostico" vacio="Sin diagnóstico técnico detallado registrado." />
+                        </div>
+                    </div>
+
+                    <div class="rep-field">
+                        <span class="rep-label">Motivo / observación del rechazo</span>
+                        <div class="rep-dev-box rejection" style="white-space: normal;">
+                            <x-texto-estructurado :texto="$presRechazado->observacion_cliente" vacio="El cliente decidió no continuar con la reparación." />
+                            @if ($presRechazado->asesorDecision || $presRechazado->fecha_decision || $presRechazado->medio_comunicacion)
+                                <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #FECACA; font-size: 11.5px; color: #991B1B; white-space: normal;">
+                                    Registrado por <strong>{{ $presRechazado->asesorDecision?->nombre_completo ?? 'Asesor de Ventas' }}</strong>
+                                    @if ($presRechazado->fecha_decision)
+                                        · {{ $presRechazado->fecha_decision->format('d/m/Y · H:i') }}
+                                    @endif
+                                    @if ($presRechazado->medio_comunicacion)
+                                        · Vía {{ $presRechazado->medio_comunicacion }}
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="rep-field">
+                        <div class="rep-card-head">
+                            <span class="rep-label">Desglose del presupuesto rechazado ({{ $verRechStr }})</span>
+                            <span style="font-size: 11.5px; font-weight: 600; color: #637085;">Sin reserva de stock</span>
+                        </div>
+
+                        @if ($presRechazado->detallesRepuestos->isNotEmpty())
+                            <div class="table-responsive" style="border: 1px solid #DEE4EC; border-radius: 8px;">
+                                <table class="rep-parts-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Repuesto propuesto</th>
+                                            <th style="text-align: center;">Cant.</th>
+                                            <th style="text-align: right;">Subtotal</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($presRechazado->detallesRepuestos as $detRech)
+                                            <tr>
+                                                <td>
+                                                    <div style="font-weight: 600; color: #172235;">{{ $detRech->producto?->nombre ?? $detRech->sku }}</div>
+                                                    <div class="code-mono" style="font-size: 11px; color: #637085;">{{ $detRech->sku }}</div>
+                                                </td>
+                                                <td style="text-align: center; font-weight: 600;">{{ $detRech->cantidad }}</td>
+                                                <td style="text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;">
+                                                    Bs. {{ number_format((float) $detRech->subtotal_bs, 2, ',', '.') }}
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+
+                        <div class="rep-dev-breakdown">
+                            <div class="rep-dev-row">
+                                <span style="color: #637085;">Mano de obra técnica</span>
+                                <strong style="color: #172235; font-variant-numeric: tabular-nums;">Bs. {{ number_format((float) $presRechazado->costo_mano_obra_bs, 2, ',', '.') }}</strong>
+                            </div>
+                            <div class="rep-dev-row">
+                                <span style="color: #637085;">Repuestos propuestos</span>
+                                <strong style="color: #172235; font-variant-numeric: tabular-nums;">Bs. {{ number_format((float) $presRechazado->costo_repuestos_bs, 2, ',', '.') }}</strong>
+                            </div>
+                            <div style="height: 1px; background-color: #DEE4EC;"></div>
+                            <div class="rep-dev-row">
+                                <strong style="color: #172235;">Total presupuestado (Rechazado)</strong>
+                                <strong style="font-size: 16px; color: #991B1B; font-variant-numeric: tabular-nums;">Bs. {{ number_format((float) $presRechazado->total_bs, 2, ',', '.') }}</strong>
+                            </div>
+                            <span style="font-size: 11.5px; color: #637085;">
+                                No se reservó inventario ni se generará cobro de reparación al cliente.
+                            </span>
+                        </div>
+                    </div>
+                </section>
+
+                {{-- Columna Derecha: Preparar Devolución sin Reparación --}}
+                <section class="rep-card">
+                    <div>
+                        <h2 class="rep-card-title">Preparar Devolución sin Reparación</h2>
+                        <p class="rep-subtitle">Confirma que el equipo está listo para ser retirado en mostrador por el cliente.</p>
+                    </div>
+
+                    <div class="rep-dev-breakdown">
+                        <div class="rep-dev-row" style="font-size: 12.5px;">
+                            <span style="color: #637085;">Cargo por diagnóstico</span>
+                            <strong style="color: #157448;">Bs. 0,00 (Sin Cargo)</strong>
+                        </div>
+                        <div style="height: 1px; background-color: #E2E8F0;"></div>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px;">
+                            <span style="color: #637085;">Pasará a:</span>
+                            <span class="badge badge-success">Preparada para Devolución</span>
+                            <span class="badge badge-success">Sin Cargo</span>
+                        </div>
+                    </div>
+
+                    @if ($esMiOrden)
+                        <form
+                            id="formDevolucionRechazo"
+                            method="POST"
+                            action="{{ route('taller.reparaciones.preparar-devolucion', $reparacion->codigo_rep) }}"
+                            style="display: flex; flex-direction: column; gap: 14px;"
+                        >
+                            @csrf
+                            <input type="hidden" name="cargo_diagnostico_bs" value="0.00" />
+                            <input
+                                type="hidden"
+                                id="devRechObsHidden"
+                                name="observaciones_devolucion"
+                                value="Equipo rearmado y verificado completo con los accesorios recibidos. Devolución sin reparación por rechazo de presupuesto."
+                            />
+
+                            <label id="lblConfirmarDevolucionRechazo" class="rep-dev-check-box">
+                                <input id="chkConfirmarDevolucionRechazo" type="checkbox" />
+                                <div style="display: flex; flex-direction: column; gap: 3px;">
+                                    <span style="font-size: 13px; font-weight: 600; color: #172235; line-height: 1.4;">
+                                        Confirmo que el equipo se encuentra rearmado y completo con los accesorios recibidos.
+                                    </span>
+                                    <span style="font-size: 11.5px; color: #637085;">
+                                        Accesorios registrados: {{ $accesoriosSolo }}
+                                    </span>
+                                </div>
+                            </label>
+
+                            <div class="rep-field">
+                                <label for="devRechNotaMostrador" class="rep-label">Nota para mostrador / devolución (opcional)</label>
+                                <textarea
+                                    id="devRechNotaMostrador"
+                                    rows="3"
+                                    class="rep-textarea"
+                                    placeholder="Indica cualquier observación útil para el Asesor de Ventas al momento de entregar el equipo..."
+                                ></textarea>
+                            </div>
+
+                            <button
+                                type="submit"
+                                id="btnPrepararDevolucionRechazo"
+                                class="rep-btn-danger-full"
+                                disabled
+                            >
+                                Preparar Devolución sin Reparación →
+                            </button>
+                        </form>
+                    @else
+                        <div class="rep-dev-box">
+                            Esta orden está asignada a <strong>{{ $reparacion->tecnico?->nombre_completo ?? 'otro técnico' }}</strong>. Solo el técnico asignado puede confirmar el rearmado y habilitar la devolución en mostrador.
+                        </div>
+                    @endif
+                </section>
+            </div>
+        @endif
+
+        {{-- ================================================================= --}}
         {{-- ESTADO: EN DIAGNÓSTICO (PASO 1 + PASO 2 FIGMA)                    --}}
         {{-- ================================================================= --}}
         @if ($enFlujoDiagnostico)
-            @if ($tieneRechazo && ! $tieneAprobado)
-                <section class="rep-card" style="border-color: #FECACA; background-color: #FEF2F2;">
-                    <div class="rep-card-head">
-                        <div>
-                            <h2 class="rep-card-title" style="color: #991B1B;">Presupuesto {{ $verRechStr }} rechazado por el cliente</h2>
-                            <p class="rep-subtitle" style="color: #7F1D1D;">
-                                Puedes preparar el equipo para devolución sin reparación o emitir una versión ajustada ({{ $siguienteVersion }}).
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            class="rep-btn-primary"
-                            style="background-color: #B91C1C;"
-                            data-payload="{{ $devolucionPayloadJson }}"
-                            onclick="abrirModalPrepararDevolucion(JSON.parse(this.dataset.payload))"
-                        >
-                            Preparar Devolución sin Reparación →
-                        </button>
-                    </div>
-                </section>
-            @endif
-
             {{-- ===================== PASO 1: DIAGNÓSTICO ===================== --}}
             <div id="vistaPasoDiagnostico" style="display: {{ $pasoInicial === 'diagnostico' ? 'flex' : 'none' }}; flex-direction: column; gap: 20px;">
                 <div class="rep-grid-p1">
@@ -789,43 +1359,7 @@
                         <div class="rep-field">
                             <label for="diagHallazgo" class="rep-label">Diagnóstico encontrado y recomendación *</label>
                             <textarea id="diagHallazgo" class="rep-textarea" style="min-height: 86px;" placeholder="Indica la causa raíz identificada y el procedimiento técnico recomendado...">{{ old('diagnostico', $reparacion->diagnostico) }}</textarea>
-                        </div>
-
-                        {{-- Bloque Fotografías del estado inicial del equipo --}}
-                        <div style="border-top: 1px solid #EEF2F6; padding-top: 16px; display: flex; flex-direction: column; gap: 12px;">
-                            <div class="rep-card-head">
-                                <span class="rep-label" style="font-size: 13.5px;">Fotografías del estado inicial del equipo</span>
-                                <span style="padding: 4px 10px; border-radius: 9999px; background: #ECFDF3; color: #167647; font-size: 11.5px; font-weight: 600;">
-                                    {{ $evidencias->count() }} {{ $evidencias->count() === 1 ? 'fotografía adjunta' : 'fotografías adjuntas' }}
-                                </span>
-                            </div>
-
-                            @if ($evidencias->isNotEmpty())
-                                <div class="rep-photos-list">
-                                    @foreach ($evidencias as $ev)
-                                        <a href="{{ asset('storage/' . $ev->ruta_archivo_webp) }}" target="_blank" rel="noopener" class="rep-photo-item">
-                                            <img src="{{ asset('storage/' . $ev->ruta_archivo_webp) }}" alt="{{ $ev->tipo_foto }}" class="rep-photo-thumb" />
-                                            <div style="min-width: 0;">
-                                                <div style="font-size: 12px; font-weight: 600; color: #172235; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                                    {{ basename($ev->ruta_archivo_webp) }}
-                                                </div>
-                                                <div style="font-size: 11px; color: #167647; font-weight: 600; margin-top: 2px;">
-                                                    {{ $ev->peso_kb }} KB · Comprimida
-                                                </div>
-                                            </div>
-                                        </a>
-                                    @endforeach
-                                </div>
-                            @endif
-
-                            <form id="formSubirFotosDiag" method="POST" action="{{ route('taller.reparaciones.foto-trabajo', $reparacion->codigo_rep) }}" enctype="multipart/form-data">
-                                @csrf
-                                <label for="inputFotosDiag" class="rep-dropzone">
-                                    <span style="font-size: 13px; font-weight: 600; color: #2563EB;">+ Añadir más fotografías</span>
-                                    <span style="font-size: 11.5px; color: #637085;">JPG, PNG o WebP · Compresión automática (&lt; 500 KB)</span>
-                                    <input id="inputFotosDiag" type="file" name="fotos_diagnostico[]" multiple accept="image/*" style="display: none;" />
-                                </label>
-                            </form>
+                            <p id="diagHallazgoError" style="display: none; margin: 4px 0 0 0; font-size: 12px; font-weight: 600; color: #DC2626;"></p>
                         </div>
                     </section>
 
@@ -914,7 +1448,7 @@
                                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                     <h2 class="rep-card-title">Diagnóstico técnico registrado</h2>
                                     <span style="padding: 4px 10px; border-radius: 9999px; background: #ECFDF3; color: #167647; font-size: 11.5px; font-weight: 600;">
-                                        ✓ Completado · {{ $evidencias->count() }} fotos
+                                        ✓ Completado
                                     </span>
                                 </div>
                                 <button type="button" onclick="irAPaso('diagnostico')" style="border: none; background: none; color: #2563EB; font-family: var(--font-sans); font-size: 12.5px; font-weight: 600; cursor: pointer;">
@@ -1084,6 +1618,62 @@
                 @csrf
                 <input type="hidden" id="rmaDiagHidden" name="diagnostico" value="" />
             </form>
+
+            {{-- Modal propio de confirmación: Derivar a Garantía RMA --}}
+            <div
+                id="modalConfirmarDerivarRma"
+                class="modal-backdrop"
+                onclick="if (event.target === this) cerrarModalDerivarRma()"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="tituloModalDerivarRma"
+            >
+                <div style="width: 100%; max-width: 480px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; gap: 16px;">
+                    <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+                        <div style="display: flex; align-items: flex-start; gap: 12px;">
+                            <span style="width: 42px; height: 42px; border-radius: 12px; background: #FEF2F2; border: 1px solid #FECACA; color: #DC2626; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                                </svg>
+                            </span>
+                            <div>
+                                <h2 id="tituloModalDerivarRma" style="margin: 0; font-size: 17px; font-weight: 700; color: #0F172A; line-height: 1.3;">
+                                    ¿Derivar orden a Garantía RMA?
+                                </h2>
+                                <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #64748B;">
+                                    Orden de servicio técnico <strong class="code-mono" style="color: #0F172A;">{{ $reparacion->codigo_rep }}</strong>
+                                </p>
+                            </div>
+                        </div>
+                        <button type="button" class="modal-close" onclick="cerrarModalDerivarRma()" aria-label="Cerrar">×</button>
+                    </div>
+
+                    <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 11px; padding: 13px 15px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: #78350F; line-height: 1.45;">
+                        <div style="font-weight: 700; color: #92400E;">Al confirmar esta derivación ocurrirá lo siguiente:</div>
+                        <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px;">
+                            <li>El estado técnico pasará a <strong>Derivada a RMA</strong>.</li>
+                            <li>El estado financiero quedará en <strong>Sin Cargo</strong> (sin emitir presupuesto ni consumir repuestos).</li>
+                            <li>El caso quedará disponible en el panel de <strong>Garantías y RMA</strong> del Administrador.</li>
+                        </ul>
+                    </div>
+
+                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; border-top: 1px solid #EEF2F6; padding-top: 14px; flex-wrap: wrap;">
+                        <button type="button" class="rep-btn-secondary" onclick="cerrarModalDerivarRma()">
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            id="btnConfirmarDerivarRma"
+                            onclick="confirmarDerivacionRmaModal()"
+                            style="height: 40px; padding: 0 18px; border-radius: 9px; border: none; background: #DC2626; color: #FFFFFF; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;"
+                        >
+                            Confirmar Derivación a RMA
+                        </button>
+                    </div>
+                </div>
+            </div>
         @endif
 
         {{-- ================================================================= --}}
@@ -1109,121 +1699,179 @@
         @endif
 
         {{-- ================================================================= --}}
-        {{-- ESTADO: EN REPARACIÓN                                             --}}
+        {{-- ESTADO: EN REPARACIÓN (ETAPA 3)                                   --}}
         {{-- ================================================================= --}}
         @if ($esMiOrden && $reparacion->estado_tecnico === 'En Reparación')
-            @php
-                $repuestosSerializados = $detallesAprobados->filter(fn ($d) => $d->producto?->requiere_serie);
-            @endphp
-
-            @if ($repuestosSerializados->isNotEmpty())
-                <section class="rep-card">
-                    <h2 class="rep-card-title">Trazabilidad S/N y Etiqueta WebP de Repuestos Instalados</h2>
-                    <div class="table-responsive" style="border: 1px solid #DEE4EC; border-radius: 8px;">
-                        <table class="rep-parts-table">
-                            <thead>
-                                <tr>
-                                    <th>SKU</th>
-                                    <th>Repuesto</th>
-                                    <th>S/N Asignado</th>
-                                    <th>Vincular S/N y Foto Etiqueta</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($repuestosSerializados as $detRep)
-                                    <tr>
-                                        <td><span class="code-mono">{{ $detRep->sku }}</span></td>
-                                        <td>{{ $detRep->producto?->nombre }}</td>
-                                        <td>
-                                            @if ($detRep->numero_serie_asignado)
-                                                <span class="badge badge-success code-mono">S/N: {{ $detRep->numero_serie_asignado }}</span>
-                                            @else
-                                                <span class="badge badge-warning">Pendiente</span>
-                                            @endif
-                                        </td>
-                                        <td>
-                                            @if (! $detRep->numero_serie_asignado)
-                                                <form method="POST" action="{{ route('taller.reparaciones.repuestos.serie', [$reparacion->codigo_rep, $detRep->id_detalle]) }}" enctype="multipart/form-data" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                                                    @csrf
-                                                    <input type="text" name="numero_serie" list="dl_{{ $detRep->id_detalle }}" class="rep-input code-mono" style="width: 170px; height: 34px;" placeholder="S/N..." required />
-                                                    <datalist id="dl_{{ $detRep->id_detalle }}">
-                                                        @foreach ($seriesPorSku->get($detRep->sku, collect()) as $u)
-                                                            <option value="{{ $u->numero_serie }}"></option>
-                                                        @endforeach
-                                                    </datalist>
-                                                    <input type="file" name="foto_etiqueta" accept="image/*" class="rep-input" style="width: 210px; height: 34px; padding-top: 4px;" required />
-                                                    <button type="submit" class="rep-btn-primary" style="height: 34px; padding: 0 14px; font-size: 12px;">Asignar</button>
-                                                </form>
-                                            @else
-                                                <span style="font-size: 12px; color: #167647; font-weight: 600;">Completado</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
+            @if ($intervencion?->resultado_calidad === 'Requiere Correcciones')
+                <div style="background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; padding: 13px 16px; color: #991B1B; font-size: 13px; line-height: 1.5;">
+                    <strong>Devuelta desde Control de Calidad para correcciones:</strong>
+                    Revisa las incidencias registradas abajo, realiza los ajustes técnicos necesarios y vuelve a avanzar a Control de Calidad.
+                </div>
             @endif
 
-            <div class="rep-grid-p2">
+            <div class="rep-stage-grid">
+                {{-- Columna Izquierda: 1. Trabajo Técnico y Repuestos --}}
                 <section class="rep-card">
-                    <h2 class="rep-card-title">Registro de Actividades y Control de Calidad</h2>
-                    <form method="POST" action="{{ route('taller.reparaciones.avance', $reparacion->codigo_rep) }}" style="display: flex; flex-direction: column; gap: 14px;">
+                    <div class="rep-card-head">
+                        <div>
+                            <h2 class="rep-card-title">1. Trabajo Técnico y Repuestos</h2>
+                            <p class="rep-subtitle">Documenta la intervención realizada y vincula los repuestos instalados antes de pasar a Control de Calidad.</p>
+                        </div>
+                    </div>
+
+                    <form
+                        id="formAvanceReparacion"
+                        method="POST"
+                        action="{{ route('taller.reparaciones.pasar-calidad', $reparacion->codigo_rep) }}"
+                        data-url-guardar="{{ route('taller.reparaciones.avance', $reparacion->codigo_rep) }}"
+                        data-url-pasar="{{ route('taller.reparaciones.pasar-calidad', $reparacion->codigo_rep) }}"
+                        style="display: flex; flex-direction: column; gap: 14px;"
+                    >
                         @csrf
-                        @method('PUT')
+                        <input type="hidden" id="avanceMethodSpoof" name="_method" value="PUT" disabled />
+                        <input type="hidden" name="estado_tecnico" value="En Reparación" />
 
                         <div class="rep-field">
-                            <label class="rep-label">Fase Actual *</label>
-                            <select name="estado_tecnico" class="rep-input" required>
-                                <option value="En Reparación" @selected($reparacion->estado_tecnico === 'En Reparación')>En Reparación</option>
-                                <option value="Control de Calidad" @selected($reparacion->estado_tecnico === 'Control de Calidad')>Control de Calidad</option>
-                            </select>
-                        </div>
-
-                        <div class="rep-field">
-                            <label class="rep-label">Actividades Realizadas</label>
-                            <textarea name="actividades_realizadas" rows="3" class="rep-textarea">{{ $intervencion?->actividades_realizadas }}</textarea>
-                        </div>
-
-                        <div class="rep-field">
-                            <label class="rep-label">Incidencias / Observaciones</label>
-                            <textarea name="incidencias" rows="2" class="rep-textarea">{{ $intervencion?->incidencias }}</textarea>
-                        </div>
-
-                        <div style="padding: 14px; background: #F8FAFC; border: 1px solid #DEE4EC; border-radius: 10px; display: flex; flex-direction: column; gap: 8px;">
-                            <span class="rep-label">Checklist de Calidad de Servicio Técnico</span>
-                            @foreach ($checklistDefinicion as $k => $lbl)
-                                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; color: #172235;">
-                                    <input type="checkbox" name="checklist[{{ $k }}]" value="1" @checked(! empty($checklistGuardado[$k])) style="accent-color: #2563EB;" />
-                                    <span>{{ $lbl }}</span>
-                                </label>
-                            @endforeach
+                            <label for="txtActividadesRealizadas" class="rep-label">Actividades Realizadas *</label>
+                            <textarea
+                                id="txtActividadesRealizadas"
+                                name="actividades_realizadas"
+                                rows="4"
+                                class="rep-textarea"
+                                placeholder="Detalla paso a paso los trabajos ejecutados, cambios de componentes, pruebas parciales y ajustes realizados..."
+                            >{{ old('actividades_realizadas', $intervencion?->actividades_realizadas) }}</textarea>
+                            <div id="errActividadesAvance" style="display: none; font-size: 12px; color: #B91C1C; font-weight: 600;"></div>
                         </div>
 
                         <div class="rep-field">
-                            <label class="rep-label">Resultado de Control de Calidad</label>
-                            <select name="resultado_calidad" class="rep-input">
-                                <option value="">En evaluación...</option>
-                                <option value="Control Aprobado" @selected($intervencion?->resultado_calidad === 'Control Aprobado')>Control Aprobado</option>
-                                <option value="Requiere Correcciones" @selected($intervencion?->resultado_calidad === 'Requiere Correcciones')>Requiere Correcciones</option>
-                            </select>
-                        </div>
-
-                        <div style="display: flex; justify-content: flex-end;">
-                            <button type="submit" class="rep-btn-secondary">Guardar Avance y Calidad</button>
+                            <label for="txtIncidenciasRep" class="rep-label">Incidencias / Observaciones (opcional)</label>
+                            <textarea
+                                id="txtIncidenciasRep"
+                                name="incidencias"
+                                rows="3"
+                                class="rep-textarea"
+                                placeholder="Registra hallazgos adicionales, notas de limpieza o correcciones realizadas..."
+                            >{{ old('incidencias', $intervencion?->incidencias) }}</textarea>
                         </div>
                     </form>
+
+                    @if ($detallesAprobados->isNotEmpty())
+                        <div style="border-top: 1px solid #EEF2F6; padding-top: 16px; display: flex; flex-direction: column; gap: 10px;">
+                            <div class="rep-card-head">
+                                <span class="rep-label" style="font-size: 13.5px;">Repuestos del presupuesto aprobado</span>
+                                <span style="font-size: 12px; color: #637085; font-weight: 600;">
+                                    {{ $detallesAprobados->count() }} {{ $detallesAprobados->count() === 1 ? 'ítem' : 'ítems' }}
+                                </span>
+                            </div>
+
+                            <div class="table-responsive" style="border: 1px solid #DEE4EC; border-radius: 8px;">
+                                <table class="rep-parts-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Producto / SKU</th>
+                                            <th style="text-align: center;">Cant.</th>
+                                            <th>Estado</th>
+                                            @if ($totalSeriesReq > 0)
+                                                <th>Trazabilidad S/N y Foto WebP</th>
+                                            @endif
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($detallesAprobados as $detRep)
+                                            @php
+                                                $reqSnDet = (bool) $detRep->producto?->requiere_serie;
+                                            @endphp
+                                            <tr>
+                                                <td>
+                                                    <div style="font-weight: 600; color: #172235;">{{ $detRep->producto?->nombre ?? $detRep->sku }}</div>
+                                                    <div class="code-mono" style="font-size: 11px; color: #637085;">{{ $detRep->sku }}</div>
+                                                </td>
+                                                <td style="text-align: center; font-weight: 600;">{{ $detRep->cantidad }}</td>
+                                                <td>
+                                                    <span style="display: inline-flex; padding: 3px 9px; border-radius: 9999px; background: #EFF6FF; color: #1D4ED8; font-size: 11.5px; font-weight: 600;">
+                                                        Reservado
+                                                    </span>
+                                                </td>
+                                                @if ($totalSeriesReq > 0)
+                                                    <td>
+                                                        @if (! $reqSnDet)
+                                                            <span style="font-size: 12px; color: #637085;">No requiere S/N</span>
+                                                        @elseif ($detRep->numero_serie_asignado)
+                                                            <span class="badge badge-success code-mono">✓ S/N: {{ $detRep->numero_serie_asignado }}</span>
+                                                        @else
+                                                            <form method="POST" action="{{ route('taller.reparaciones.repuestos.serie', [$reparacion->codigo_rep, $detRep->id_detalle]) }}" enctype="multipart/form-data" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                                                                @csrf
+                                                                <input type="text" name="numero_serie" list="dl_{{ $detRep->id_detalle }}" class="rep-input code-mono" style="width: 145px; height: 34px; font-size: 12px;" placeholder="S/N..." required />
+                                                                <datalist id="dl_{{ $detRep->id_detalle }}">
+                                                                    @foreach ($seriesPorSku->get($detRep->sku, collect()) as $u)
+                                                                        <option value="{{ $u->numero_serie }}"></option>
+                                                                    @endforeach
+                                                                </datalist>
+                                                                <input type="file" name="foto_etiqueta" accept="image/*" class="rep-input" style="width: 185px; height: 34px; padding-top: 4px; font-size: 11.5px;" required />
+                                                                <button type="submit" class="rep-btn-primary" style="height: 34px; padding: 0 12px; font-size: 12px;">Vincular</button>
+                                                            </form>
+                                                        @endif
+                                                    </td>
+                                                @endif
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- Pie de la tarjeta: 2 botones claros --}}
+                    <div class="rep-stage-footer">
+                        <button
+                            type="button"
+                            class="rep-btn-secondary"
+                            style="background-color: #FFFFFF; border: 1px solid #D1D5DB; color: #172235;"
+                            onclick="enviarAvanceReparacion('guardar')"
+                        >
+                            Guardar avance
+                        </button>
+                        <button
+                            type="button"
+                            class="rep-btn-primary"
+                            onclick="enviarAvanceReparacion('pasar_calidad')"
+                        >
+                            Continuar a Control de Calidad →
+                        </button>
+                    </div>
                 </section>
 
+                {{-- Columna Derecha: Evidencia Fotográfica + Ampliación v2 --}}
                 <div class="rep-col-stack" style="gap: 16px;">
                     <section class="rep-card">
-                        <h2 class="rep-card-title">Subir Evidencia Fotográfica WebP</h2>
-                        <form method="POST" action="{{ route('taller.reparaciones.foto-trabajo', $reparacion->codigo_rep) }}" enctype="multipart/form-data" style="display: flex; gap: 8px; align-items: center;">
+                        <div class="rep-card-head">
+                            <h2 class="rep-card-title">Evidencia Fotográfica del Trabajo (Opcional)</h2>
+                            <span style="font-size: 12px; color: #637085; font-weight: 600;">{{ $evidencias->count() }} {{ $evidencias->count() === 1 ? 'foto' : 'fotos' }}</span>
+                        </div>
+
+                        <form method="POST" action="{{ route('taller.reparaciones.foto-trabajo', $reparacion->codigo_rep) }}" enctype="multipart/form-data" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                             @csrf
-                            <input type="file" name="foto_trabajo" accept="image/*" class="rep-input" style="flex: 1; padding-top: 7px;" required />
-                            <button type="submit" class="rep-btn-secondary" style="height: 40px;">Subir</button>
+                            <input type="file" name="foto_trabajo" accept="image/*" class="rep-input" style="flex: 1; min-width: 180px; padding-top: 7px;" required />
+                            <button type="submit" class="rep-btn-secondary" style="height: 40px;">Subir WebP</button>
                         </form>
+                        <div style="font-size: 11.5px; color: #637085; margin-top: -6px;">
+                            Compresión automática a WebP (&lt; 500 KB).
+                        </div>
+
+                        @if ($evidencias->isNotEmpty())
+                            <div class="rep-photo-gallery">
+                                @foreach ($evidencias as $ev)
+                                    <a href="{{ asset('storage/' . $ev->ruta_archivo_webp) }}" target="_blank" rel="noopener" class="rep-photo-tile">
+                                        <img src="{{ asset('storage/' . $ev->ruta_archivo_webp) }}" alt="{{ $ev->tipo_foto }}" />
+                                        <span>{{ $ev->tipo_foto }} · {{ $ev->peso_kb }} KB</span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        @else
+                            <div style="font-size: 12.5px; color: #637085; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 8px; padding: 14px; text-align: center;">
+                                Aún no se han adjuntado fotografías de la intervención.
+                            </div>
+                        @endif
                     </section>
 
                     @if (! $reparacion->es_sin_cargo && ! $tienePresupuestoPendiente)
@@ -1237,20 +1885,220 @@
                             </button>
                         </section>
                     @endif
+                </div>
+            </div>
+        @endif
 
-                    <section class="rep-card">
-                        <h2 class="rep-card-title">Finalizar Reparación</h2>
-                        <form method="POST" action="{{ route('taller.reparaciones.finalizar', $reparacion->codigo_rep) }}" style="display: flex; flex-direction: column; gap: 12px;">
-                            @csrf
-                            <textarea name="observaciones_cierre" rows="3" class="rep-textarea" placeholder="Nota técnica final para el cliente y mostrador..."></textarea>
+        {{-- ================================================================= --}}
+        {{-- ESTADO: CONTROL DE CALIDAD (ETAPA 4)                              --}}
+        {{-- ================================================================= --}}
+        @if ($esMiOrden && $reparacion->estado_tecnico === 'Control de Calidad')
+            @php
+                $totalChecksQa = count($checklistDefinicion);
+                $checkedInicialQa = collect(array_keys($checklistDefinicion))
+                    ->filter(fn ($k) => ! empty(old('checklist.' . $k, $checklistGuardado[$k] ?? false)))
+                    ->count();
+            @endphp
+
+            <div class="rep-stage-grid">
+                {{-- Columna Izquierda: 2. Verificación de Control de Calidad --}}
+                <section class="rep-card">
+                    <div class="rep-card-head">
+                        <div>
+                            <h2 class="rep-card-title">2. Verificación de Control de Calidad</h2>
+                            <p class="rep-subtitle">Marca las 4 pruebas obligatorias para aprobar calidad y liberar el equipo a entrega.</p>
+                        </div>
+                        <span
+                            id="qaCounterBadge"
+                            style="padding: 5px 12px; border-radius: 9999px; font-size: 12px; font-weight: 700; {{ $checkedInicialQa >= $totalChecksQa ? 'background: #EAF8F0; color: #157448;' : 'background: #FFF8EB; color: #96651D;' }}"
+                        >
+                            {{ $checkedInicialQa }} de {{ $totalChecksQa }} pruebas verificadas
+                        </span>
+                    </div>
+
+                    {{-- Resumen compacto #F8FAFC de actividades realizadas + enlace volver a editar --}}
+                    <div style="background: #F8FAFC; border: 1px solid #DEE4EC; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                            <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: #637085; text-transform: uppercase;">
+                                Actividades realizadas registradas
+                            </span>
+                            <form method="POST" action="{{ route('taller.reparaciones.avance', $reparacion->codigo_rep) }}" style="margin: 0;">
+                                @csrf
+                                @method('PUT')
+                                <input type="hidden" name="estado_tecnico" value="En Reparación" />
+                                <button
+                                    type="submit"
+                                    style="border: none; background: none; padding: 0; color: #2563EB; font-family: var(--font-sans); font-size: 12px; font-weight: 600; cursor: pointer;"
+                                >
+                                    Editar o volver atrás
+                                </button>
+                            </form>
+                        </div>
+                        <div style="font-size: 13px; color: #172235;">
+                            <x-texto-estructurado :texto="$intervencion?->actividades_realizadas" vacio="Sin detalle de actividades registrado." />
+                        </div>
+                        @if ($intervencion?->incidencias)
+                            <div style="font-size: 12.5px; color: #475569; border-top: 1px solid #E5E9EF; padding-top: 8px; display: flex; flex-direction: column; gap: 4px;">
+                                <strong style="color: #0F172A;">Observaciones / Incidencias:</strong>
+                                <x-texto-estructurado :texto="$intervencion->incidencias" />
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Alerta inline si faltan S/N en repuestos serializados --}}
+                    @if (! $seriesCompletas)
+                        <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+                            <div style="font-size: 13px; font-weight: 700; color: #92400E;">
+                                Faltan números de serie por vincular ({{ $totalSeriesOk }}/{{ $totalSeriesReq }} completos) antes de finalizar
+                            </div>
+                            @foreach ($repuestosReqSerie as $detRep)
+                                @if (! $detRep->numero_serie_asignado)
+                                    <form method="POST" action="{{ route('taller.reparaciones.repuestos.serie', [$reparacion->codigo_rep, $detRep->id_detalle]) }}" enctype="multipart/form-data" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                                        @csrf
+                                        <span class="code-mono" style="font-size: 12px; font-weight: 700; color: #172235;">{{ $detRep->sku }} — {{ $detRep->producto?->nombre }}</span>
+                                        <input type="text" name="numero_serie" list="dl_qa_{{ $detRep->id_detalle }}" class="rep-input code-mono" style="width: 155px; height: 34px; font-size: 12px;" placeholder="S/N..." required />
+                                        <datalist id="dl_qa_{{ $detRep->id_detalle }}">
+                                            @foreach ($seriesPorSku->get($detRep->sku, collect()) as $u)
+                                                <option value="{{ $u->numero_serie }}"></option>
+                                            @endforeach
+                                        </datalist>
+                                        <input type="file" name="foto_etiqueta" accept="image/*" class="rep-input" style="width: 195px; height: 34px; padding-top: 4px; font-size: 11.5px;" required />
+                                        <button type="submit" class="rep-btn-primary" style="height: 34px; padding: 0 12px; font-size: 12px;">Vincular S/N</button>
+                                    </form>
+                                @endif
+                            @endforeach
+                        </div>
+                    @endif
+
+                    {{-- Formulario principal de Control de Calidad y Finalización --}}
+                    <form
+                        id="formControlCalidadFinalizar"
+                        method="POST"
+                        action="{{ route('taller.reparaciones.finalizar', $reparacion->codigo_rep) }}"
+                        data-series-completas="{{ $seriesCompletas ? '1' : '0' }}"
+                        style="display: flex; flex-direction: column; gap: 16px;"
+                    >
+                        @csrf
+
+                        <div style="display: flex; flex-direction: column; gap: 9px;">
+                            <span class="rep-label">Checklist de Calidad Obligatorio *</span>
+                            @foreach ($checklistDefinicion as $k => $lbl)
+                                @php
+                                    $estaMarcado = ! empty(old('checklist.' . $k, $checklistGuardado[$k] ?? false));
+                                @endphp
+                                <label class="rep-qa-check-row {{ $estaMarcado ? 'checked' : '' }}">
+                                    <input
+                                        type="checkbox"
+                                        name="checklist[{{ $k }}]"
+                                        value="1"
+                                        class="js-qa-check"
+                                        @checked($estaMarcado)
+                                    />
+                                    <span style="font-size: 13.5px; color: #172235; line-height: 1.4; font-weight: 500;">{{ $lbl }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+
+                        <div class="rep-field">
+                            <label for="txtNotaFinalCliente" class="rep-label">Nota técnica final para el cliente y mostrador (opcional)</label>
+                            <textarea
+                                id="txtNotaFinalCliente"
+                                name="observaciones_cierre"
+                                rows="3"
+                                class="rep-textarea"
+                                placeholder="Recomendaciones de uso, garantía de mano de obra o notas técnicas para entrega..."
+                            >{{ old('observaciones_cierre', $intervencion?->observaciones_cierre) }}</textarea>
+                        </div>
+
+                        {{-- Pie de la tarjeta: 2 botones de decisión claros sin dropdown --}}
+                        <div class="rep-stage-footer">
                             <button
+                                type="button"
+                                class="rep-btn-soft-danger"
+                                onclick="abrirModalRequiereCorrecciones()"
+                            >
+                                ← Requiere correcciones
+                            </button>
+
+                            <button
+                                id="btnAprobarYFinalizarQa"
                                 type="submit"
                                 class="rep-btn-primary"
-                                @disabled($intervencion?->resultado_calidad !== 'Control Aprobado')
-                                style="{{ $intervencion?->resultado_calidad !== 'Control Aprobado' ? 'opacity: 0.5; cursor: not-allowed;' : '' }}"
+                                @disabled($checkedInicialQa < $totalChecksQa || ! $seriesCompletas)
+                                style="{{ ($checkedInicialQa < $totalChecksQa || ! $seriesCompletas) ? 'opacity: 0.45; cursor: not-allowed;' : '' }}"
                             >
-                                Marcar «Lista para Entrega»
+                                ✓ Aprobar Calidad y Marcar «Lista para Entrega»
                             </button>
+                        </div>
+                    </form>
+                </section>
+
+                {{-- Columna Derecha: Resumen del Presupuesto Aprobado + Galería de Evidencias --}}
+                <div class="rep-col-stack" style="gap: 16px;">
+                    <section class="rep-card">
+                        <div class="rep-card-head">
+                            <h2 class="rep-card-title">Resumen del Presupuesto Aprobado</h2>
+                            <span style="padding: 4px 10px; border-radius: 9999px; font-size: 11.5px; font-weight: 600; {{ in_array($estadoFinResultante, ['Pagada', 'Sin Cargo'], true) ? 'background: #EAF8F0; color: #157448;' : 'background: #FFF8EB; color: #96651D;' }}">
+                                {{ $estadoFinResultante }}
+                            </span>
+                        </div>
+
+                        @if ($reparacion->es_sin_cargo)
+                            <div style="background: #EAF8F0; border: 1px solid #BDE3CD; border-radius: 9px; padding: 12px 14px; color: #157448; font-size: 12.5px; font-weight: 600;">
+                                Servicio Técnico Sin Cargo (Bs. 0,00). Al aprobar calidad quedará habilitado directamente para entrega.
+                            </div>
+                        @else
+                            <div style="display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: #475569;">
+                                <div style="display: flex; justify-content: space-between; gap: 10px;">
+                                    <span>Mano de obra técnica</span>
+                                    <strong class="code-mono" style="color: #172235;">Bs. {{ number_format($totalManoObraAprob, 2, ',', '.') }}</strong>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; gap: 10px;">
+                                    <span>Repuestos aprobados</span>
+                                    <strong class="code-mono" style="color: #172235;">Bs. {{ number_format($totalRepuestosAprob, 2, ',', '.') }}</strong>
+                                </div>
+                                <div style="height: 1px; background: #EEF2F6; margin: 2px 0;"></div>
+                                <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px;">
+                                    <span style="font-weight: 700; color: #172235;">Total Aprobado</span>
+                                    <span class="code-mono" style="font-size: 20px; font-weight: 700; color: #2563EB;">
+                                        Bs. {{ number_format($totalAprobadoBs, 2, ',', '.') }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            @if ($saldoPendienteBs > 0.01)
+                                <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 11px 13px; color: #92400E; font-size: 12px; line-height: 1.45;">
+                                    Al finalizar, se remitirá <strong>Bs. {{ number_format($saldoPendienteBs, 2, ',', '.') }}</strong> a Caja para su cobro antes de la entrega física.
+                                </div>
+                            @endif
+                        @endif
+                    </section>
+
+                    <section class="rep-card">
+                        <div class="rep-card-head">
+                            <h2 class="rep-card-title">Evidencias Fotográficas</h2>
+                            <span style="font-size: 12px; color: #637085; font-weight: 600;">{{ $evidencias->count() }} {{ $evidencias->count() === 1 ? 'foto' : 'fotos' }}</span>
+                        </div>
+
+                        @if ($evidencias->isNotEmpty())
+                            <div class="rep-photo-gallery">
+                                @foreach ($evidencias as $ev)
+                                    <a href="{{ asset('storage/' . $ev->ruta_archivo_webp) }}" target="_blank" rel="noopener" class="rep-photo-tile">
+                                        <img src="{{ asset('storage/' . $ev->ruta_archivo_webp) }}" alt="{{ $ev->tipo_foto }}" />
+                                        <span>{{ $ev->tipo_foto }} · {{ $ev->peso_kb }} KB</span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        @else
+                            <div style="font-size: 12.5px; color: #637085; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 8px; padding: 14px; text-align: center;">
+                                Sin fotografías cargadas en esta orden.
+                            </div>
+                        @endif
+
+                        <form method="POST" action="{{ route('taller.reparaciones.foto-trabajo', $reparacion->codigo_rep) }}" enctype="multipart/form-data" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                            @csrf
+                            <input type="file" name="foto_trabajo" accept="image/*" class="rep-input" style="flex: 1; min-width: 170px; padding-top: 7px;" required />
+                            <button type="submit" class="rep-btn-secondary" style="height: 40px;">Subir</button>
                         </form>
                     </section>
                 </div>
@@ -1258,11 +2106,44 @@
         @endif
 
         {{-- ================================================================= --}}
+        {{-- ESTADO: FINALIZADA (LISTA PARA ENTREGA / DEVOLUCIÓN / RMA)        --}}
+        {{-- ================================================================= --}}
+        @if (in_array($reparacion->estado_tecnico, ['Lista para Entrega', 'Preparada para Devolución', 'Derivada a RMA'], true))
+            <section class="rep-card" style="border-color: #BDE3CD; background: #FAFDFB;">
+                <div class="rep-card-head">
+                    <div>
+                        <h2 class="rep-card-title" style="color: #157448;">✓ Proceso Técnico Finalizado ({{ $reparacion->estado_tecnico }})</h2>
+                        <p class="rep-subtitle" style="color: #166534;">
+                            Estado financiero: <strong>{{ $reparacion->estado_financiero }}</strong> · Estado de entrega: <strong>{{ $reparacion->estado_entrega }}</strong>
+                        </p>
+                    </div>
+                    <a href="{{ route('taller.dashboard') }}" class="rep-btn-secondary">← Volver al tablero</a>
+                </div>
+
+                @if ($intervencion?->actividades_realizadas)
+                    <div style="background: #FFFFFF; border: 1px solid #DEE4EC; border-radius: 8px; padding: 13px 15px; font-size: 13px; color: #334155;">
+                        <strong style="display: block; margin-bottom: 6px; color: #172235;">Actividades realizadas:</strong>
+                        <x-texto-estructurado :texto="$intervencion->actividades_realizadas" />
+                    </div>
+                @endif
+
+                @if ($intervencion?->observaciones_cierre)
+                    <div style="background: #FFFFFF; border: 1px solid #DEE4EC; border-radius: 8px; padding: 13px 15px; font-size: 13px; color: #334155;">
+                        <strong style="display: block; margin-bottom: 6px; color: #172235;">Nota técnica final:</strong>
+                        <x-texto-estructurado :texto="$intervencion->observaciones_cierre" />
+                    </div>
+                @endif
+            </section>
+        @endif
+
+        {{-- ================================================================= --}}
         {{-- HISTORIAL DE VERSIONES Y AUTORIZACIONES AUT                       --}}
         {{-- ================================================================= --}}
         @if ($reparacion->presupuestos->isNotEmpty() || $autorizacionesConsumo->isNotEmpty())
             <section class="rep-card">
-                <h2 class="rep-card-title">Historial de Presupuestos y Solicitudes de Consumo Interno</h2>
+                <h2 class="rep-card-title">
+                    {{ $autorizacionesConsumo->isNotEmpty() ? 'Historial de Presupuestos y Solicitudes de Consumo Interno' : 'Historial de Presupuestos' }}
+                </h2>
                 <div class="table-responsive" style="border: 1px solid #DEE4EC; border-radius: 8px;">
                     <table class="rep-parts-table">
                         <thead>
@@ -1287,7 +2168,7 @@
                                             {{ $p->estado }}
                                         </span>
                                     </td>
-                                    <td>{{ $p->observacion_cliente ?? '—' }}</td>
+                                    <td><x-texto-estructurado :texto="$p->observacion_cliente" :compacto="true" /></td>
                                 </tr>
                             @endforeach
                             @foreach ($autorizacionesConsumo as $aut)
@@ -1296,7 +2177,7 @@
                                     <td colspan="2">Consumo interno: {{ $aut->cantidad }}x {{ $aut->sku }}</td>
                                     <td>Sin Cargo</td>
                                     <td><span class="badge badge-info">{{ $aut->estado }}</span></td>
-                                    <td>{{ $aut->justificacion_solicitud }}</td>
+                                    <td><x-texto-estructurado :texto="$aut->justificacion_solicitud" :compacto="true" /></td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -1304,8 +2185,58 @@
                 </div>
             </section>
         @endif
-        @endif
     </div>
+
+    {{-- MODAL COMPACTO: REQUIERE CORRECCIONES (DEVOLVER A EN REPARACIÓN) --}}
+    @if ($esMiOrden && $reparacion->estado_tecnico === 'Control de Calidad')
+        <div id="modalRequiereCorrecciones" class="modal-backdrop" onclick="if (event.target === this) cerrarModalRequiereCorrecciones()">
+            <div style="width: 100%; max-width: 460px; background: #FFFFFF; border: 1px solid #DEE4EC; border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; gap: 16px;">
+                <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+                    <div>
+                        <h2 style="font-size: 18px; font-weight: 700; color: #172235; margin: 0;">Devolver a En Reparación</h2>
+                        <p style="font-size: 12.5px; color: #637085; margin: 4px 0 0 0;">
+                            Registra qué prueba falló o qué corrección debe realizarse en <strong class="code-mono">{{ $reparacion->codigo_rep }}</strong>.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        class="modal-close"
+                        onclick="cerrarModalRequiereCorrecciones()"
+                        aria-label="Cerrar"
+                    >×</button>
+                </div>
+
+                <form method="POST" action="{{ route('taller.reparaciones.devolver-reparacion', $reparacion->codigo_rep) }}" style="display: flex; flex-direction: column; gap: 14px;">
+                    @csrf
+                    <div class="rep-field">
+                        <label for="txtMotivoCorreccionQa" class="rep-label">Motivo de la corrección *</label>
+                        <textarea
+                            id="txtMotivoCorreccionQa"
+                            name="motivo_correccion"
+                            rows="3"
+                            class="rep-textarea"
+                            placeholder="Ej. Temperatura en carga supera los 85 °C, revisar pasta térmica y fijación del disipador..."
+                            required
+                            minlength="5"
+                        >{{ old('motivo_correccion') }}</textarea>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" class="rep-btn-secondary" onclick="cerrarModalRequiereCorrecciones()">
+                            Cancelar
+                        </button>
+                        <button
+                            type="submit"
+                            class="rep-btn-primary"
+                            style="background-color: #DC2626;"
+                        >
+                            Devolver a En Reparación
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     {{-- MODAL RÁPIDO: AGREGAR REPUESTO EN PASO 2 --}}
     <div id="modalAgregarRepuestoP2" class="modal-backdrop" onclick="if (event.target === this) this.classList.remove('open')">
@@ -1868,6 +2799,63 @@
             renderRepuestosP2();
         }
 
+        function mostrarErrorDiagnostico(mensaje) {
+            const ta = document.getElementById('diagHallazgo');
+            const err = document.getElementById('diagHallazgoError');
+            if (ta) {
+                ta.style.borderColor = '#EF4444';
+                ta.style.boxShadow = '0 0 0 2px rgba(239, 68, 68, 0.2)';
+                ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                ta.focus();
+            }
+            if (err) {
+                err.textContent = mensaje;
+                err.style.display = 'block';
+            }
+        }
+
+        function limpiarErrorDiagnostico() {
+            const ta = document.getElementById('diagHallazgo');
+            const err = document.getElementById('diagHallazgoError');
+            if (ta) {
+                ta.style.borderColor = '';
+                ta.style.boxShadow = '';
+            }
+            if (err) {
+                err.textContent = '';
+                err.style.display = 'none';
+            }
+        }
+
+        ['diagHallazgo', 'diagSintomas', 'diagPruebas'].forEach(function (id) {
+            document.getElementById(id)?.addEventListener('input', limpiarErrorDiagnostico);
+        });
+
+        let textoDiagRmaPendiente = '';
+        window.abrirModalDerivarRma = function (textoDiag) {
+            textoDiagRmaPendiente = textoDiag;
+            document.getElementById('modalConfirmarDerivarRma')?.classList.add('open');
+        };
+        window.cerrarModalDerivarRma = function () {
+            document.getElementById('modalConfirmarDerivarRma')?.classList.remove('open');
+        };
+        window.confirmarDerivacionRmaModal = function () {
+            const btn = document.getElementById('btnConfirmarDerivarRma');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Derivando...';
+            }
+            document.getElementById('rmaDiagHidden').value = textoDiagRmaPendiente;
+            try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+            document.getElementById('formEscalarRmaDirecto').submit();
+        };
+
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') {
+                window.cerrarModalDerivarRma();
+            }
+        });
+
         window.irAPaso = function (paso) {
             if (!CFG.enFlujoDiagnostico) return;
             const v1 = document.getElementById('vistaPasoDiagnostico');
@@ -1882,10 +2870,10 @@
             if (paso === 'presupuesto') {
                 const textoDiag = construirTextoDiagnostico();
                 if (textoDiag.length < 8) {
-                    alert('Completa el diagnóstico encontrado (mínimo 8 caracteres) antes de generar el presupuesto.');
-                    document.getElementById('diagHallazgo')?.focus();
+                    mostrarErrorDiagnostico('Completa el diagnóstico encontrado (mínimo 8 caracteres) antes de generar el presupuesto.');
                     return;
                 }
+                limpiarErrorDiagnostico();
                 document.getElementById('p2ResumenDiagnostico').textContent =
                     textoDiag + '\nConclusión: ' + etiquetaConclusion(obtenerConclusion());
 
@@ -1904,7 +2892,7 @@
                 v1.style.display = 'flex';
                 title.textContent = 'Diagnóstico de Servicio Técnico';
                 badge.style.display = 'none';
-                sub.textContent = 'Evalúa el equipo recibido, adjunta evidencia inicial y define el siguiente paso técnico.';
+                sub.textContent = 'Evalúa el equipo recibido y define el siguiente paso técnico.';
                 bTab.style.display = 'inline-flex';
                 bDiag.style.display = 'none';
                 if (bcCur) bcCur.textContent = 'Diagnóstico de Servicio Técnico';
@@ -1924,14 +2912,11 @@
 
             if (conc === 'rma') {
                 if (textoDiag.length < 10) {
-                    alert('Detalla el informe técnico de falla de fábrica (mínimo 10 caracteres) para derivar a Garantía RMA.');
-                    document.getElementById('diagHallazgo')?.focus();
+                    mostrarErrorDiagnostico('Detalla el informe técnico de falla de fábrica (mínimo 10 caracteres) para derivar a Garantía RMA.');
                     return;
                 }
-                if (!confirm('¿Confirmas derivar esta orden a Garantía RMA como Sin Cargo?')) return;
-                document.getElementById('rmaDiagHidden').value = textoDiag;
-                try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
-                document.getElementById('formEscalarRmaDirecto').submit();
+                limpiarErrorDiagnostico();
+                window.abrirModalDerivarRma(textoDiag);
                 return;
             }
 
@@ -2044,14 +3029,6 @@
 
         document.getElementById('buscadorRepuestosModal')?.addEventListener('input', function () {
             pintarListaModalRepuestos(this.value);
-        });
-
-        /* Auto-subir fotos WebP preservando borrador */
-        document.getElementById('inputFotosDiag')?.addEventListener('change', function () {
-            if (this.files && this.files.length > 0) {
-                window.guardarBorradorLocal();
-                document.getElementById('formSubirFotosDiag').submit();
-            }
         });
 
         function abrirModalConsumoInterno(diagnosticoCompleto) {
@@ -2210,6 +3187,130 @@
             row.appendChild(del);
             cont.appendChild(row);
         };
+
+        /* Acciones etapa En Reparación (Guardar avance vs Continuar a Control de Calidad) */
+        window.enviarAvanceReparacion = function (modo) {
+            const form = document.getElementById('formAvanceReparacion');
+            const spoof = document.getElementById('avanceMethodSpoof');
+            const txtAct = document.getElementById('txtActividadesRealizadas');
+            const errAct = document.getElementById('errActividadesAvance');
+            if (!form) return;
+
+            if (errAct) {
+                errAct.style.display = 'none';
+                errAct.textContent = '';
+            }
+
+            if (modo === 'pasar_calidad') {
+                if (txtAct && txtAct.value.trim().length < 3) {
+                    if (errAct) {
+                        errAct.textContent = 'Describe las actividades técnicas realizadas antes de continuar a Control de Calidad.';
+                        errAct.style.display = 'block';
+                    }
+                    txtAct.focus();
+                    return;
+                }
+                form.action = form.dataset.urlPasar;
+                if (spoof) spoof.disabled = true;
+            } else {
+                form.action = form.dataset.urlGuardar;
+                if (spoof) {
+                    spoof.value = 'PUT';
+                    spoof.disabled = false;
+                }
+            }
+
+            form.submit();
+        };
+
+        /* Acciones etapa Control de Calidad: contador en vivo X de 4 + modal correcciones */
+        function actualizarChecklistCalidad() {
+            const formQa = document.getElementById('formControlCalidadFinalizar');
+            if (!formQa) return;
+
+            const checks = Array.from(formQa.querySelectorAll('.js-qa-check'));
+            const total = checks.length;
+            let marcados = 0;
+
+            checks.forEach(function (chk) {
+                const row = chk.closest('.rep-qa-check-row');
+                if (row) row.classList.toggle('checked', chk.checked);
+                if (chk.checked) marcados++;
+            });
+
+            const badge = document.getElementById('qaCounterBadge');
+            if (badge) {
+                badge.textContent = marcados + ' de ' + total + ' pruebas verificadas';
+                const todoOk = marcados >= total;
+                badge.style.backgroundColor = todoOk ? '#EAF8F0' : '#FFF8EB';
+                badge.style.color = todoOk ? '#157448' : '#96651D';
+            }
+
+            const btnFin = document.getElementById('btnAprobarYFinalizarQa');
+            if (btnFin) {
+                const seriesOk = formQa.dataset.seriesCompletas === '1';
+                const habilitado = marcados >= total && seriesOk;
+                btnFin.disabled = !habilitado;
+                btnFin.style.opacity = habilitado ? '1' : '0.45';
+                btnFin.style.cursor = habilitado ? 'pointer' : 'not-allowed';
+            }
+        }
+
+        document.querySelectorAll('.js-qa-check').forEach(function (chk) {
+            chk.addEventListener('change', actualizarChecklistCalidad);
+        });
+        actualizarChecklistCalidad();
+
+        window.abrirModalRequiereCorrecciones = function () {
+            const modal = document.getElementById('modalRequiereCorrecciones');
+            if (modal) {
+                modal.classList.add('open');
+                setTimeout(function () {
+                    document.getElementById('txtMotivoCorreccionQa')?.focus();
+                }, 60);
+            }
+        };
+
+        window.cerrarModalRequiereCorrecciones = function () {
+            document.getElementById('modalRequiereCorrecciones')?.classList.remove('open');
+        };
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                window.cerrarModalRequiereCorrecciones();
+            }
+        });
+
+        /* Flujo directo de Devolución sin Reparación cuando el presupuesto fue rechazado */
+        const chkDevRech = document.getElementById('chkConfirmarDevolucionRechazo');
+        const lblDevRech = document.getElementById('lblConfirmarDevolucionRechazo');
+        const btnDevRech = document.getElementById('btnPrepararDevolucionRechazo');
+        const formDevRech = document.getElementById('formDevolucionRechazo');
+
+        if (chkDevRech && btnDevRech) {
+            const actualizarEstadoDevolucionRechazo = function () {
+                const ok = chkDevRech.checked;
+                btnDevRech.disabled = !ok;
+                if (lblDevRech) lblDevRech.classList.toggle('checked', ok);
+            };
+            chkDevRech.addEventListener('change', actualizarEstadoDevolucionRechazo);
+            actualizarEstadoDevolucionRechazo();
+        }
+
+        if (formDevRech) {
+            formDevRech.addEventListener('submit', function () {
+                const nota = (document.getElementById('devRechNotaMostrador')?.value || '').trim();
+                const obsHidden = document.getElementById('devRechObsHidden');
+                const base = 'Equipo rearmado y verificado completo con los accesorios recibidos. Devolución sin reparación por rechazo de presupuesto.';
+                if (obsHidden) {
+                    obsHidden.value = nota ? (base + '\nNota para mostrador: ' + nota) : base;
+                }
+                if (btnDevRech) {
+                    btnDevRech.disabled = true;
+                    btnDevRech.textContent = 'Registrando devolución...';
+                }
+            });
+        }
 
         if (CFG.enFlujoDiagnostico) {
             restaurarBorradorLocal();

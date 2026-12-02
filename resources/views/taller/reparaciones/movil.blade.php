@@ -366,9 +366,9 @@
                 </span>
             </div>
 
-            <div style="font-size: 12px; color: #667384; line-height: 1.45;">
+            <div style="font-size: 12px; color: #667384; display: flex; flex-direction: column; gap: 3px;">
                 <strong style="color: #17212F;">Alcance:</strong>
-                {{ \Illuminate\Support\Str::limit($reparacion->diagnostico ?: $reparacion->falla_reportada, 140) }}
+                <x-texto-estructurado :texto="\Illuminate\Support\Str::limit($reparacion->diagnostico ?: $reparacion->falla_reportada, 180)" :compacto="true" />
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -615,13 +615,40 @@
 <script>
     const RM_CFG = {!! $rmCfgJson !!};
 
+    function mostrarErrorInlineRepMovil(el, mensaje, contenedorAfter) {
+        if (!el) return;
+        el.style.borderColor = '#EF4444';
+        el.style.boxShadow = '0 0 0 2px rgba(239, 68, 68, 0.2)';
+        const errId = 'err_rm_' + (el.id || 'campo');
+        let errEl = document.getElementById(errId);
+        if (!errEl) {
+            errEl = document.createElement('p');
+            errEl.id = errId;
+            errEl.style.cssText = 'margin: 4px 0 0 0; font-size: 12px; font-weight: 600; color: #DC2626;';
+            (contenedorAfter || el).insertAdjacentElement('afterend', errEl);
+        }
+        errEl.textContent = mensaje;
+        errEl.style.display = 'block';
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+
+        if (!el.dataset.errBound) {
+            el.dataset.errBound = '1';
+            el.addEventListener('input', function () {
+                el.style.borderColor = '';
+                el.style.boxShadow = '';
+                const e = document.getElementById(errId);
+                if (e) e.style.display = 'none';
+            });
+        }
+    }
+
     function enviarSerieRepMovil(formId, inputId, fileEl) {
         if (!fileEl.files || fileEl.files.length === 0) return;
         const snEl = document.getElementById(inputId);
         if (!snEl || !snEl.value.trim()) {
-            alert('Primero escanea o ingresa el Número de Serie (S/N) del repuesto.');
+            mostrarErrorInlineRepMovil(snEl, 'Primero escanea o ingresa el Número de Serie (S/N) del repuesto.', snEl?.closest('.rm-sn-row') || snEl);
             fileEl.value = '';
-            if (snEl) snEl.focus();
             return;
         }
         document.getElementById(formId).submit();
@@ -669,8 +696,7 @@
             if (marcadas.length > 0) {
                 txtAct.value = marcadas.join('. ') + '.';
             } else {
-                alert('Describe las actividades realizadas antes de guardar.');
-                txtAct.focus();
+                mostrarErrorInlineRepMovil(txtAct, 'Describe las actividades realizadas antes de guardar.', txtAct);
                 return;
             }
         }

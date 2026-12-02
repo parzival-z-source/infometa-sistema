@@ -631,11 +631,11 @@
                                     <span style="color: #B45309;">·</span>
                                     <span class="code-mono" style="font-weight: 600; color: #111827;">{{ $aut->documento_origen }}</span>
                                 </div>
-                                <div style="font-size: 12.5px; color: #78350F; margin-top: 3px;">
-                                    {{ $aut->justificacion_solicitud }}
-                                    @if ($aut->justificacion_decision)
-                                        <span style="color: #92400E;"> — Resolución: {{ $aut->justificacion_decision }}</span>
-                                    @endif
+                                <div style="color: #78350F; margin-top: 4px;">
+                                    <x-texto-estructurado
+                                        :texto="$aut->justificacion_solicitud . ($aut->justificacion_decision ? \"\nResolución: \" . $aut->justificacion_decision : '')"
+                                        :compacto="true"
+                                    />
                                 </div>
                             </div>
                             <button
@@ -1043,7 +1043,7 @@
 
             <div class="tk-modal-footer">
                 <button type="button" class="reem-btn-cancel" onclick="cerrarModalesCobro()">Cerrar</button>
-                <a id="tkBtnImprimir" href="#" target="_blank" rel="noopener" class="tk-btn-print">
+                <a id="tkBtnImprimir" href="#" class="tk-btn-print">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polyline points="6 9 6 2 18 2 18 9"></polyline>
                         <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
@@ -1123,8 +1123,6 @@
                     </button>
                     <a
                         href="{{ route('caja.comprobantes.show', ['cobro' => $pagoReg['id_cobro'], 'auto_print' => 1]) }}"
-                        target="_blank"
-                        rel="noopener"
                         style="height: 52px; border-radius: 12px; background: #1E3A5F; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"
                     >
                         Imprimir Ticket

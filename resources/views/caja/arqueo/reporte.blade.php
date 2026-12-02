@@ -5,11 +5,52 @@
 @section('breadcrumb-current', 'Sesión #' . $sesion->id_sesion)
 
 @section('content')
+    @php
+        $prevUrl = url()->previous();
+        $currentUrl = url()->current();
+        $volverUrl = ($prevUrl && strtok($prevUrl, '?') !== strtok($currentUrl, '?') && str_starts_with($prevUrl, url('/')))
+            ? $prevUrl
+            : route('caja.arqueo');
+    @endphp
+
     <style>
         @media print {
-            .sidebar, .topbar, .no-print, .banner-success { display: none !important; }
-            .content-area { padding: 0 !important; }
-            .card { border: none !important; box-shadow: none !important; }
+            @page {
+                margin: 14mm;
+            }
+            html, body {
+                background: #FFFFFF !important;
+                color: #111827 !important;
+            }
+            .sidebar,
+            .sidebar-overlay,
+            .topbar,
+            .breadcrumbs,
+            .no-print,
+            .content-area > .banner-success,
+            .content-area > .banner-warning,
+            .content-area > .banner-danger,
+            .content-area > .banner-info {
+                display: none !important;
+            }
+            .app-shell,
+            .main-wrapper {
+                display: block !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                min-height: auto !important;
+                background: #FFFFFF !important;
+            }
+            .content-area {
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
+            }
+            .card {
+                border: none !important;
+                box-shadow: none !important;
+            }
         }
     </style>
 
@@ -20,8 +61,8 @@
             <p class="page-subtitle">Cajero: {{ $sesion->cajero?->nombre_completo }} · Estado: {{ $sesion->estado }}</p>
         </div>
         <div class="header-actions">
-            <a href="{{ route('caja.arqueo') }}" class="btn btn-secondary">← Volver</a>
-            <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Acta de Cierre</button>
+            <a href="{{ $volverUrl }}" class="btn btn-secondary">← Volver</a>
+            <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Cierre</button>
         </div>
     </div>
 
@@ -57,8 +98,9 @@
             </div>
 
             @if ($sesion->justificacion_descuadre)
-                <div class="banner-warning">
-                    <strong>Justificación de Descuadre Declarada:</strong> {{ $sesion->justificacion_descuadre }}
+                <div class="banner-warning" style="display: flex; flex-direction: column; gap: 4px;">
+                    <strong>Justificación de Descuadre Declarada:</strong>
+                    <x-texto-estructurado :texto="$sesion->justificacion_descuadre" />
                 </div>
             @endif
 

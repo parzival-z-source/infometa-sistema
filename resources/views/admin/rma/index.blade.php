@@ -9,10 +9,23 @@
         use Illuminate\Support\Str;
 
         $hayFiltrosRma = ($termino ?? '') !== '' || ($estadoFiltro ?? '') !== '';
+        $ordenesRecientesLista = $ordenesRecientes->map(fn ($o) => [
+            'codigo_ord' => $o->codigo_ord,
+            'fecha' => $o->fecha_hora?->format('d/m/Y') ?? '',
+            'tipo_orden' => $o->tipo_orden ?? '',
+            'estado_entrega' => $o->estado_entrega ?? '',
+            'cliente' => $o->cliente?->nombre_razon_social ?? '',
+        ])->values()->all();
+
         $rmaConfig = [
             'baseUrl' => url('/admin/rma'),
+            'buscarSerieUrl' => route('admin.rma.buscar-serie'),
             'reabrirRegistro' => $errors->any() && old('_modal') === 'registrar_rma',
             'origenPrevio' => old('origen_producto', 'cliente'),
+            'repPrevio' => old('codigo_rep_origen', ''),
+            'ordenesPorCliente' => $ordenesPorCliente,
+            'ordenesRecientes' => $ordenesRecientesLista,
+            'tabInicial' => $tabActivo,
         ];
     @endphp
 
@@ -79,51 +92,63 @@
         /* 2 Tarjetas KPI */
         .rma-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 400px));
-            gap: 20px;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
         }
 
         .rma-kpi-card {
-            min-height: 140px;
             background-color: #FFFFFF;
-            border: 1px solid #E4E7EC;
-            border-radius: 10px;
-            padding: 24px;
+            border: 1px solid #E5E9EF;
+            border-radius: 12px;
+            padding: 18px 20px;
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
-            gap: 16px;
+            align-items: center;
+            gap: 14px;
         }
 
         .rma-kpi-copy {
             display: flex;
             flex-direction: column;
             gap: 4px;
+            min-width: 0;
+            flex: 1;
         }
 
         .rma-kpi-title {
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 600;
-            color: #202938;
+            color: #172333;
+            line-height: 1.3;
         }
 
         .rma-kpi-sub {
-            font-size: 12px;
-            color: #687384;
+            font-size: 11.5px;
+            font-weight: 400;
+            color: #697586;
+            line-height: 1.35;
+        }
+
+        .rma-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
         }
 
         .rma-kpi-num {
-            margin-top: 10px;
-            font-size: 40px;
+            font-size: 32px;
             font-weight: 700;
-            color: #202938;
-            line-height: 1.05;
+            color: #172333;
+            line-height: 1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
             letter-spacing: -0.02em;
         }
 
         .rma-kpi-icon {
-            width: 44px;
-            height: 44px;
+            width: 42px;
+            height: 42px;
             border-radius: 10px;
             display: flex;
             align-items: center;
@@ -141,47 +166,209 @@
             color: #79530B;
         }
 
-        /* Bandeja compacta de escalados desde Taller */
-        .rma-esc-card {
-            background-color: #FFFDF5;
-            border: 1px solid #FDE68A;
-            border-radius: 10px;
-            padding: 14px 18px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
+        .rma-kpi-icon.blue {
+            background-color: #EFF6FF;
+            color: #2563EB;
         }
 
-        .rma-esc-head {
+        .rma-kpi-card.clickable {
+            cursor: pointer;
+            transition: border-color 0.15s ease, transform 0.15s ease;
+        }
+
+        .rma-kpi-card.clickable:hover {
+            border-color: #BFDBFE;
+            transform: translateY(-1px);
+        }
+
+        /* Pestañas principales (Expedientes RMA / Pendientes desde Taller) */
+        .rma-tabs-bar {
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            gap: 10px;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            border-bottom: 1px solid #E4E7EC;
+            padding-bottom: 2px;
+        }
+
+        .rma-tabs-list {
+            display: flex;
+            align-items: center;
+            gap: 6px;
             flex-wrap: wrap;
         }
 
-        .rma-esc-title {
-            font-size: 13px;
+        .rma-tab-btn {
+            height: 40px;
+            padding: 0 16px;
+            border: 1px solid transparent;
+            border-bottom: 2px solid transparent;
+            border-radius: 8px 8px 0 0;
+            background: transparent;
+            color: #687384;
+            font-family: inherit;
+            font-size: 13.5px;
             font-weight: 600;
-            color: #92400E;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
         }
 
-        .rma-esc-list {
+        .rma-tab-btn:hover {
+            color: #172333;
+            background-color: #F8FAFC;
+        }
+
+        .rma-tab-btn.active {
+            color: #2264E5;
+            background-color: #FFFFFF;
+            border-color: #E4E7EC;
+            border-bottom-color: #2264E5;
+        }
+
+        .rma-tab-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 22px;
+            height: 20px;
+            padding: 0 7px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 700;
+            background-color: #F1F5F9;
+            color: #475569;
+        }
+
+        .rma-tab-btn.active .rma-tab-count {
+            background-color: #EFF6FF;
+            color: #1D4ED8;
+        }
+
+        .rma-tab-count.alert {
+            background-color: #FEF2F2;
+            color: #DC2626;
+        }
+
+        .rma-subfilter-pills {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .rma-subfilter-pill {
+            height: 32px;
+            padding: 0 12px;
+            border-radius: 9999px;
+            border: 1px solid #D0D5DD;
+            background-color: #FFFFFF;
+            color: #475467;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .rma-subfilter-pill.active {
+            background-color: #EFF6FF;
+            border-color: #2563EB;
+            color: #1D4ED8;
+        }
+
+        /* Estilos adicionales para Modal Modo A / Modo B */
+        .rma-rep-banner {
+            background-color: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            border-radius: 10px;
+            padding: 12px 14px;
             display: flex;
             flex-direction: column;
+            gap: 5px;
+        }
+
+        .rma-rep-banner-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .rma-rep-banner-badge {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 700;
+            color: #1D4ED8;
+        }
+
+        .rma-rep-banner-diag {
+            font-size: 12px;
+            color: #1E3A8A;
+            line-height: 1.45;
+        }
+
+        .rma-sn-row {
+            display: flex;
+            align-items: center;
             gap: 8px;
         }
 
-        .rma-esc-item {
-            background-color: #FFFFFF;
-            border: 1px solid #FDE68A;
+        .rma-btn-lookup {
+            height: 40px;
+            padding: 0 13px;
             border-radius: 8px;
-            padding: 10px 14px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            flex-wrap: wrap;
+            border: 1px solid #D0D5DD;
+            background-color: #F8FAFC;
+            color: #172333;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .rma-btn-lookup:hover {
+            background-color: #EFF6FF;
+            border-color: #93C5FD;
+            color: #1D4ED8;
+        }
+
+        .rma-field-hint {
+            font-size: 11.5px;
+            color: #687384;
+            line-height: 1.35;
+        }
+
+        .rma-field-hint.ok {
+            color: #157448;
+            font-weight: 500;
+        }
+
+        .rma-field-hint.warn {
+            color: #B45309;
+            font-weight: 500;
+        }
+
+        .rma-readonly-box {
+            background-color: #F8FAFC;
+            border: 1px solid #E4E7EC;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 12.5px;
+            color: #344054;
+            line-height: 1.5;
+            white-space: pre-line;
+        }
+
+        .rma-origin-box.locked {
+            background-color: #F8FAFC;
+            opacity: 0.9;
         }
 
         /* Tarjeta de Tabla */
@@ -898,20 +1085,22 @@
             <p class="rma-subtitle">Controla los productos con fallas y el seguimiento de sus garantías.</p>
         </header>
 
-        <!-- Fila de 2 Tarjetas KPI -->
+        <!-- Fila de 3 Tarjetas KPI -->
         <section class="rma-kpi-grid" aria-label="Indicadores de cuarentena y garantías">
             <article class="rma-kpi-card">
                 <div class="rma-kpi-copy">
                     <span class="rma-kpi-title">En Cuarentena</span>
                     <span class="rma-kpi-sub">Separados del inventario disponible</span>
-                    <span class="rma-kpi-num">{{ $countCuarentena }}</span>
                 </div>
-                <div class="rma-kpi-icon red" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                        <line x1="12" y1="8" x2="12" y2="12"></line>
-                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                    </svg>
+                <div class="rma-kpi-right">
+                    <span class="rma-kpi-num">{{ $countCuarentena }}</span>
+                    <div class="rma-kpi-icon red" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                    </div>
                 </div>
             </article>
 
@@ -919,56 +1108,73 @@
                 <div class="rma-kpi-copy">
                     <span class="rma-kpi-title">En Gestión con Proveedor</span>
                     <span class="rma-kpi-sub">En espera de evaluación o reemplazo</span>
-                    <span class="rma-kpi-num">{{ $countProveedor }}</span>
                 </div>
-                <div class="rma-kpi-icon amber" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="1" y="3" width="15" height="13" rx="1"></rect>
-                        <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
-                        <circle cx="5.5" cy="18.5" r="2.5"></circle>
-                        <circle cx="18.5" cy="18.5" r="2.5"></circle>
-                    </svg>
+                <div class="rma-kpi-right">
+                    <span class="rma-kpi-num">{{ $countProveedor }}</span>
+                    <div class="rma-kpi-icon amber" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="1" y="3" width="15" height="13" rx="1"></rect>
+                            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+                            <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                            <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                        </svg>
+                    </div>
+                </div>
+            </article>
+
+            <article class="rma-kpi-card clickable" onclick="cambiarTabPrincipalRma('taller')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')cambiarTabPrincipalRma('taller')">
+                <div class="rma-kpi-copy">
+                    <span class="rma-kpi-title">Pendientes desde Taller</span>
+                    <span class="rma-kpi-sub">
+                        {{ $countPendientesTaller > 0 ? 'Equipos derivados por registrar en RMA' : 'Sin derivaciones pendientes de registro' }}
+                    </span>
+                </div>
+                <div class="rma-kpi-right">
+                    <span class="rma-kpi-num" style="color: {{ $countPendientesTaller > 0 ? '#1D4ED8' : '#172333' }};">{{ $countPendientesTaller }}</span>
+                    <div class="rma-kpi-icon blue" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                        </svg>
+                    </div>
                 </div>
             </article>
         </section>
 
-        <!-- Reparaciones escaladas desde Taller (si existen) -->
-        @if ($repEscaladas->isNotEmpty())
-            <section class="rma-esc-card">
-                <div class="rma-esc-head">
-                    <span class="rma-esc-title">Equipos derivados desde Taller pendientes de registro RMA ({{ $repEscaladas->count() }})</span>
-                </div>
-                <div class="rma-esc-list">
-                    @foreach ($repEscaladas as $rep)
-                        @php
-                            $repPayload = [
-                                'codigo_rep' => $rep->codigo_rep,
-                                'id_cliente' => $rep->id_cliente,
-                                'falla' => trim(($rep->equipo_descripcion ? $rep->equipo_descripcion . ' — ' : '') . ($rep->falla_reportada ?? '')),
-                            ];
-                        @endphp
-                        <div class="rma-esc-item">
-                            <div>
-                                <strong style="font-size: 12.5px; color: #202938;">{{ $rep->codigo_rep }} · {{ $rep->cliente?->nombre_razon_social ?? 'Cliente' }}</strong>
-                                <div style="font-size: 11.5px; color: #687384;">{{ Str::limit((string) ($rep->diagnostico ?: $rep->falla_reportada), 90) }}</div>
-                            </div>
-                            <button
-                                type="button"
-                                class="rma-btn-primary"
-                                style="height: 32px; font-size: 12px;"
-                                data-payload="{{ json_encode($repPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
-                                onclick="precargarRmaDesdeRep(JSON.parse(this.dataset.payload))"
-                            >
-                                Registrar RMA
-                            </button>
-                        </div>
-                    @endforeach
-                </div>
-            </section>
-        @endif
+        <!-- Selector de Pestañas -->
+        <nav class="rma-tabs-bar" aria-label="Vistas de Garantías y RMA">
+            <div class="rma-tabs-list" role="tablist">
+                <button
+                    type="button"
+                    id="tabBtnExpedientes"
+                    role="tab"
+                    aria-selected="{{ $tabActivo === 'expedientes' ? 'true' : 'false' }}"
+                    class="rma-tab-btn {{ $tabActivo === 'expedientes' ? 'active' : '' }}"
+                    onclick="cambiarTabPrincipalRma('expedientes')"
+                >
+                    <span>Expedientes RMA</span>
+                    <span class="rma-tab-count">{{ $totalRma }}</span>
+                </button>
 
-        <!-- Tarjeta de Tabla: Registro de fallas -->
-        <section class="rma-card">
+                <button
+                    type="button"
+                    id="tabBtnTaller"
+                    role="tab"
+                    aria-selected="{{ $tabActivo === 'taller' ? 'true' : 'false' }}"
+                    class="rma-tab-btn {{ $tabActivo === 'taller' ? 'active' : '' }}"
+                    onclick="cambiarTabPrincipalRma('taller')"
+                >
+                    <span>Pendientes desde Taller</span>
+                    @if ($countPendientesTaller > 0)
+                        <span class="rma-tab-count alert">{{ $countPendientesTaller }}</span>
+                    @else
+                        <span class="rma-tab-count">{{ $derivacionesTaller->count() }}</span>
+                    @endif
+                </button>
+            </div>
+        </nav>
+
+        <!-- PESTAÑA 1: Expedientes RMA -->
+        <section id="panelTabExpedientes" class="rma-card" style="display: {{ $tabActivo === 'expedientes' ? 'block' : 'none' }};">
             <div class="rma-card-header">
                 <div class="rma-card-top">
                     <div>
@@ -1107,7 +1313,7 @@
                                 </td>
                                 <td>
                                     <div class="rma-falla" title="{{ $rma->descripcion_falla }}">
-                                        {{ Str::limit((string) $rma->descripcion_falla, 75) }}
+                                        <x-texto-estructurado :texto="Str::limit((string) $rma->descripcion_falla, 140)" :compacto="true" />
                                     </div>
                                 </td>
                                 <td>
@@ -1201,6 +1407,128 @@
                 </span>
             </div>
         </section>
+
+        <!-- PESTAÑA 2: Derivaciones de Taller (Pendientes de RMA e Historial) -->
+        <section id="panelTabTaller" class="rma-card" style="display: {{ $tabActivo === 'taller' ? 'block' : 'none' }};">
+            <div class="rma-card-header">
+                <div class="rma-card-top">
+                    <div>
+                        <h2 class="rma-card-title">Derivaciones de Taller (Pendientes de RMA)</h2>
+                        <p class="rma-card-sub">
+                            {{ $countPendientesTaller }} {{ $countPendientesTaller === 1 ? 'equipo pendiente' : 'equipos pendientes' }} de abrir expediente RMA · {{ $countRegistradasTaller }} ya {{ $countRegistradasTaller === 1 ? 'registrado' : 'registrados' }}
+                        </p>
+                    </div>
+                    <div class="rma-subfilter-pills" role="group" aria-label="Filtrar derivaciones de Taller">
+                        <button type="button" class="rma-subfilter-pill {{ $filtroTaller === 'todas' ? 'active' : '' }}" data-taller-filter="todas" onclick="filtrarDerivacionesTaller('todas')">
+                            Todas ({{ $derivacionesTaller->count() }})
+                        </button>
+                        <button type="button" class="rma-subfilter-pill {{ $filtroTaller === 'pendientes' ? 'active' : '' }}" data-taller-filter="pendientes" onclick="filtrarDerivacionesTaller('pendientes')">
+                            Pendientes ({{ $countPendientesTaller }})
+                        </button>
+                        <button type="button" class="rma-subfilter-pill {{ $filtroTaller === 'registradas' ? 'active' : '' }}" data-taller-filter="registradas" onclick="filtrarDerivacionesTaller('registradas')">
+                            Ya registradas ({{ $countRegistradasTaller }})
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="rma-table-wrap">
+                <table class="rma-table">
+                    <thead>
+                        <tr>
+                            <th>Fecha / Nro. REP</th>
+                            <th>Cliente</th>
+                            <th>Equipo y S/N</th>
+                            <th>Diagnóstico Técnico</th>
+                            <th>Estado de Registro</th>
+                            <th style="text-align: center;">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyDerivacionesTaller">
+                        @forelse ($derivacionesTaller as $deriv)
+                            <tr data-deriv-estado="{{ $deriv['pendiente'] ? 'pendientes' : 'registradas' }}">
+                                <td>
+                                    <span class="rma-date-main">{{ $deriv['fecha_corta'] }}</span>
+                                    <span class="rma-code-sub" style="font-weight: 700; color: #172333;">{{ $deriv['codigo_rep'] }}</span>
+                                </td>
+                                <td>
+                                    <span class="rma-client-main">{{ $deriv['cliente_nombre'] }}</span>
+                                    @if ($deriv['cliente_ci'] !== '')
+                                        <span class="rma-code-sub">CI/NIT: {{ $deriv['cliente_ci'] }}</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="rma-prod-name">{{ $deriv['equipo_descripcion'] ?: 'Equipo derivado' }}</div>
+                                    <span class="rma-prod-spec">
+                                        @if ($deriv['numero_serie'] !== '')
+                                            S/N: <strong class="code-mono">{{ $deriv['numero_serie'] }}</strong>
+                                        @else
+                                            Sin S/N detectado
+                                        @endif
+                                        @if ($deriv['sku'] !== '')
+                                            · {{ $deriv['sku'] }}
+                                        @endif
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="rma-falla" title="{{ $deriv['diagnostico'] ?: $deriv['falla_reportada'] }}">
+                                        <x-texto-estructurado :texto="Str::limit($deriv['diagnostico'] !== '' ? $deriv['diagnostico'] : $deriv['falla_reportada'], 160)" :compacto="true" />
+                                    </div>
+                                    <span class="rma-code-sub">Técnico: {{ $deriv['tecnico_nombre'] }}</span>
+                                </td>
+                                <td>
+                                    @if ($deriv['pendiente'])
+                                        <span class="rma-status-box proveedor">Pendiente de RMA</span>
+                                    @else
+                                        <a href="{{ $deriv['rma_url'] }}" class="rma-status-box resuelto" style="text-decoration: none;">
+                                            {{ $deriv['rma_codigo'] }}
+                                        </a>
+                                    @endif
+                                </td>
+                                <td style="text-align: center; white-space: nowrap;">
+                                    @if ($deriv['pendiente'])
+                                        <button
+                                            type="button"
+                                            class="rma-btn-primary"
+                                            style="height: 34px; padding: 0 13px; font-size: 12px;"
+                                            data-payload="{{ json_encode($deriv, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                            onclick="precargarRmaDesdeRep(JSON.parse(this.dataset.payload))"
+                                        >
+                                            Registrar RMA
+                                        </button>
+                                    @else
+                                        <a
+                                            href="{{ $deriv['rma_url'] }}"
+                                            class="rma-btn-export"
+                                            style="height: 34px; padding: 0 13px; font-size: 12px;"
+                                        >
+                                            Ver RMA →
+                                        </a>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" style="text-align: center; padding: 36px 20px; color: #687384; font-size: 13px;">
+                                    No existen equipos derivados desde Taller a Garantía RMA todavía.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="rma-bottom-note">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#687384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                </svg>
+                <span>
+                    Al registrar el expediente RMA desde una derivación, el equipo pasa a cuarentena con trazabilidad automática hacia la orden de origen y proveedor.
+                </span>
+            </div>
+        </section>
     </div>
 
     <!-- MODAL 1: Registrar Producto en Cuarentena -->
@@ -1216,18 +1544,31 @@
                 <button type="button" class="rma-close-btn" onclick="cerrarModalRegistrarRma()" aria-label="Cerrar ventana">×</button>
             </div>
 
-            <form method="POST" action="{{ route('admin.rma.store') }}" enctype="multipart/form-data">
+            <form id="formRegistrarRma" method="POST" action="{{ route('admin.rma.store') }}" enctype="multipart/form-data">
                 @csrf
                 <input type="hidden" name="_modal" value="registrar_rma" />
                 <input type="hidden" id="rma_codigo_rep_hidden" name="codigo_rep_origen" value="{{ old('codigo_rep_origen') }}" />
+                <input type="hidden" id="rma_origen_hidden" name="origen_producto" value="cliente" disabled />
+                <input type="hidden" id="rma_cliente_hidden" name="id_cliente" value="{{ old('id_cliente') }}" disabled />
+                <input type="hidden" id="rma_evaluacion_hidden" name="evaluacion_tecnica" value="{{ old('evaluacion_tecnica') }}" />
 
                 <div class="rma-reg-body">
+                    <!-- Banner informativo compacto (solo Modo A: Derivado desde Taller) -->
+                    <div id="rmaRepBanner" class="rma-rep-banner" style="display: none;">
+                        <div class="rma-rep-banner-head">
+                            <span id="rmaRepBannerBadge" class="rma-rep-banner-badge">Derivado desde Taller</span>
+                            <span id="rmaRepBannerTecnico" style="font-size: 11.5px; color: #3B82F6; font-weight: 600;"></span>
+                        </div>
+                        <div id="rmaRepBannerDiag" class="rma-rep-banner-diag"></div>
+                    </div>
+
                     <!-- Origen del Producto -->
                     <div class="rma-field">
                         <span class="rma-label">Origen del Producto</span>
-                        <div class="rma-origin-box">
+                        <div id="rmaOriginBox" class="rma-origin-box">
                             <label class="rma-radio-row">
                                 <input
+                                    id="rmaRadioCliente"
                                     type="radio"
                                     name="origen_producto"
                                     value="cliente"
@@ -1238,6 +1579,7 @@
                             </label>
                             <label class="rma-radio-row">
                                 <input
+                                    id="rmaRadioStock"
                                     type="radio"
                                     name="origen_producto"
                                     value="stock_propio"
@@ -1247,6 +1589,30 @@
                                 <span>Stock Propio (Almacén InfoMeta)</span>
                             </label>
                         </div>
+                        <span id="rmaOrigenLockHint" class="rma-field-hint" style="display: none;">
+                            Bloqueado automáticamente por derivación desde Servicio Técnico.
+                        </span>
+                    </div>
+
+                    <!-- Nro. de Serie (con búsqueda automática en unidad_serializada) -->
+                    <div class="rma-field">
+                        <label for="rma_sn" class="rma-label">Nro. de Serie (S/N) (si aplica)</label>
+                        <div class="rma-sn-row">
+                            <input
+                                id="rma_sn"
+                                type="text"
+                                name="numero_serie"
+                                value="{{ old('numero_serie') }}"
+                                class="rma-input"
+                                style="font-family: var(--font-mono);"
+                                placeholder="Ej. LG24M26A0187"
+                                maxlength="100"
+                            />
+                            <button type="button" id="btnBuscarSerieRma" class="rma-btn-lookup" onclick="buscarSerieEnCatalogo()">
+                                Buscar S/N
+                            </button>
+                        </div>
+                        <span id="rmaSnLookupMsg" class="rma-field-hint" style="display: none;"></span>
                     </div>
 
                     <!-- Buscar Producto -->
@@ -1264,28 +1630,13 @@
                         </select>
                     </div>
 
-                    <!-- Nro. de Serie -->
-                    <div class="rma-field">
-                        <label for="rma_sn" class="rma-label">Nro. de Serie (S/N) (si aplica)</label>
-                        <input
-                            id="rma_sn"
-                            type="text"
-                            name="numero_serie"
-                            value="{{ old('numero_serie') }}"
-                            class="rma-input"
-                            style="font-family: var(--font-mono);"
-                            placeholder="Ej. LG24M26A0187"
-                            maxlength="100"
-                        />
-                    </div>
-
                     <!-- Cliente Origen y Orden Original -->
                     <div id="grupoClienteOrdenRma" class="rma-grid-2">
                         <div class="rma-field">
                             <label for="rma_cliente" class="rma-label">
                                 Cliente Origen <span class="rma-req">*</span>
                             </label>
-                            <select id="rma_cliente" name="id_cliente" class="rma-select">
+                            <select id="rma_cliente" name="id_cliente" class="rma-select" onchange="actualizarOrdenesClienteRma(this.value)">
                                 <option value="">Selecciona cliente...</option>
                                 @foreach ($clientes as $cli)
                                     <option value="{{ $cli->id_cliente }}" @selected((string) old('id_cliente') === (string) $cli->id_cliente)>
@@ -1307,14 +1658,28 @@
                                 list="listaOrdenesRma"
                                 class="rma-input"
                                 style="font-family: var(--font-mono);"
-                                placeholder="Ej. ORD-000952"
+                                placeholder="Selecciona o escribe ORD..."
+                                autocomplete="off"
                             />
                             <datalist id="listaOrdenesRma">
                                 @foreach ($ordenesRecientes as $ord)
-                                    <option value="{{ $ord->codigo_ord }}">{{ $ord->cliente?->nombre_razon_social }}</option>
+                                    <option value="{{ $ord->codigo_ord }}">{{ $ord->cliente?->nombre_razon_social }} · {{ $ord->fecha_hora?->format('d/m/Y') }}</option>
                                 @endforeach
                             </datalist>
                         </div>
+                    </div>
+
+                    <!-- Proveedor de origen -->
+                    <div class="rma-field">
+                        <label for="rma_proveedor" class="rma-label">Proveedor de origen</label>
+                        <select id="rma_proveedor" name="id_proveedor" class="rma-select">
+                            <option value="">Detección automática según ingreso / última compra...</option>
+                            @foreach ($proveedores as $prov)
+                                <option value="{{ $prov->id_proveedor }}" @selected((string) old('id_proveedor') === (string) $prov->id_proveedor)>
+                                    {{ $prov->razon_social }}
+                                </option>
+                            @endforeach
+                        </select>
                     </div>
 
                     <!-- Estado físico y accesorios recibidos -->
@@ -1345,6 +1710,12 @@
                         >{{ old('descripcion_falla') }}</textarea>
                     </div>
 
+                    <!-- Dictamen Técnico del Taller (solo lectura, visible en Modo A) -->
+                    <div id="bloqueDictamenTaller" class="rma-field" style="display: none;">
+                        <span class="rma-label">Dictamen Técnico del Taller</span>
+                        <div id="rmaDictamenReadonly" class="rma-readonly-box"></div>
+                    </div>
+
                     <!-- Botón adjuntar evidencias -->
                     <div class="rma-field">
                         <label for="rma_evidencias" class="rma-upload-btn">
@@ -1366,9 +1737,9 @@
                         <span id="rmaArchivosSeleccionados" class="rma-files-hint"></span>
                     </div>
 
-                    <!-- Checkbox verificación taller -->
-                    <label class="rma-check-row">
-                        <input type="checkbox" name="solicitar_verificacion_taller" value="1" @checked(old('solicitar_verificacion_taller')) />
+                    <!-- Checkbox verificación taller (visible solo en Modo B) -->
+                    <label id="wrapCheckTaller" class="rma-check-row">
+                        <input id="rma_chk_taller" type="checkbox" name="solicitar_verificacion_taller" value="1" @checked(old('solicitar_verificacion_taller')) />
                         <span>Solicitar verificación técnica al Taller</span>
                     </label>
 
@@ -1570,20 +1941,110 @@
         const modalMng = document.getElementById('modalGestionRma');
 
         const grupoClienteOrden = document.getElementById('grupoClienteOrdenRma');
+        const selSku = document.getElementById('rma_sku');
+        const inpSn = document.getElementById('rma_sn');
         const selCliente = document.getElementById('rma_cliente');
+        const inpClienteHidden = document.getElementById('rma_cliente_hidden');
         const inpOrd = document.getElementById('rma_ord');
+        const dlOrdenes = document.getElementById('listaOrdenesRma');
+        const selProveedor = document.getElementById('rma_proveedor');
+        const inpEstadoFisico = document.getElementById('rma_estado_fisico');
         const inpRepHidden = document.getElementById('rma_codigo_rep_hidden');
+        const inpOrigenHidden = document.getElementById('rma_origen_hidden');
+        const inpEvalHidden = document.getElementById('rma_evaluacion_hidden');
+        const radioCliente = document.getElementById('rmaRadioCliente');
+        const radioStock = document.getElementById('rmaRadioStock');
+        const originBox = document.getElementById('rmaOriginBox');
+        const origenLockHint = document.getElementById('rmaOrigenLockHint');
+        const repBanner = document.getElementById('rmaRepBanner');
+        const repBannerBadge = document.getElementById('rmaRepBannerBadge');
+        const repBannerTecnico = document.getElementById('rmaRepBannerTecnico');
+        const repBannerDiag = document.getElementById('rmaRepBannerDiag');
+        const bloqueDictamen = document.getElementById('bloqueDictamenTaller');
+        const dictamenReadonly = document.getElementById('rmaDictamenReadonly');
+        const wrapCheckTaller = document.getElementById('wrapCheckTaller');
+        const chkTaller = document.getElementById('rma_chk_taller');
+        const snLookupMsg = document.getElementById('rmaSnLookupMsg');
         const txtFalla = document.getElementById('rma_falla');
+        const inpEvidencias = document.getElementById('rma_evidencias');
         const filesHint = document.getElementById('rmaArchivosSeleccionados');
 
+        let modoDerivacionRep = false;
+
+        // Pestañas principales: Expedientes RMA / Pendientes desde Taller
+        window.cambiarTabPrincipalRma = function (tab) {
+            const esTaller = tab === 'taller';
+            const btnExp = document.getElementById('tabBtnExpedientes');
+            const btnTal = document.getElementById('tabBtnTaller');
+            const panExp = document.getElementById('panelTabExpedientes');
+            const panTal = document.getElementById('panelTabTaller');
+
+            if (btnExp) {
+                btnExp.classList.toggle('active', !esTaller);
+                btnExp.setAttribute('aria-selected', esTaller ? 'false' : 'true');
+            }
+            if (btnTal) {
+                btnTal.classList.toggle('active', esTaller);
+                btnTal.setAttribute('aria-selected', esTaller ? 'true' : 'false');
+            }
+            if (panExp) panExp.style.display = esTaller ? 'none' : 'block';
+            if (panTal) panTal.style.display = esTaller ? 'block' : 'none';
+        };
+
+        window.filtrarDerivacionesTaller = function (filtro) {
+            document.querySelectorAll('[data-taller-filter]').forEach(function (btn) {
+                btn.classList.toggle('active', btn.dataset.tallerFilter === filtro);
+            });
+            document.querySelectorAll('#tbodyDerivacionesTaller tr[data-deriv-estado]').forEach(function (tr) {
+                const est = tr.dataset.derivEstado;
+                tr.style.display = (filtro === 'todas' || est === filtro) ? '' : 'none';
+            });
+        };
+
+        function poblarDatalistOrdenes(lista) {
+            if (!dlOrdenes) return;
+            dlOrdenes.innerHTML = '';
+            const items = Array.isArray(lista) && lista.length > 0 ? lista : (config.ordenesRecientes || []);
+            items.forEach(function (o) {
+                const opt = document.createElement('option');
+                opt.value = o.codigo_ord;
+                const partes = [o.cliente, o.tipo_orden, o.fecha].filter(Boolean);
+                opt.label = partes.join(' · ');
+                opt.textContent = partes.join(' · ');
+                dlOrdenes.appendChild(opt);
+            });
+        }
+
+        window.actualizarOrdenesClienteRma = function (idCliente) {
+            const key = String(idCliente || '');
+            const lista = (config.ordenesPorCliente && config.ordenesPorCliente[key]) ? config.ordenesPorCliente[key] : [];
+            poblarDatalistOrdenes(lista);
+        };
+
+        function mostrarMensajeSn(texto, tipo) {
+            if (!snLookupMsg) return;
+            if (!texto) {
+                snLookupMsg.style.display = 'none';
+                snLookupMsg.textContent = '';
+                snLookupMsg.className = 'rma-field-hint';
+                return;
+            }
+            snLookupMsg.textContent = texto;
+            snLookupMsg.className = 'rma-field-hint' + (tipo ? (' ' + tipo) : '');
+            snLookupMsg.style.display = 'block';
+        }
+
         window.actualizarOrigenModalRma = function () {
-            const seleccionado = document.querySelector('input[name="origen_producto"]:checked')?.value || 'cliente';
+            const seleccionado = modoDerivacionRep
+                ? 'cliente'
+                : (document.querySelector('input[name="origen_producto"]:checked')?.value || 'cliente');
             const esCliente = seleccionado === 'cliente';
             grupoClienteOrden.style.display = esCliente ? 'grid' : 'none';
-            selCliente.required = esCliente;
+            selCliente.required = esCliente && !modoDerivacionRep;
             if (!esCliente) {
                 selCliente.value = '';
                 inpOrd.value = '';
+                poblarDatalistOrdenes([]);
             }
         };
 
@@ -1596,8 +2057,48 @@
             filesHint.textContent = files.length + (files.length === 1 ? ' archivo seleccionado: ' : ' archivos seleccionados: ') + nombres.join(', ');
         };
 
-        window.abrirModalRegistrarRma = function () {
+        function resetearModalModoManual() {
+            modoDerivacionRep = false;
+            inpRepHidden.value = '';
+            inpEvalHidden.value = '';
+            if (repBanner) repBanner.style.display = 'none';
+            if (bloqueDictamen) bloqueDictamen.style.display = 'none';
+            if (origenLockHint) origenLockHint.style.display = 'none';
+            if (originBox) originBox.classList.remove('locked');
+
+            if (radioCliente) {
+                radioCliente.disabled = false;
+                radioCliente.checked = true;
+            }
+            if (radioStock) radioStock.disabled = false;
+            if (inpOrigenHidden) inpOrigenHidden.disabled = true;
+
+            selCliente.disabled = false;
+            if (inpClienteHidden) {
+                inpClienteHidden.disabled = true;
+                inpClienteHidden.value = '';
+            }
+
+            selSku.value = '';
+            inpSn.value = '';
+            selCliente.value = '';
+            inpOrd.value = '';
+            selProveedor.value = '';
+            inpEstadoFisico.value = '';
+            txtFalla.value = '';
+            if (inpEvidencias) inpEvidencias.value = '';
+            filesHint.textContent = '';
+            mostrarMensajeSn('', '');
+
+            if (wrapCheckTaller) wrapCheckTaller.style.display = 'flex';
+            if (chkTaller) chkTaller.checked = false;
+
+            poblarDatalistOrdenes([]);
             actualizarOrigenModalRma();
+        }
+
+        window.abrirModalRegistrarRma = function () {
+            resetearModalModoManual();
             modalReg.classList.add('open');
         };
 
@@ -1605,15 +2106,170 @@
             modalReg.classList.remove('open');
         };
 
+        function pintarTextoEstructuradoDom(el, texto) {
+            if (!el) return;
+            el.innerHTML = '';
+            const raw = String(texto || '').trim();
+            if (!raw) return;
+
+            const etiquetasRe = /(?:Evaluaci[óo]n\s+t[ée]cnica(?:\s*\([^)\n]{1,80}\))?|S[íi]ntomas\s+observados|Pruebas\s+realizadas|Diagn[óo]stico\s+y\s+recomendaci[óo]n|Diagn[óo]stico\s+t[ée]cnico|Diagn[óo]stico|Conclusi[óo]n|Trabajo\s+propuesto|Tiempo\s+estimado|Condiciones|Falla\s+reportada|Falla|Descripci[óo]n\s+de\s+la\s+falla|Descripci[óo]n|Estado\s+f[íi]sico\s+y\s+accesorios|Estado\s+f[íi]sico\s+inicial|Estado\s+f[íi]sico|Accesorios\s+recibidos|Accesorios|Actividades\s+realizadas|Trabajo\s+realizado|Programas\s+instalados|Incidencias|Observaciones\s+de\s+cierre|Observaci[óo]n\s+del\s+cliente|Observaciones|Observaci[óo]n|Nota\s+para\s+mostrador|Nota\s+t[ée]cnica|Motivo|Justificaci[óo]n|Decisi[óo]n\s+Admin|Resoluci[óo]n|Dictamen)/i;
+            let norm = raw.replace(/\r\n?/g, '\n');
+            norm = norm.replace(new RegExp('\\s*\\|\\s*(?=' + etiquetasRe.source + '\\s*:)', 'gi'), '\n');
+            norm = norm.replace(new RegExp('([^\\n])[ \\t]+(?=' + etiquetasRe.source + '\\s*:)', 'gi'), '$1\n');
+
+            const cont = document.createElement('div');
+            cont.style.cssText = 'display: flex; flex-direction: column; gap: 4px; line-height: 1.45;';
+
+            norm.split('\n').forEach(function (l) {
+                const linea = l.trim();
+                if (!linea) return;
+                const row = document.createElement('div');
+                const m = linea.match(/^([^:\n]{2,60}):\s*(.*)$/);
+                if (m && !/^https?$/i.test(m[1].trim()) && !/^\d{1,2}$/.test(m[1].trim())) {
+                    const st = document.createElement('strong');
+                    st.style.cssText = 'font-weight: 600; color: #0F172A;';
+                    st.textContent = m[1].trim() + ':';
+                    row.appendChild(st);
+                    if (m[2].trim() !== '') {
+                        row.appendChild(document.createTextNode(' ' + m[2].trim()));
+                    }
+                } else {
+                    row.textContent = linea;
+                }
+                cont.appendChild(row);
+            });
+            el.appendChild(cont);
+        }
+
+        // Modo A: Abierto desde una REP derivada de Taller
         window.precargarRmaDesdeRep = function (rep) {
-            const radioCliente = document.querySelector('input[name="origen_producto"][value="cliente"]');
-            if (radioCliente) radioCliente.checked = true;
-            actualizarOrigenModalRma();
+            resetearModalModoManual();
+            modoDerivacionRep = true;
+
             inpRepHidden.value = rep.codigo_rep || '';
-            if (rep.id_cliente) selCliente.value = String(rep.id_cliente);
-            if (rep.falla) txtFalla.value = rep.falla;
+            if (radioCliente) {
+                radioCliente.checked = true;
+                radioCliente.disabled = true;
+            }
+            if (radioStock) radioStock.disabled = true;
+            if (inpOrigenHidden) {
+                inpOrigenHidden.value = 'cliente';
+                inpOrigenHidden.disabled = false;
+            }
+            if (originBox) originBox.classList.add('locked');
+            if (origenLockHint) origenLockHint.style.display = 'block';
+
+            // Banner superior con resumen de REP y diagnóstico
+            if (repBanner) {
+                repBannerBadge.textContent = 'Derivado desde Taller · ' + (rep.codigo_rep || '');
+                repBannerTecnico.textContent = rep.tecnico_nombre ? ('Técnico: ' + rep.tecnico_nombre) : '';
+                pintarTextoEstructuradoDom(
+                    repBannerDiag,
+                    rep.diagnostico || 'Equipo derivado desde Servicio Técnico para gestión de garantía.'
+                );
+                repBanner.style.display = 'flex';
+            }
+
+            // Bloquear Cliente Origen a la REP
+            if (rep.id_cliente) {
+                selCliente.value = String(rep.id_cliente);
+                selCliente.disabled = true;
+                if (inpClienteHidden) {
+                    inpClienteHidden.value = String(rep.id_cliente);
+                    inpClienteHidden.disabled = false;
+                }
+                poblarDatalistOrdenes(rep.ordenes_cliente || []);
+            }
+
+            // Precargar SKU, S/N, ORD, Proveedor, Accesorios y Falla limpia
+            if (rep.numero_serie) inpSn.value = rep.numero_serie;
+            if (rep.sku) selSku.value = rep.sku;
+            if (rep.codigo_ord_origen) inpOrd.value = rep.codigo_ord_origen;
+            if (rep.id_proveedor) selProveedor.value = String(rep.id_proveedor);
+            if (rep.accesorios_recibidos) inpEstadoFisico.value = rep.accesorios_recibidos;
+            if (rep.falla_reportada) txtFalla.value = rep.falla_reportada;
+
+            // Dictamen técnico del Taller en solo lectura
+            if (rep.diagnostico) {
+                inpEvalHidden.value = rep.diagnostico;
+                if (dictamenReadonly) pintarTextoEstructuradoDom(dictamenReadonly, rep.diagnostico);
+                if (bloqueDictamen) bloqueDictamen.style.display = 'flex';
+            }
+
+            // Ocultar checkbox de verificación técnica al Taller (ya diagnosticado)
+            if (wrapCheckTaller) wrapCheckTaller.style.display = 'none';
+            if (chkTaller) chkTaller.checked = false;
+
+            if (rep.numero_serie && rep.sku) {
+                mostrarMensajeSn('Datos completados automáticamente desde el historial del S/N ' + rep.numero_serie + '.', 'ok');
+            }
+
+            actualizarOrigenModalRma();
             modalReg.classList.add('open');
         };
+
+        // Búsqueda automática por S/N en /admin/rma/buscar-serie
+        window.buscarSerieEnCatalogo = async function () {
+            const sn = (inpSn?.value || '').trim().toUpperCase();
+            if (sn.length < 3 || !config.buscarSerieUrl) {
+                mostrarMensajeSn('', '');
+                return;
+            }
+            inpSn.value = sn;
+            mostrarMensajeSn('Consultando trazabilidad del S/N ' + sn + '...', '');
+
+            try {
+                const resp = await fetch(config.buscarSerieUrl + '?sn=' + encodeURIComponent(sn), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!resp.ok) {
+                    mostrarMensajeSn('No se pudo consultar el S/N en este momento.', 'warn');
+                    return;
+                }
+                const data = await resp.json();
+                if (!data.encontrado) {
+                    mostrarMensajeSn('S/N no encontrado en inventario serializado; puedes completar los campos manualmente.', '');
+                    return;
+                }
+
+                if (data.sku) selSku.value = data.sku;
+                if (data.id_proveedor) selProveedor.value = String(data.id_proveedor);
+
+                if (!modoDerivacionRep) {
+                    if (data.id_cliente) {
+                        if (radioCliente) radioCliente.checked = true;
+                        actualizarOrigenModalRma();
+                        selCliente.value = String(data.id_cliente);
+                        actualizarOrdenesClienteRma(data.id_cliente);
+                    }
+                }
+                if (data.codigo_ord_origen) {
+                    inpOrd.value = data.codigo_ord_origen;
+                }
+
+                if (data.rma_activo) {
+                    mostrarMensajeSn('Atención: el S/N ' + data.numero_serie + ' ya tiene un expediente activo (' + data.rma_activo + ').', 'warn');
+                } else {
+                    const detalle = [data.producto_nombre || data.sku, data.codigo_ord_origen, data.proveedor_nombre].filter(Boolean).join(' · ');
+                    mostrarMensajeSn('Autocompletado: ' + detalle, 'ok');
+                }
+            } catch (e) {
+                mostrarMensajeSn('Error de conexión al buscar el número de serie.', 'warn');
+            }
+        };
+
+        inpSn?.addEventListener('blur', function () {
+            if ((this.value || '').trim().length >= 3) {
+                window.buscarSerieEnCatalogo();
+            }
+        });
+
+        inpSn?.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                window.buscarSerieEnCatalogo();
+            }
+        });
 
         // Modal 2: Gestionar Caso RMA
         const mngTitle = document.getElementById('mngRmaTitle');
@@ -1653,7 +2309,7 @@
             mngSn.textContent = caso.sn;
             mngCliente.textContent = caso.cliente;
             mngOrdenProv.textContent = caso.orden + ' · ' + caso.proveedor;
-            mngFalla.textContent = caso.falla;
+            pintarTextoEstructuradoDom(mngFalla, caso.falla);
             mngShowLink.href = caso.show_url;
 
             if (caso.evidencias && caso.evidencias.length > 0) {
@@ -1706,6 +2362,41 @@
 
         actualizarOrigenModalRma();
         if (config.reabrirRegistro) {
+            if (config.repPrevio) {
+                modoDerivacionRep = true;
+                if (radioCliente) {
+                    radioCliente.checked = true;
+                    radioCliente.disabled = true;
+                }
+                if (radioStock) radioStock.disabled = true;
+                if (inpOrigenHidden) {
+                    inpOrigenHidden.value = 'cliente';
+                    inpOrigenHidden.disabled = false;
+                }
+                if (originBox) originBox.classList.add('locked');
+                if (origenLockHint) origenLockHint.style.display = 'block';
+                if (selCliente.value) {
+                    selCliente.disabled = true;
+                    if (inpClienteHidden) {
+                        inpClienteHidden.value = selCliente.value;
+                        inpClienteHidden.disabled = false;
+                    }
+                    actualizarOrdenesClienteRma(selCliente.value);
+                }
+                if (repBanner) {
+                    repBannerBadge.textContent = 'Derivado desde Taller · ' + config.repPrevio;
+                    repBannerDiag.textContent = inpEvalHidden.value || 'Equipo derivado desde Servicio Técnico.';
+                    repBanner.style.display = 'flex';
+                }
+                if (inpEvalHidden.value && bloqueDictamen && dictamenReadonly) {
+                    dictamenReadonly.textContent = inpEvalHidden.value;
+                    bloqueDictamen.style.display = 'flex';
+                }
+                if (wrapCheckTaller) wrapCheckTaller.style.display = 'none';
+                actualizarOrigenModalRma();
+            } else if (selCliente.value) {
+                actualizarOrdenesClienteRma(selCliente.value);
+            }
             modalReg.classList.add('open');
         }
     })();

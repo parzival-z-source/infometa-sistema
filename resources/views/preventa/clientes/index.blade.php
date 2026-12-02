@@ -480,6 +480,40 @@
             gap: 12px;
         }
 
+        .ci-dup-alert {
+            display: none;
+            margin-top: 8px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background-color: #FEF2F2;
+            border: 1px solid #FECACA;
+            color: #B91C1C;
+            font-size: 12.5px;
+            line-height: 1.45;
+        }
+
+        .ci-dup-alert a {
+            color: #991B1B;
+            font-weight: 700;
+            text-decoration: underline;
+            margin-left: 4px;
+            white-space: nowrap;
+        }
+
+        .cli-modal-errors {
+            padding: 12px 14px;
+            border-radius: 8px;
+            background-color: #FEF2F2;
+            border: 1px solid #FECACA;
+            color: #B91C1C;
+            font-size: 12.5px;
+            line-height: 1.45;
+        }
+
+        .cli-modal-errors ul {
+            margin: 4px 0 0 18px;
+        }
+
         @media (max-width: 640px) {
             .cli-doc-grid,
             .cli-form-grid-2 {
@@ -571,7 +605,6 @@
                                     'ci_nit' => $cli->ci_nit,
                                     'telefono' => $cli->telefono,
                                     'correo' => $cli->correo,
-                                    'direccion' => $cli->direccion,
                                 ];
 
                                 $histPayload = [
@@ -589,7 +622,7 @@
                                         <div class="cli-avatar">{{ $ini }}</div>
                                         <div>
                                             <div class="cli-name">{{ $cli->nombre_razon_social }}</div>
-                                            <div class="cli-sub">{{ $cli->direccion ?: 'Santa Cruz, Bolivia' }}</div>
+                                            <div class="cli-sub">{{ $cli->correo ?: 'Sin correo registrado' }}</div>
                                         </div>
                                     </div>
                                 </td>
@@ -701,6 +734,17 @@
                 <input type="hidden" id="cc_tipo_doc" name="tipo_documento" value="{{ old('_modal') === 'crear_cliente' ? old('tipo_documento', 'CI') : 'CI' }}" />
 
                 <div class="cli-modal-body">
+                    @if ($errors->any() && old('_modal') === 'crear_cliente')
+                        <div class="cli-modal-errors" role="alert">
+                            <strong>No se pudo registrar el cliente:</strong>
+                            <ul>
+                                @foreach ($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
                     <div class="form-group">
                         <label class="form-label">Tipo de Documento</label>
                         <div class="cli-doc-grid">
@@ -730,13 +774,16 @@
                         <div class="form-group">
                             <label class="form-label">Número de CI / NIT *</label>
                             <input
+                                id="cc_ci_nit"
                                 type="text"
                                 name="ci_nit"
                                 value="{{ old('_modal') === 'crear_cliente' ? old('ci_nit') : '' }}"
                                 class="input-control code-mono"
                                 placeholder="Ej. 1234567"
+                                autocomplete="off"
                                 required
                             />
+                            <div id="cc_ci_dup_alert" class="ci-dup-alert" role="alert"></div>
                         </div>
                     </div>
 
@@ -763,17 +810,6 @@
                             />
                         </div>
                     </div>
-
-                    <div class="form-group">
-                        <label class="form-label">Dirección</label>
-                        <input
-                            type="text"
-                            name="direccion"
-                            value="{{ old('_modal') === 'crear_cliente' ? old('direccion') : '' }}"
-                            class="input-control"
-                            placeholder="Ej. Av. Banzer..."
-                        />
-                    </div>
                 </div>
 
                 <div class="cli-modal-footer">
@@ -786,6 +822,7 @@
                         Cancelar
                     </button>
                     <button
+                        id="cc_btn_guardar"
                         type="submit"
                         class="btn"
                         style="background-color: #2563EB; color: #FFFFFF; border: none;"
@@ -805,12 +842,29 @@
                 <button type="button" class="modal-close" onclick="cerrarModalesCliente()" aria-label="Cerrar">×</button>
             </div>
 
-            <form id="formEditarCliente" method="POST" action="">
+            <form
+                id="formEditarCliente"
+                method="POST"
+                action="{{ old('_modal') === 'editar_cliente' && old('_edit_id') ? url('/preventa/clientes/' . old('_edit_id')) : '' }}"
+            >
                 @csrf
                 @method('PUT')
-                <input type="hidden" id="ec_tipo_doc" name="tipo_documento" value="CI" />
+                <input type="hidden" name="_modal" value="editar_cliente" />
+                <input type="hidden" id="ec_cliente_id" name="_edit_id" value="{{ old('_modal') === 'editar_cliente' ? old('_edit_id') : '' }}" />
+                <input type="hidden" id="ec_tipo_doc" name="tipo_documento" value="{{ old('_modal') === 'editar_cliente' ? old('tipo_documento', 'CI') : 'CI' }}" />
 
                 <div class="cli-modal-body">
+                    @if ($errors->any() && old('_modal') === 'editar_cliente')
+                        <div class="cli-modal-errors" role="alert">
+                            <strong>No se pudo actualizar el cliente:</strong>
+                            <ul>
+                                @foreach ($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
                     <div class="form-group">
                         <label class="form-label">Tipo de Documento</label>
                         <div class="cli-doc-grid">
@@ -828,28 +882,56 @@
                     <div class="cli-form-grid-2">
                         <div class="form-group">
                             <label class="form-label">Nombre o Razón Social *</label>
-                            <input id="ec_nombre" type="text" name="nombre_razon_social" class="input-control" placeholder="Ej. Luis Morales" required />
+                            <input
+                                id="ec_nombre"
+                                type="text"
+                                name="nombre_razon_social"
+                                value="{{ old('_modal') === 'editar_cliente' ? old('nombre_razon_social') : '' }}"
+                                class="input-control"
+                                placeholder="Ej. Luis Morales"
+                                required
+                            />
                         </div>
                         <div class="form-group">
                             <label class="form-label">Número de CI / NIT *</label>
-                            <input id="ec_ci_nit" type="text" name="ci_nit" class="input-control code-mono" placeholder="Ej. 1234567" required />
+                            <input
+                                id="ec_ci_nit"
+                                type="text"
+                                name="ci_nit"
+                                value="{{ old('_modal') === 'editar_cliente' ? old('ci_nit') : '' }}"
+                                class="input-control code-mono"
+                                placeholder="Ej. 1234567"
+                                autocomplete="off"
+                                required
+                            />
+                            <div id="ec_ci_dup_alert" class="ci-dup-alert" role="alert"></div>
                         </div>
                     </div>
 
                     <div class="cli-form-grid-2">
                         <div class="form-group">
                             <label class="form-label">Teléfono / Celular *</label>
-                            <input id="ec_telefono" type="text" name="telefono" class="input-control" placeholder="Ej. +591 7..." required />
+                            <input
+                                id="ec_telefono"
+                                type="text"
+                                name="telefono"
+                                value="{{ old('_modal') === 'editar_cliente' ? old('telefono') : '' }}"
+                                class="input-control"
+                                placeholder="Ej. +591 7..."
+                                required
+                            />
                         </div>
                         <div class="form-group">
                             <label class="form-label">Correo Electrónico (opcional)</label>
-                            <input id="ec_correo" type="email" name="correo" class="input-control" placeholder="cliente@correo.com" />
+                            <input
+                                id="ec_correo"
+                                type="email"
+                                name="correo"
+                                value="{{ old('_modal') === 'editar_cliente' ? old('correo') : '' }}"
+                                class="input-control"
+                                placeholder="cliente@correo.com"
+                            />
                         </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label">Dirección</label>
-                        <input id="ec_direccion" type="text" name="direccion" class="input-control" placeholder="Ej. Av. Banzer..." />
                     </div>
                 </div>
 
@@ -863,6 +945,7 @@
                         Cancelar
                     </button>
                     <button
+                        id="ec_btn_guardar"
                         type="submit"
                         class="btn"
                         style="background-color: #2563EB; color: #FFFFFF; border: none;"
@@ -909,6 +992,9 @@
 @push('scripts')
 <script>
     const clienteBaseUrl = "{{ url('/preventa/clientes') }}";
+    const urlVerificarCi = "{{ route('preventa.clientes.verificar-ci') }}";
+    const ciTimers = {};
+    const ciAbortControllers = {};
 
     function escaparHtml(str) {
         return String(str ?? '')
@@ -926,22 +1012,100 @@
         document.getElementById(`${prefijo}_btn_NIT`).classList.toggle('active', val === 'NIT');
     }
 
+    function actualizarEstadoDuplicadoCi(prefijo, clienteExistente) {
+        const alertEl = document.getElementById(`${prefijo}_ci_dup_alert`);
+        const btnEl = document.getElementById(`${prefijo}_btn_guardar`);
+        if (!alertEl || !btnEl) return;
+
+        if (clienteExistente) {
+            const nombreEsc = escaparHtml(clienteExistente.nombre_razon_social);
+            const urlEsc = escaparHtml(clienteExistente.url_historial || '#');
+            alertEl.innerHTML = `El cliente ya se encuentra registrado (<strong>${nombreEsc}</strong>). <a href="${urlEsc}">Ver ficha existente</a>`;
+            alertEl.style.display = 'block';
+            btnEl.disabled = true;
+            btnEl.style.opacity = '0.55';
+            btnEl.style.cursor = 'not-allowed';
+        } else {
+            alertEl.innerHTML = '';
+            alertEl.style.display = 'none';
+            btnEl.disabled = false;
+            btnEl.style.opacity = '1';
+            btnEl.style.cursor = 'pointer';
+        }
+    }
+
+    async function ejecutarVerificacionCi(prefijo) {
+        const inputEl = document.getElementById(`${prefijo}_ci_nit`);
+        if (!inputEl) return;
+        const ci = inputEl.value.trim();
+
+        if (ciAbortControllers[prefijo]) {
+            ciAbortControllers[prefijo].abort();
+        }
+
+        if (!ci) {
+            actualizarEstadoDuplicadoCi(prefijo, null);
+            return;
+        }
+
+        const params = new URLSearchParams({ ci });
+        if (prefijo === 'ec') {
+            const idEdit = document.getElementById('ec_cliente_id')?.value || '';
+            if (idEdit) params.set('ignorar_id', idEdit);
+        }
+
+        const controller = new AbortController();
+        ciAbortControllers[prefijo] = controller;
+
+        try {
+            const resp = await fetch(`${urlVerificarCi}?${params.toString()}`, {
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                signal: controller.signal,
+            });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            actualizarEstadoDuplicadoCi(prefijo, data.existe ? data.cliente : null);
+        } catch (e) {
+            if (e.name !== 'AbortError') {
+                actualizarEstadoDuplicadoCi(prefijo, null);
+            }
+        }
+    }
+
+    function programarVerificacionCi(prefijo, inmediato = false) {
+        clearTimeout(ciTimers[prefijo]);
+        if (inmediato) {
+            ejecutarVerificacionCi(prefijo);
+            return;
+        }
+        ciTimers[prefijo] = setTimeout(() => ejecutarVerificacionCi(prefijo), 250);
+    }
+
     function abrirModalCrearCliente() {
         cerrarModalesCliente();
         const actual = document.getElementById('cc_tipo_doc').value || 'CI';
         seleccionarTipoDoc('cc', actual);
+        actualizarEstadoDuplicadoCi('cc', null);
         document.getElementById('modalCrearCliente').classList.add('open');
+        const ciVal = (document.getElementById('cc_ci_nit')?.value || '').trim();
+        if (ciVal) {
+            ejecutarVerificacionCi('cc');
+        }
     }
 
     function abrirModalEditarCliente(cli) {
         cerrarModalesCliente();
         document.getElementById('formEditarCliente').action = `${clienteBaseUrl}/${cli.id_cliente}`;
+        document.getElementById('ec_cliente_id').value = cli.id_cliente || '';
         seleccionarTipoDoc('ec', cli.tipo_documento || 'CI');
         document.getElementById('ec_nombre').value = cli.nombre_razon_social || '';
         document.getElementById('ec_ci_nit').value = cli.ci_nit || '';
         document.getElementById('ec_telefono').value = cli.telefono || '';
         document.getElementById('ec_correo').value = cli.correo || '';
-        document.getElementById('ec_direccion').value = cli.direccion || '';
+        actualizarEstadoDuplicadoCi('ec', null);
         document.getElementById('modalEditarCliente').classList.add('open');
     }
 
@@ -1008,6 +1172,14 @@
         document.getElementById('modalHistorialCliente').classList.remove('open');
     }
 
+    ['cc', 'ec'].forEach(prefijo => {
+        const inputEl = document.getElementById(`${prefijo}_ci_nit`);
+        if (inputEl) {
+            inputEl.addEventListener('input', () => programarVerificacionCi(prefijo, false));
+            inputEl.addEventListener('blur', () => programarVerificacionCi(prefijo, true));
+        }
+    });
+
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             cerrarModalesCliente();
@@ -1016,6 +1188,12 @@
 
     @if ($errors->any() && old('_modal') === 'crear_cliente')
         abrirModalCrearCliente();
+    @elseif ($errors->any() && old('_modal') === 'editar_cliente')
+        seleccionarTipoDoc('ec', document.getElementById('ec_tipo_doc').value || 'CI');
+        document.getElementById('modalEditarCliente').classList.add('open');
+        if ((document.getElementById('ec_ci_nit')?.value || '').trim()) {
+            ejecutarVerificacionCi('ec');
+        }
     @endif
 </script>
 @endpush

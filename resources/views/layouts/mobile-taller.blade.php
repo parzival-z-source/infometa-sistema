@@ -42,12 +42,15 @@
         }
 
         .mt-brand {
-            font-size: 25px;
+            font-size: 24px;
             font-weight: 800;
             color: #17232B;
             letter-spacing: -0.03em;
             text-decoration: none;
             line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
         }
 
         .mt-header-right {
@@ -160,11 +163,17 @@
         substr($partesNom[0] ?? 'T', 0, 1) .
         substr($partesNom[1] ?? ($partesNom[0] ?? 'E'), 0, 1)
     );
+    $logoInfoMetaUrl = file_exists(public_path('images/login-infometa.png'))
+        ? asset('images/login-infometa.png')
+        : asset('images/logo-infometa.png');
 @endphp
 
 <div class="mt-shell">
     <header class="mt-header">
-        <a href="{{ route('taller.movil.index') }}" class="mt-brand">InfoMeta</a>
+        <a href="{{ route('taller.movil.index') }}" class="mt-brand">
+            <img src="{{ $logoInfoMetaUrl }}" alt="InfoMeta" style="width: 36px; height: 36px; object-fit: contain; border-radius: 8px; background: white; padding: 2px;">
+            <span>InfoMeta</span>
+        </a>
         <div class="mt-header-right">
             <span class="mt-role-tag">Taller</span>
             <a href="{{ route('taller.movil.ajustes') }}" class="mt-avatar" title="{{ $uMovil?->nombre_completo }}">

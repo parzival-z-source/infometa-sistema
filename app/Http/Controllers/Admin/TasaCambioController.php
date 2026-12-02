@@ -46,7 +46,7 @@ class TasaCambioController extends Controller
             'tasa_usd.gt' => 'La tasa USD debe ser mayor a 0.',
             'tasa_usdt.gt' => 'La tasa USDT debe ser mayor a 0.',
             'plazo_reserva_minutos.gt' => 'El plazo de reserva debe ser mayor a 0 minutos.',
-            'motivo_correccion.required' => 'La tasa de hoy ya está bloqueada. Debes indicar un motivo de corrección obligatorio (CU-14).',
+            'motivo_correccion.required' => 'La tasa de hoy ya está bloqueada. Debes indicar un motivo de corrección obligatorio.',
             'motivo_correccion.min' => 'El motivo de corrección debe tener al menos 5 caracteres.',
         ]);
 

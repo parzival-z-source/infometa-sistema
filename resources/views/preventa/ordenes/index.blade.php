@@ -216,7 +216,7 @@
             </div>
 
             <div class="banner-warning">
-                <strong>Liberación ACID:</strong> Al anular la orden se liberarán inmediatamente las unidades reservadas en inventario y se asentará el movimiento en <span class="code-mono">bitacora_auditoria</span>.
+                <strong>Liberación automática de stock:</strong> Al anular la orden se liberarán inmediatamente las unidades reservadas en inventario y se asentará el movimiento en la bitácora de auditoría.
             </div>
 
             <form id="formAnularOrden" method="POST" action="" style="display: flex; flex-direction: column; gap: 14px;">

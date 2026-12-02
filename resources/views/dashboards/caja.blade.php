@@ -95,22 +95,23 @@
             background-color: #152B47;
         }
 
-        /* Fila de 4 KPIs clicables */
+        /* Cuadrícula 2x2 de 4 KPIs horizontales clicables */
         .cdash-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 18px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
         }
 
         .cdash-kpi-card {
             background-color: #FFFFFF;
             border: 1px solid #E5E9EF;
             border-radius: 12px;
-            padding: 20px;
+            padding: 18px 20px;
+            height: 100%;
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
-            gap: 14px;
+            gap: 16px;
             text-decoration: none;
             color: inherit;
             box-shadow: var(--shadow-card);
@@ -126,41 +127,53 @@
         .cdash-kpi-body {
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 4px;
             min-width: 0;
+            flex: 1;
         }
 
         .cdash-kpi-label {
-            font-size: 12.5px;
-            font-weight: 500;
-            color: #697586;
-        }
-
-        .cdash-kpi-value {
-            font-size: 28px;
-            font-weight: 700;
-            color: #192D3D;
-            line-height: 1.15;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .cdash-kpi-value.lg {
-            font-size: 34px;
-        }
-
-        .cdash-kpi-value.status {
-            font-size: 22px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #172333;
+            line-height: 1.3;
         }
 
         .cdash-kpi-meta {
-            font-size: 12px;
+            font-size: 11.5px;
+            font-weight: 400;
             color: #697586;
             line-height: 1.35;
         }
 
+        .cdash-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+
+        .cdash-kpi-value {
+            font-size: 22px;
+            font-weight: 700;
+            color: #172333;
+            line-height: 1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+        }
+
+        .cdash-kpi-value.lg {
+            font-size: 32px;
+        }
+
+        .cdash-kpi-value.status {
+            font-size: 18px;
+        }
+
         .cdash-kpi-icon {
-            width: 44px;
-            height: 44px;
+            width: 42px;
+            height: 42px;
             border-radius: 10px;
             display: inline-flex;
             align-items: center;
@@ -299,49 +312,6 @@
             gap: 16px;
         }
 
-        .cdash-quick-grid {
-            padding: 18px;
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
-        }
-
-        .cdash-quick-item {
-            border: 1px solid #E5E9EF;
-            border-radius: 10px;
-            padding: 14px;
-            background-color: #FAFBFD;
-            text-decoration: none;
-            color: #192D3D;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
-        }
-
-        .cdash-quick-item:hover {
-            border-color: #1E3A5F;
-            background-color: #F2F6FB;
-            transform: translateY(-1px);
-        }
-
-        .cdash-quick-icon {
-            width: 34px;
-            height: 34px;
-            border-radius: 8px;
-            background-color: #EFF4FA;
-            color: #1E3A5F;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .cdash-quick-label {
-            font-size: 13px;
-            font-weight: 600;
-            line-height: 1.25;
-        }
-
         /* Información operativa */
         .cdash-info-body {
             padding: 18px 22px;
@@ -389,6 +359,12 @@
                 grid-template-columns: 1fr;
             }
         }
+
+        @media (max-width: 820px) {
+            .cdash-kpi-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 
     <div class="cdash-page">
@@ -429,32 +405,37 @@
             </div>
         @endif
 
-        {{-- Fila de 4 Tarjetas KPI clicables --}}
+        {{-- Cuadrícula 2x2 de 4 Tarjetas KPI horizontales clicables --}}
         <section class="cdash-kpi-grid" aria-label="Indicadores operativos de caja">
             {{-- KPI 1: Estado del turno --}}
             <a href="{{ route('caja.turno') }}" class="cdash-kpi-card">
                 <div class="cdash-kpi-body">
                     <span class="cdash-kpi-label">Estado del turno actual</span>
                     @if ($turnoAbierto)
-                        <span class="cdash-kpi-value status" style="color: #167647;">Turno #{{ $turnoAbierto->id_sesion }} Abierto</span>
                         <span class="cdash-kpi-meta">Apertura: {{ substr($turnoAbierto->hora_apertura, 0, 5) }} hrs</span>
                     @else
-                        <span class="cdash-kpi-value status" style="color: #B65D12;">Turno Cerrado</span>
                         <span class="cdash-kpi-meta">Haz clic para abrir el turno del día</span>
                     @endif
                 </div>
-                <div class="cdash-kpi-icon {{ $turnoAbierto ? 'green' : 'amber' }}" aria-hidden="true">
+                <div class="cdash-kpi-right">
                     @if ($turnoAbierto)
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                            <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
-                        </svg>
+                        <span class="cdash-kpi-value status" style="color: #167647;">Turno #{{ $turnoAbierto->id_sesion }} Abierto</span>
                     @else
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                        </svg>
+                        <span class="cdash-kpi-value status" style="color: #B65D12;">Turno Cerrado</span>
                     @endif
+                    <div class="cdash-kpi-icon {{ $turnoAbierto ? 'green' : 'amber' }}" aria-hidden="true">
+                        @if ($turnoAbierto)
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+                            </svg>
+                        @else
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                        @endif
+                    </div>
                 </div>
             </a>
 
@@ -462,16 +443,18 @@
             <a href="{{ route('caja.cobros') }}" class="cdash-kpi-card">
                 <div class="cdash-kpi-body">
                     <span class="cdash-kpi-label">Órdenes pendientes de cobro</span>
-                    <span class="cdash-kpi-value lg">{{ $totalPendientes }}</span>
                     <span class="cdash-kpi-meta">{{ $ordenesPorCobrar }} órdenes · {{ $reparacionesPorCobrar }} reparaciones</span>
                 </div>
-                <div class="cdash-kpi-icon amber" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <line x1="16" y1="13" x2="8" y2="13"></line>
-                        <line x1="16" y1="17" x2="8" y2="17"></line>
-                    </svg>
+                <div class="cdash-kpi-right">
+                    <span class="cdash-kpi-value lg">{{ $totalPendientes }}</span>
+                    <div class="cdash-kpi-icon amber" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                            <line x1="16" y1="13" x2="8" y2="13"></line>
+                            <line x1="16" y1="17" x2="8" y2="17"></line>
+                        </svg>
+                    </div>
                 </div>
             </a>
 
@@ -479,17 +462,19 @@
             <a href="{{ route('caja.cobros', ['tab' => 'historial']) }}" class="cdash-kpi-card">
                 <div class="cdash-kpi-body">
                     <span class="cdash-kpi-label">Ingresos del turno</span>
-                    <span class="cdash-kpi-value">Bs. {{ number_format($ingresosTurnoBs, 2, ',', '.') }}</span>
                     <span class="cdash-kpi-meta">
                         Fondo inicial: Bs. {{ number_format($fondoInicialBob, 2, ',', '.') }} / $us {{ number_format($fondoInicialUsd, 2, ',', '.') }}
                     </span>
                 </div>
-                <div class="cdash-kpi-icon green" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                        <circle cx="12" cy="12" r="2.5"></circle>
-                        <path d="M6 12h.01M18 12h.01"></path>
-                    </svg>
+                <div class="cdash-kpi-right">
+                    <span class="cdash-kpi-value">Bs. {{ number_format($ingresosTurnoBs, 2, ',', '.') }}</span>
+                    <div class="cdash-kpi-icon green" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                            <circle cx="12" cy="12" r="2.5"></circle>
+                            <path d="M6 12h.01M18 12h.01"></path>
+                        </svg>
+                    </div>
                 </div>
             </a>
 
@@ -497,14 +482,16 @@
             <a href="{{ route('caja.arqueo') }}" class="cdash-kpi-card">
                 <div class="cdash-kpi-body">
                     <span class="cdash-kpi-label">Reembolsos ejecutados</span>
-                    <span class="cdash-kpi-value">Bs. {{ number_format($reembolsosTurnoBs, 2, ',', '.') }}</span>
                     <span class="cdash-kpi-meta">Respaldados con autorización</span>
                 </div>
-                <div class="cdash-kpi-icon red" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="9 14 4 9 9 4"></polyline>
-                        <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
-                    </svg>
+                <div class="cdash-kpi-right">
+                    <span class="cdash-kpi-value">Bs. {{ number_format($reembolsosTurnoBs, 2, ',', '.') }}</span>
+                    <div class="cdash-kpi-icon red" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="9 14 4 9 9 4"></polyline>
+                            <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+                        </svg>
+                    </div>
                 </div>
             </a>
         </section>
@@ -547,7 +534,7 @@
                                             {{ $cob['es_reembolso'] ? '-' : '' }}Bs. {{ number_format($cob['monto_bs'], 2, ',', '.') }}
                                         </td>
                                         <td style="text-align: right;">
-                                            <a href="{{ $cob['url_ticket'] }}" target="_blank" rel="noopener" class="cdash-ticket-link">
+                                            <a href="{{ $cob['url_ticket'] }}" class="cdash-ticket-link">
                                                 Ver Ticket
                                             </a>
                                         </td>
@@ -587,59 +574,8 @@
                 @endif
             </div>
 
-            {{-- Derecha: 2 tarjetas compactas --}}
+            {{-- Derecha: Información operativa del día --}}
             <div class="cdash-side-col">
-                {{-- Accesos rápidos --}}
-                <div class="cdash-card">
-                    <div class="cdash-card-head">
-                        <h2 class="cdash-card-title">Accesos rápidos</h2>
-                    </div>
-                    <div class="cdash-quick-grid">
-                        <a href="{{ route('caja.turno') }}" class="cdash-quick-item">
-                            <span class="cdash-quick-icon" aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <polyline points="12 6 12 12 16 14"></polyline>
-                                </svg>
-                            </span>
-                            <span class="cdash-quick-label">Apertura / Turno</span>
-                        </a>
-
-                        <a href="{{ route('caja.cobros') }}" class="cdash-quick-item">
-                            <span class="cdash-quick-icon" aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="2" y="5" width="20" height="14" rx="2"></rect>
-                                    <line x1="2" y1="10" x2="22" y2="10"></line>
-                                </svg>
-                            </span>
-                            <span class="cdash-quick-label">Órdenes Pendientes</span>
-                        </a>
-
-                        <a href="{{ route('caja.cobros', ['tab' => 'historial']) }}" class="cdash-quick-item">
-                            <span class="cdash-quick-icon" aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"></path>
-                                    <line x1="8" y1="8" x2="16" y2="8"></line>
-                                    <line x1="8" y1="12" x2="14" y2="12"></line>
-                                </svg>
-                            </span>
-                            <span class="cdash-quick-label">Historial del Turno</span>
-                        </a>
-
-                        <a href="{{ route('caja.arqueo') }}" class="cdash-quick-item">
-                            <span class="cdash-quick-icon" aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                                    <rect x="6" y="14" width="12" height="8"></rect>
-                                </svg>
-                            </span>
-                            <span class="cdash-quick-label">Arqueo y Cierre</span>
-                        </a>
-                    </div>
-                </div>
-
-                {{-- Información operativa del día --}}
                 <div class="cdash-card">
                     <div class="cdash-card-head">
                         <h2 class="cdash-card-title">Información operativa del día</h2>

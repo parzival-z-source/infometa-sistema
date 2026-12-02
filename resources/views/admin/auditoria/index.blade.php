@@ -98,10 +98,7 @@
             background-color: #FFFFFF;
             border: 1px solid #E5E9EF;
             border-radius: 12px;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
+            padding: 14px 18px;
         }
 
         .aud-filter-head {
@@ -109,6 +106,7 @@
             justify-content: space-between;
             align-items: center;
             gap: 10px;
+            margin-bottom: 10px;
         }
 
         .aud-filter-title {
@@ -118,10 +116,11 @@
         }
 
         .aud-reset-link {
-            font-size: 12.5px;
+            font-size: 12px;
             font-weight: 600;
             color: #2563EB;
             text-decoration: none;
+            white-space: nowrap;
         }
 
         .aud-reset-link:hover {
@@ -130,39 +129,35 @@
 
         .aud-filter-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) auto;
-            gap: 14px;
+            grid-template-columns: 150px 150px 1fr 1fr auto;
+            gap: 10px;
             align-items: end;
         }
 
         .aud-field {
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 4px;
+            min-width: 0;
         }
 
         .aud-field-label {
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 500;
             color: #475569;
-        }
-
-        .aud-date-pair {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
+            white-space: nowrap;
         }
 
         .aud-input,
         .aud-select {
             width: 100%;
-            height: 42px;
-            padding: 0 12px;
+            height: 38px;
+            padding: 0 10px;
             border: 1px solid #D1D5DB;
             border-radius: 8px;
             background-color: #FFFFFF;
             color: #172333;
-            font-size: 13px;
+            font-size: 12.5px;
             font-family: inherit;
         }
 
@@ -172,14 +167,19 @@
             border-color: #2563EB;
         }
 
+        .aud-filter-submit {
+            display: flex;
+            align-items: flex-end;
+        }
+
         .aud-btn-apply {
-            height: 42px;
+            height: 38px;
             padding: 0 18px;
             border-radius: 8px;
             border: none;
             background-color: #2563EB;
             color: #FFFFFF;
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 600;
             font-family: inherit;
             cursor: pointer;
@@ -501,12 +501,21 @@
             color: #697586;
         }
 
-        @media (max-width: 820px) {
+        @media (max-width: 1024px) {
             .aud-filter-grid {
-                grid-template-columns: 1fr;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .aud-filter-submit {
+                grid-column: 1 / -1;
             }
             .aud-btn-apply {
                 width: 100%;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .aud-filter-grid {
+                grid-template-columns: 1fr;
             }
         }
     </style>
@@ -539,25 +548,27 @@
 
             <form method="GET" action="{{ route('admin.auditoria') }}" class="aud-filter-grid">
                 <div class="aud-field">
-                    <span class="aud-field-label">Rango de fechas</span>
-                    <div class="aud-date-pair">
-                        <input
-                            type="date"
-                            name="fecha_desde"
-                            value="{{ $fechaDesde }}"
-                            class="aud-input"
-                            aria-label="Fecha desde"
-                            title="Desde"
-                        />
-                        <input
-                            type="date"
-                            name="fecha_hasta"
-                            value="{{ $fechaHasta }}"
-                            class="aud-input"
-                            aria-label="Fecha hasta"
-                            title="Hasta"
-                        />
-                    </div>
+                    <label for="filtro_desde" class="aud-field-label">Desde</label>
+                    <input
+                        id="filtro_desde"
+                        type="date"
+                        name="fecha_desde"
+                        value="{{ $fechaDesde }}"
+                        class="aud-input"
+                        aria-label="Fecha desde"
+                    />
+                </div>
+
+                <div class="aud-field">
+                    <label for="filtro_hasta" class="aud-field-label">Hasta</label>
+                    <input
+                        id="filtro_hasta"
+                        type="date"
+                        name="fecha_hasta"
+                        value="{{ $fechaHasta }}"
+                        class="aud-input"
+                        aria-label="Fecha hasta"
+                    />
                 </div>
 
                 <div class="aud-field">
@@ -585,7 +596,7 @@
                     </select>
                 </div>
 
-                <div>
+                <div class="aud-filter-submit">
                     <button type="submit" class="aud-btn-apply">Aplicar filtros</button>
                 </div>
             </form>
@@ -681,7 +692,9 @@
                                     <span class="aud-qty {{ $cantClase }}">{{ $cantTexto }}</span>
                                 </td>
                                 <td>
-                                    <span class="aud-just-text">{{ Str::limit((string) $mov->justificacion, 68) }}</span>
+                                    <div class="aud-just-text">
+                                        <x-texto-estructurado :texto="Str::limit((string) $mov->justificacion, 120)" :compacto="true" />
+                                    </div>
                                     <span class="aud-doc-code {{ $docEsOficial ? '' : 'neutral' }}">{{ $mov->documento_origen }}</span>
                                 </td>
                                 <td style="text-align: right;">

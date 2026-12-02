@@ -497,8 +497,8 @@ class AuditoriaController extends Controller
         // 3. Garantía RMA o Reparación (RMA / REP)
         if (str_starts_with($doc, 'RMA-') || str_starts_with($doc, 'REP-')) {
             $rma = str_starts_with($doc, 'RMA-')
-                ? GarantiaRma::with(['cliente', 'proveedor', 'ordenOrigen', 'reparacionOrigen', 'entregasActas'])->find($doc)
-                : GarantiaRma::with(['cliente', 'proveedor', 'ordenOrigen', 'reparacionOrigen', 'entregasActas'])->where('codigo_rep_origen', $doc)->latest()->first();
+                ? GarantiaRma::with(['cliente', 'proveedor', 'ordenOrigen', 'reparacionOrigen', 'entregasActas', 'cobrosPagos'])->find($doc)
+                : GarantiaRma::with(['cliente', 'proveedor', 'ordenOrigen', 'reparacionOrigen', 'entregasActas', 'cobrosPagos'])->where('codigo_rep_origen', $doc)->latest()->first();
 
             $rep = str_starts_with($doc, 'REP-')
                 ? Reparacion::with(['cliente', 'salidasComerciales.cobroPago', 'entregasActas'])->find($doc)
@@ -507,6 +507,32 @@ class AuditoriaController extends Controller
             $autRelacionada = AutorizacionExcepcional::where('documento_origen', $doc)->latest('fecha_solicitud')->first();
             $entrega = $rma?->entregasActas?->sortByDesc('fecha_hora')->first()
                 ?? $rep?->entregasActas?->sortByDesc('fecha_hora')->first();
+            $reembolso = $rma?->cobrosPagos?->where('tipo_operacion', 'Reembolso')?->sortByDesc('fecha_hora')?->first();
+
+            $justLower = mb_strtolower((string) $mov->justificacion);
+            $pasoActivoRma = 2;
+
+            if (
+                str_contains($justLower, 'acta #')
+                || str_contains($justLower, 'entrega de garantía')
+                || str_contains($justLower, 'devolución de unidad original')
+                || str_contains($justLower, 'devolución física')
+                || str_contains($justLower, 'cierre definitivo')
+                || str_contains($justLower, 'reembolso')
+            ) {
+                $pasoActivoRma = 4;
+            } elseif (
+                str_contains($justLower, 'dictamen')
+                || str_contains($justLower, 'respuesta favorable')
+                || str_contains($justLower, 'nota de crédito')
+                || str_contains($justLower, 'reemplazo')
+                || str_contains($justLower, 'reparación')
+                || str_contains($justLower, 'resolución')
+                || str_contains($justLower, 'reingreso a stock vendible')
+                || str_contains($justLower, 'no apta')
+            ) {
+                $pasoActivoRma = 3;
+            }
 
             $respaldo = [
                 ['label' => 'Documento técnico / RMA', 'valor' => $rma?->codigo_rma ?? $rep?->codigo_rep ?? $doc],
@@ -517,13 +543,27 @@ class AuditoriaController extends Controller
                 ['label' => 'Autorización excepcional', 'valor' => $autRelacionada ? "{$autRelacionada->codigo_aut} · {$autRelacionada->estado}" : 'No requerida'],
             ];
 
+            $paso4Codigo = $entrega
+                ? ('Acta #' . $entrega->id_entrega)
+                : ($reembolso ? 'Reembolso en Caja' : ($rma?->estado ?? 'Abierto'));
+            $paso4Detalle = $entrega
+                ? ('Entregado a ' . $entrega->receptor_nombre)
+                : ($reembolso
+                    ? ('Bs. ' . number_format((float) $reembolso->total_consolidado_bs, 2, ',', '.'))
+                    : ($rma?->estado === 'Cerrado' ? 'Expediente cerrado definitivamente' : 'Sin acta emitida aún'));
+            $paso4Fecha = $pasoActivoRma === 4
+                ? ($mov->fecha_hora?->format('d/m/Y H:i') ?? '—')
+                : ($entrega?->fecha_hora?->format('d/m/Y H:i')
+                    ?? $reembolso?->fecha_hora?->format('d/m/Y H:i')
+                    ?? ($rma?->estado === 'Cerrado' ? ($rma->updated_at?->format('d/m/Y H:i') ?? 'Cerrado') : 'Pendiente'));
+
             $recorrido = [
                 [
                     'paso' => 'Paso 1',
                     'titulo' => 'Origen del Caso',
                     'codigo' => $rma?->codigo_ord_origen ?? $rma?->codigo_rep_origen ?? $rep?->codigo_rep ?? $doc,
                     'detalle' => $rma ? ('Origen: ' . $rma->origen) : ($rep?->equipo_descripcion ?? 'Recepción técnica'),
-                    'fecha' => $rep?->fecha_ingreso?->format('d/m/Y H:i') ?? $mov->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                    'fecha' => $rep?->fecha_ingreso?->format('d/m/Y H:i') ?? $rma?->created_at?->format('d/m/Y H:i') ?? $mov->fecha_hora?->format('d/m/Y H:i') ?? '—',
                     'activo' => false,
                 ],
                 [
@@ -531,24 +571,28 @@ class AuditoriaController extends Controller
                     'titulo' => 'Cuarentena / Diagnóstico',
                     'codigo' => $rma?->codigo_rma ?? $doc,
                     'detalle' => $rma ? ('S/N: ' . ($rma->numero_serie_defectuoso ?: 'Registrado')) : ($mov->tipo_movimiento),
-                    'fecha' => $mov->fecha_hora?->format('d/m/Y H:i') ?? '—',
-                    'activo' => true,
+                    'fecha' => $pasoActivoRma === 2
+                        ? ($mov->fecha_hora?->format('d/m/Y H:i') ?? '—')
+                        : ($rma?->created_at?->format('d/m/Y H:i') ?? '—'),
+                    'activo' => $pasoActivoRma === 2,
                 ],
                 [
                     'paso' => 'Paso 3',
                     'titulo' => 'Dictamen / Resolución',
                     'codigo' => $rma?->tipo_resolucion ?? ($autRelacionada?->codigo_aut ?? 'En evaluación'),
                     'detalle' => $rma?->dictamen_proveedor ?? ($autRelacionada ? 'Autorización ' . $autRelacionada->estado : 'Seguimiento en curso'),
-                    'fecha' => $rma?->updated_at?->format('d/m/Y H:i') ?? 'Pendiente',
-                    'activo' => false,
+                    'fecha' => $pasoActivoRma === 3
+                        ? ($mov->fecha_hora?->format('d/m/Y H:i') ?? '—')
+                        : ($rma?->tipo_resolucion ? ($rma->updated_at?->format('d/m/Y H:i') ?? 'Registrado') : 'Pendiente'),
+                    'activo' => $pasoActivoRma === 3,
                 ],
                 [
                     'paso' => 'Paso 4',
                     'titulo' => 'Cierre y Entrega',
-                    'codigo' => $entrega ? ('Acta #' . $entrega->id_entrega) : ($rma?->estado ?? 'Abierto'),
-                    'detalle' => $entrega ? ('Entregado a ' . $entrega->receptor_nombre) : 'Sin acta emitida aún',
-                    'fecha' => $entrega?->fecha_hora?->format('d/m/Y H:i') ?? 'Pendiente',
-                    'activo' => false,
+                    'codigo' => $paso4Codigo,
+                    'detalle' => $paso4Detalle,
+                    'fecha' => $paso4Fecha,
+                    'activo' => $pasoActivoRma === 4,
                 ],
             ];
 
@@ -608,22 +652,38 @@ class AuditoriaController extends Controller
     }
 
     /**
-     * @return array<int, array{nombre: string, sku: string, variacion: int, tipo: string, fisico_antes: int, fisico_despues: int, reservadas_antes: int, reservadas_despues: int, disponible_antes: int, disponible_despues: int, es_actual: bool}>
+     * @return array<int, array{nombre: string, sku: string, variacion: int, tipo: string, fisico_antes: int, fisico_despues: int, reservadas_antes: int, reservadas_despues: int, disponible_antes: int, disponible_despues: int, impacto_cuarentena: ?string, es_actual: bool}>
      */
     private function reconstruirProductosAfectados(BitacoraAuditoria $mov): array
     {
-        $ventanaInicio = $mov->fecha_hora?->copy()->subMinutes(2);
-        $ventanaFin = $mov->fecha_hora?->copy()->addMinutes(2);
+        $docUpper = strtoupper(trim((string) $mov->documento_origen));
+        $esMovimientoIndividual = in_array($mov->tipo_movimiento, ['Cuarentena RMA', 'Ajuste / Consumo Interno'], true)
+            || str_starts_with($docUpper, 'RMA-')
+            || str_starts_with($docUpper, 'AUT-');
 
-        $hermanos = BitacoraAuditoria::with('producto')
-            ->where('documento_origen', $mov->documento_origen)
-            ->where('tipo_movimiento', $mov->tipo_movimiento)
-            ->when($ventanaInicio && $ventanaFin, fn ($q) => $q->whereBetween('fecha_hora', [$ventanaInicio, $ventanaFin]))
-            ->orderBy('id_movimiento')
-            ->get();
+        if ($esMovimientoIndividual) {
+            $hermanos = collect([$mov]);
+        } else {
+            $ventanaInicio = $mov->fecha_hora?->copy()->subSeconds(5);
+            $ventanaFin = $mov->fecha_hora?->copy()->addSeconds(5);
 
-        if (! $hermanos->contains('id_movimiento', $mov->id_movimiento)) {
-            $hermanos->push($mov);
+            $candidatos = BitacoraAuditoria::with('producto')
+                ->where('documento_origen', $mov->documento_origen)
+                ->where('tipo_movimiento', $mov->tipo_movimiento)
+                ->when($ventanaInicio && $ventanaFin, fn ($q) => $q->whereBetween('fecha_hora', [$ventanaInicio, $ventanaFin]))
+                ->orderBy('id_movimiento')
+                ->get();
+
+            if (! $candidatos->contains('id_movimiento', $mov->id_movimiento)) {
+                $candidatos->push($mov);
+            }
+
+            // Evitar filas repetidas para un mismo SKU priorizando el movimiento consultado
+            $hermanos = $candidatos
+                ->sortBy(fn (BitacoraAuditoria $item) => $item->id_movimiento === $mov->id_movimiento ? 0 : 1)
+                ->unique('sku')
+                ->sortBy('id_movimiento')
+                ->values();
         }
 
         $filas = [];
@@ -660,6 +720,17 @@ class AuditoriaController extends Controller
             $dispAntes = max(0, $fisAntes - $resAntes);
             $dispDespues = max(0, $fisDespues - $resDespues);
 
+            $impactoCuarentena = null;
+            if ($item->tipo_movimiento === 'Cuarentena RMA') {
+                if ($var === 0) {
+                    $impactoCuarentena = 'Custodia de Cuarentena · Stock vendible sin cambios';
+                } elseif ($var < 0) {
+                    $impactoCuarentena = 'Aislado en Cuarentena desde Stock Propio';
+                } else {
+                    $impactoCuarentena = 'Reingreso a Stock vendible desde Cuarentena';
+                }
+            }
+
             $filas[] = [
                 'nombre' => $item->producto?->nombre ?? $item->sku,
                 'sku' => $item->sku,
@@ -671,6 +742,7 @@ class AuditoriaController extends Controller
                 'reservadas_despues' => $resDespues,
                 'disponible_antes' => $dispAntes,
                 'disponible_despues' => $dispDespues,
+                'impacto_cuarentena' => $impactoCuarentena,
                 'es_actual' => $item->id_movimiento === $mov->id_movimiento,
             ];
         }

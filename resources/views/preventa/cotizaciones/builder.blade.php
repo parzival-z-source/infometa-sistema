@@ -825,7 +825,7 @@
                                     + Nuevo
                                 </button>
                             </div>
-                            <select id="selCliente" name="id_cliente" class="bld-client-select" onchange="actualizarStepper()" required>
+                            <select id="selCliente" name="id_cliente" class="bld-client-select" onchange="limpiarErrorCliente(); actualizarStepper()" required>
                                 <option value="">Selecciona un cliente registrado...</option>
                                 @foreach ($clientes as $cli)
                                     <option
@@ -836,7 +836,10 @@
                                     </option>
                                 @endforeach
                             </select>
+                            <p id="errorClienteSelect" style="display: none; margin: 2px 0 0 0; font-size: 12px; font-weight: 500; color: #DC2626;"></p>
                         </div>
+
+                        <div id="avisoCarritoBuilder" style="display: none; padding: 10px 12px; border-radius: 9px; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; font-size: 12px; font-weight: 600; line-height: 1.4;"></div>
 
                         <div class="bld-divider"></div>
 
@@ -944,10 +947,12 @@
                     id="inputBuscarComponenteModal"
                     type="text"
                     class="input-control"
-                    placeholder="Buscar por nombre o código (Ej. Fuente de poder)..."
+                    placeholder="Buscar por nombre, marca, categoría o código SKU..."
                     oninput="renderizarListaModalComponentes()"
+                    onkeydown="if (event.key === 'Enter') { event.preventDefault(); renderizarListaModalComponentes(); }"
                     autocomplete="off"
                 />
+                <div id="contadorComponentesModal" style="font-size: 11.5px; color: #6C788C; margin-top: 6px;"></div>
             </div>
 
             <div id="listaComponentesModal" class="modal-add-list">
@@ -988,7 +993,8 @@
                 <div class="form-grid-2">
                     <div class="form-group">
                         <label class="form-label">CI / NIT *</label>
-                        <input id="cr_ci_nit" type="text" class="input-control" placeholder="Ej. 8899112 SC" />
+                        <input id="cr_ci_nit" type="text" class="input-control code-mono" placeholder="Ej. 8899112 SC" autocomplete="off" />
+                        <div id="cr_ci_dup_alert" class="ci-dup-alert" role="alert"></div>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Teléfono / WhatsApp *</label>
@@ -1001,8 +1007,34 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="cerrarModalClienteRapido()">Cancelar</button>
-                    <button type="button" class="btn btn-primary" onclick="guardarClienteRapido()">Guardar y Seleccionar</button>
+                    <button id="btnGuardarClienteRapido" type="button" class="btn btn-primary" onclick="guardarClienteRapido()">Guardar y Seleccionar</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CONFIRMAR VACIAR PROFORMA -->
+    <div id="modalConfirmarVaciarProforma" class="modal-backdrop" onclick="if (event.target === this) cerrarModalVaciarProforma()" role="dialog" aria-modal="true" aria-labelledby="tituloVaciarProforma">
+        <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; width: 100%; max-width: 440px; padding: 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2); display: flex; flex-direction: column; gap: 16px;">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+                <div style="display: flex; align-items: flex-start; gap: 12px;">
+                    <span style="width: 40px; height: 40px; border-radius: 11px; background: #FEF2F2; border: 1px solid #FECACA; color: #DC2626; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 18px; font-weight: 700;">
+                        !
+                    </span>
+                    <div>
+                        <h2 id="tituloVaciarProforma" style="margin: 0; font-size: 16.5px; font-weight: 700; color: #0F172A;">¿Vaciar productos de la proforma?</h2>
+                        <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #64748B; line-height: 1.45;">
+                            Se quitarán todos los productos cargados y se limpiará el borrador guardado en este equipo.
+                        </p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="cerrarModalVaciarProforma()" aria-label="Cerrar">×</button>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #EEF2F6; padding-top: 14px;">
+                <button type="button" class="btn btn-secondary" onclick="cerrarModalVaciarProforma()">Cancelar</button>
+                <button type="button" onclick="confirmarVaciarProforma()" style="height: 38px; padding: 0 16px; border-radius: 8px; border: none; background: #DC2626; color: #FFFFFF; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;">
+                    Vaciar Proforma
+                </button>
             </div>
         </div>
     </div>
@@ -1062,6 +1094,10 @@
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
     const urlValidarCompat = "{{ route('preventa.cotizaciones.validar-compatibilidad') }}";
     const urlClienteRapido = "{{ route('preventa.clientes.rapido') }}";
+    const urlVerificarCi = "{{ route('preventa.clientes.verificar-ci') }}";
+    let crCiTimer = null;
+    let crCiAbort = null;
+    let crCiDuplicado = false;
 
     const mapaCatalogo = {};
     catalogo.forEach(p => { mapaCatalogo[p.sku] = p; });
@@ -1146,14 +1182,66 @@
     }
 
     function vaciarBorradorProforma() {
-        if (!confirm('¿Vaciar los productos cargados en esta proforma y limpiar el borrador guardado?')) return;
+        document.getElementById('modalConfirmarVaciarProforma')?.classList.add('open');
+    }
+
+    function cerrarModalVaciarProforma() {
+        document.getElementById('modalConfirmarVaciarProforma')?.classList.remove('open');
+    }
+
+    function confirmarVaciarProforma() {
         carrito = [];
         try {
             localStorage.removeItem(PROFORMA_DRAFT_KEY);
         } catch (e) {}
+        limpiarAvisoCarrito();
         renderizarCarrito();
         ejecutarValidacionCompatibilidad();
         actualizarBotonVaciarDraft();
+        cerrarModalVaciarProforma();
+    }
+
+    function mostrarAvisoCarrito(mensaje) {
+        const box = document.getElementById('avisoCarritoBuilder');
+        if (!box) return;
+        box.textContent = mensaje;
+        box.style.display = 'block';
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function limpiarAvisoCarrito() {
+        const box = document.getElementById('avisoCarritoBuilder');
+        if (!box) return;
+        box.textContent = '';
+        box.style.display = 'none';
+    }
+
+    function mostrarErrorCliente(mensaje) {
+        const sel = document.getElementById('selCliente');
+        const err = document.getElementById('errorClienteSelect');
+        if (sel) {
+            sel.style.borderColor = '#EF4444';
+            sel.style.boxShadow = '0 0 0 2px rgba(239, 68, 68, 0.25)';
+            sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            sel.focus();
+        }
+        if (err) {
+            err.textContent = mensaje;
+            err.style.display = 'block';
+        }
+    }
+
+    function limpiarErrorCliente() {
+        const sel = document.getElementById('selCliente');
+        const err = document.getElementById('errorClienteSelect');
+        if (sel) {
+            sel.style.borderColor = '';
+            sel.style.boxShadow = '';
+        }
+        if (err) {
+            err.textContent = '';
+            err.style.display = 'none';
+        }
     }
 
     function obtenerTipoOrden() {
@@ -1201,25 +1289,41 @@
         document.getElementById('modalAgregarComponente').classList.remove('open');
     }
 
+    function normalizarTextoBusqueda(str) {
+        return String(str ?? '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
     function renderizarListaModalComponentes() {
-        const q = (document.getElementById('inputBuscarComponenteModal')?.value || '').trim().toLowerCase();
+        const qRaw = (document.getElementById('inputBuscarComponenteModal')?.value || '').trim();
+        const q = normalizarTextoBusqueda(qRaw);
         const cont = document.getElementById('listaComponentesModal');
+        const contador = document.getElementById('contadorComponentesModal');
         if (!cont) return;
 
-        const filtrados = catalogo.filter(p => {
+        const coincidencias = catalogo.filter(p => {
             if (!q) return true;
             return (
-                p.sku.toLowerCase().includes(q) ||
-                p.nombre.toLowerCase().includes(q) ||
-                p.marca.toLowerCase().includes(q) ||
-                p.especificaciones.toLowerCase().includes(q) ||
-                p.categoria_nombre.toLowerCase().includes(q) ||
-                p.prefijo_cat.toLowerCase().includes(q)
+                normalizarTextoBusqueda(p.sku).includes(q) ||
+                normalizarTextoBusqueda(p.nombre).includes(q) ||
+                normalizarTextoBusqueda(p.marca).includes(q) ||
+                normalizarTextoBusqueda(p.especificaciones).includes(q) ||
+                normalizarTextoBusqueda(p.categoria_nombre).includes(q) ||
+                normalizarTextoBusqueda(p.prefijo_cat).includes(q)
             );
-        }).slice(0, 30);
+        });
+        const filtrados = coincidencias.slice(0, 30);
+
+        if (contador) {
+            contador.textContent = coincidencias.length === 1
+                ? '1 producto coincide'
+                : `${coincidencias.length} productos coinciden${coincidencias.length > 30 ? ' (mostrando 30)' : ''}`;
+        }
 
         if (filtrados.length === 0) {
-            cont.innerHTML = `<div style="padding: 24px 0; text-align: center; font-size: 13px; color: #7B8493;">No se encontraron productos para "${escaparHtml(q)}".</div>`;
+            cont.innerHTML = `<div style="padding: 24px 0; text-align: center; font-size: 13px; color: #7B8493;">No se encontraron productos para "${escaparHtml(qRaw)}".</div>`;
             return;
         }
 
@@ -1380,11 +1484,13 @@
         if (existente) {
             if (existente.cantidad < prod.stock_disponible) {
                 existente.cantidad += 1;
+                limpiarAvisoCarrito();
             } else {
-                alert(`Solo existen ${prod.stock_disponible} unidades disponibles de ${prod.nombre}.`);
+                mostrarAvisoCarrito(`Solo existen ${prod.stock_disponible} unidades disponibles de ${prod.nombre}.`);
             }
         } else {
             carrito.push({ sku, cantidad: 1 });
+            limpiarAvisoCarrito();
         }
 
         renderizarCarrito();
@@ -1413,7 +1519,9 @@
         if (cant < 1) cant = 1;
         if (prod && cant > prod.stock_disponible) {
             cant = prod.stock_disponible;
-            alert(`Máximo disponible para ${prod.nombre}: ${prod.stock_disponible} unidades.`);
+            mostrarAvisoCarrito(`Máximo disponible para ${prod.nombre}: ${prod.stock_disponible} unidades.`);
+        } else {
+            limpiarAvisoCarrito();
         }
         item.cantidad = cant;
         renderizarCarrito();
@@ -1684,13 +1792,15 @@
 
     function enviarFormulario(accion) {
         if (carrito.length === 0) {
-            alert('Debes añadir al menos un producto a la cotización.');
+            mostrarAvisoCarrito('Debes añadir al menos un producto a la cotización.');
             return;
         }
+        limpiarAvisoCarrito();
         if (!document.getElementById('selCliente').value) {
-            alert('Selecciona o registra un cliente para continuar.');
+            mostrarErrorCliente('Selecciona o registra un cliente para continuar.');
             return;
         }
+        limpiarErrorCliente();
         document.getElementById('inputAccion').value = accion;
         if (esNuevaCotizacion) {
             try {
@@ -1701,16 +1811,83 @@
     }
 
     // Modal Cliente Rápido AJAX
+    function actualizarAlertaCiClienteRapido(clienteExistente) {
+        const alertEl = document.getElementById('cr_ci_dup_alert');
+        const btnEl = document.getElementById('btnGuardarClienteRapido');
+        crCiDuplicado = Boolean(clienteExistente);
+        if (!alertEl || !btnEl) return;
+
+        if (clienteExistente) {
+            const nombreEsc = escaparHtml(clienteExistente.nombre_razon_social);
+            const urlEsc = escaparHtml(clienteExistente.url_historial || '#');
+            alertEl.innerHTML = `El cliente ya se encuentra registrado (<strong>${nombreEsc}</strong>). <a href="${urlEsc}" target="_blank" rel="noopener">Ver ficha existente</a>`;
+            alertEl.style.display = 'block';
+            btnEl.disabled = true;
+            btnEl.style.opacity = '0.55';
+            btnEl.style.cursor = 'not-allowed';
+        } else {
+            alertEl.innerHTML = '';
+            alertEl.style.display = 'none';
+            btnEl.disabled = false;
+            btnEl.style.opacity = '1';
+            btnEl.style.cursor = 'pointer';
+        }
+    }
+
+    async function verificarCiClienteRapido() {
+        const inputEl = document.getElementById('cr_ci_nit');
+        if (!inputEl) return;
+        const ci = inputEl.value.trim();
+
+        if (crCiAbort) crCiAbort.abort();
+        if (!ci) {
+            actualizarAlertaCiClienteRapido(null);
+            return;
+        }
+
+        crCiAbort = new AbortController();
+        try {
+            const resp = await fetch(`${urlVerificarCi}?${new URLSearchParams({ ci }).toString()}`, {
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                signal: crCiAbort.signal,
+            });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            actualizarAlertaCiClienteRapido(data.existe ? data.cliente : null);
+        } catch (e) {
+            if (e.name !== 'AbortError') actualizarAlertaCiClienteRapido(null);
+        }
+    }
+
     function abrirModalClienteRapido() {
         document.getElementById('errorClienteRapido').style.display = 'none';
+        actualizarAlertaCiClienteRapido(null);
         document.getElementById('modalClienteRapido').classList.add('open');
+        const ciVal = (document.getElementById('cr_ci_nit')?.value || '').trim();
+        if (ciVal) verificarCiClienteRapido();
     }
 
     function cerrarModalClienteRapido() {
         document.getElementById('modalClienteRapido').classList.remove('open');
     }
 
+    const inputCrCi = document.getElementById('cr_ci_nit');
+    if (inputCrCi) {
+        inputCrCi.addEventListener('input', () => {
+            clearTimeout(crCiTimer);
+            crCiTimer = setTimeout(verificarCiClienteRapido, 250);
+        });
+        inputCrCi.addEventListener('blur', () => {
+            clearTimeout(crCiTimer);
+            verificarCiClienteRapido();
+        });
+    }
+
     async function guardarClienteRapido() {
+        if (crCiDuplicado) return;
         const errBox = document.getElementById('errorClienteRapido');
         errBox.style.display = 'none';
 
@@ -1755,6 +1932,7 @@
             document.getElementById('cr_telefono').value = '';
             document.getElementById('cr_correo').value = '';
             cerrarModalClienteRapido();
+            limpiarErrorCliente();
             actualizarStepper();
         } catch (e) {
             errBox.textContent = 'No se pudo conectar con el servidor.';
@@ -1766,6 +1944,7 @@
         if (e.key === 'Escape') {
             cerrarModalAgregarComponente();
             cerrarModalClienteRapido();
+            cerrarModalVaciarProforma();
         }
     });
 

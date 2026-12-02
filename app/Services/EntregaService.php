@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\DetalleIngreso;
+use App\Models\DetalleOrden;
 use App\Models\EntregaActa;
 use App\Models\EvidenciaFotografica;
 use App\Models\GarantiaRma;
@@ -43,13 +45,13 @@ class EntregaService
             if ($ord->estado_financiero !== 'Pagada') {
                 return [
                     'habilitado' => false,
-                    'motivo' => "Bloqueo financiero (CU-19 flujo 4a): la orden tiene estado «{$ord->estado_financiero}» (Saldo: \$us {$ord->saldo_pendiente_usd}). Debe liquidarse al 100% en Caja.",
+                    'motivo' => "Bloqueo financiero: la orden tiene estado «{$ord->estado_financiero}» (Saldo: \$us {$ord->saldo_pendiente_usd}). Debe liquidarse al 100% en Caja.",
                 ];
             }
             if ($ord->tipo_orden === 'Ensamblaje' && $ord->estado_tecnico !== 'Lista para Entrega') {
                 return [
                     'habilitado' => false,
-                    'motivo' => "Bloqueo técnico (CU-19 flujo 4b): el ensamblaje aún está en estado «{$ord->estado_tecnico}» en Taller.",
+                    'motivo' => "Bloqueo técnico: el ensamblaje aún está en estado «{$ord->estado_tecnico}» en Taller.",
                 ];
             }
 
@@ -67,13 +69,13 @@ class EntregaService
             if (! in_array($rep->estado_tecnico, ['Lista para Entrega', 'Preparada para Devolución'], true)) {
                 return [
                     'habilitado' => false,
-                    'motivo' => "Bloqueo técnico (flujo 4b): el equipo continúa en Taller con estado «{$rep->estado_tecnico}».",
+                    'motivo' => "Bloqueo técnico: el equipo continúa en Taller con estado «{$rep->estado_tecnico}».",
                 ];
             }
             if (! in_array($rep->estado_financiero, ['Pagada', 'Sin Cargo'], true)) {
                 return [
                     'habilitado' => false,
-                    'motivo' => "Bloqueo financiero (flujo 4a): estado financiero «{$rep->estado_financiero}». Debe cobrarse en Caja antes de entregar.",
+                    'motivo' => "Bloqueo financiero: estado financiero «{$rep->estado_financiero}». Debe cobrarse en Caja antes de entregar.",
                 ];
             }
 
@@ -193,22 +195,32 @@ class EntregaService
                 throw new DomainException("El SKU {$sku} no requiere número de serie en esta orden.");
             }
 
+            $productoBloqueado = Producto::where('sku', $sku)->lockForUpdate()->firstOrFail();
+
+            // Primero: verificar si el S/N ya existe en unidad_serializada
             $unidad = UnidadSerializada::where('numero_serie', $snLimpio)->lockForUpdate()->first();
-            if (! $unidad || $unidad->sku !== $sku) {
-                throw new DomainException("El S/N {$snLimpio} no existe en almacén para el producto {$sku}.");
+
+            if ($unidad) {
+                if ($unidad->sku !== $sku) {
+                    throw new DomainException("El S/N {$snLimpio} ya pertenece a otro producto ({$unidad->sku}) y no puede asignarse a {$sku}.");
+                }
+
+                $asignadoAOtraOrden = ($unidad->codigo_ord !== null && $unidad->codigo_ord !== $ordBloqueada->codigo_ord)
+                    || $unidad->codigo_rep !== null
+                    || $unidad->codigo_rma !== null;
+
+                $estadoBloqueado = in_array($unidad->estado, ['En Cuarentena', 'En Gestión con Proveedor', 'Reemplazada'], true)
+                    || ($unidad->estado === 'Vendida/Instalada' && $unidad->codigo_ord !== $ordBloqueada->codigo_ord);
+
+                if ($asignadoAOtraOrden || $estadoBloqueado) {
+                    $docRef = $unidad->codigo_ord ?? $unidad->codigo_rep ?? $unidad->codigo_rma;
+                    $detalleDoc = $docRef ? " en {$docRef}" : '';
+                    throw new DomainException("El S/N {$snLimpio} ya se encuentra utilizado{$detalleDoc} (estado: {$unidad->estado}) y no está disponible.");
+                }
             }
 
-            if (
-                ($unidad->codigo_ord !== null && $unidad->codigo_ord !== $ordBloqueada->codigo_ord)
-                || $unidad->codigo_rep !== null
-                || $unidad->codigo_rma !== null
-                || in_array($unidad->estado, ['En Cuarentena', 'En Gestión con Proveedor', 'Reemplazada'], true)
-                || ($unidad->estado === 'Vendida/Instalada' && $unidad->codigo_ord !== $ordBloqueada->codigo_ord)
-            ) {
-                throw new DomainException("El S/N {$snLimpio} no está disponible para entrega (estado: {$unidad->estado}).");
-            }
-
-            if ($unidad->codigo_ord !== $ordBloqueada->codigo_ord) {
+            // Verificar cupo pendiente en esta orden antes de vincular o crear
+            if (! $unidad || $unidad->codigo_ord !== $ordBloqueada->codigo_ord) {
                 $yaAsignadas = UnidadSerializada::where('codigo_ord', $ordBloqueada->codigo_ord)
                     ->where('sku', $sku)
                     ->whereNotNull('url_foto_etiqueta')
@@ -216,6 +228,38 @@ class EntregaService
 
                 if ($yaAsignadas >= (int) $detalle->cantidad) {
                     throw new DomainException("Ya se completaron las {$detalle->cantidad} series requeridas para {$sku}.");
+                }
+            }
+
+            // Tercero: si el S/N no existe aún, validar cupo de unidades sin S/N precargado (lote diferido / stock inicial)
+            if (! $unidad) {
+                $seriesDisponiblesRegistradas = UnidadSerializada::where('sku', $sku)
+                    ->where('estado', 'Disponible')
+                    ->whereNull('codigo_ord')
+                    ->whereNull('codigo_rep')
+                    ->whereNull('codigo_rma')
+                    ->count();
+
+                $pendientesOrdenesPagadas = (int) DetalleOrden::query()
+                    ->join('orden_maestra', 'detalle_orden.codigo_ord', '=', 'orden_maestra.codigo_ord')
+                    ->where('detalle_orden.sku', $sku)
+                    ->where('orden_maestra.estado_financiero', 'Pagada')
+                    ->where('orden_maestra.estado_entrega', 'Pendiente')
+                    ->sum('detalle_orden.cantidad');
+
+                $yaVinculadasOrdenesPagadas = UnidadSerializada::query()
+                    ->join('orden_maestra', 'unidad_serializada.codigo_ord', '=', 'orden_maestra.codigo_ord')
+                    ->where('unidad_serializada.sku', $sku)
+                    ->where('orden_maestra.estado_financiero', 'Pagada')
+                    ->where('orden_maestra.estado_entrega', 'Pendiente')
+                    ->count();
+
+                $pendientesDespachoSinSn = max(0, $pendientesOrdenesPagadas - $yaVinculadasOrdenesPagadas);
+                $unidadesFisicasSinAsignar = max(0, (int) $productoBloqueado->stock_fisico) + $pendientesDespachoSinSn;
+                $cupoSinSnPrevio = $unidadesFisicasSinAsignar - $seriesDisponiblesRegistradas;
+
+                if ($cupoSinSnPrevio <= 0) {
+                    throw new DomainException("El S/N {$snLimpio} no coincide con las unidades disponibles registradas en almacén para {$sku}. Selecciona uno de los S/N disponibles.");
                 }
             }
 
@@ -230,11 +274,28 @@ class EntregaService
                 'fecha_hora' => now(),
             ]);
 
-            $unidad->update([
-                'codigo_ord' => $ordBloqueada->codigo_ord,
-                'url_foto_etiqueta' => $webp['ruta_archivo_webp'],
-                'estado' => 'Vendida/Instalada',
-            ]);
+            if ($unidad) {
+                // Segundo: S/N existente en estado Disponible para este mismo SKU
+                $unidad->update([
+                    'codigo_ord' => $ordBloqueada->codigo_ord,
+                    'url_foto_etiqueta' => $webp['ruta_archivo_webp'],
+                    'estado' => 'Vendida/Instalada',
+                ]);
+            } else {
+                // Tercero: crear automáticamente el registro de unidad_serializada para lote diferido / stock inicial
+                $ultimoCodigoIng = DetalleIngreso::where('sku', $sku)
+                    ->orderByDesc('id_detalle')
+                    ->value('codigo_ing');
+
+                $unidad = UnidadSerializada::create([
+                    'numero_serie' => $snLimpio,
+                    'sku' => $sku,
+                    'estado' => 'Vendida/Instalada',
+                    'codigo_ing' => $ultimoCodigoIng ?: null,
+                    'codigo_ord' => $ordBloqueada->codigo_ord,
+                    'url_foto_etiqueta' => $webp['ruta_archivo_webp'],
+                ]);
+            }
 
             return $unidad;
         });
@@ -271,7 +332,7 @@ class EntregaService
 
             $progreso = $this->calcularProgresoSeriesVentaDirecta($ordBloqueada);
             if (! $progreso['completo']) {
-                throw new DomainException('Faltan números de serie y fotografías de etiqueta WebP por registrar antes de confirmar la entrega (RN-01).');
+                throw new DomainException('Faltan números de serie y fotografías de etiqueta WebP por registrar antes de confirmar la entrega.');
             }
 
             // Asegurar que todas las unidades vinculadas queden en estado Vendida/Instalada
@@ -377,11 +438,11 @@ class EntregaService
                 throw new DomainException("Ya se emitió el acta de entrega para {$rmaBloqueado->codigo_rma}.");
             }
 
-            // Flujo 4f / RN-12: si es devolución sin solución favorable de unidad en cuarentena, restar 1 de stock_cuarentena sin sumar a stock_fisico
-            if ($rmaBloqueado->tipo_resolucion === 'Devolución sin solución favorable') {
-                $producto = Producto::where('sku', $rmaBloqueado->sku)->lockForUpdate()->firstOrFail();
-                $fisicoActual = (int) $producto->stock_fisico;
+            $producto = Producto::where('sku', $rmaBloqueado->sku)->lockForUpdate()->firstOrFail();
+            $fisicoActual = (int) $producto->stock_fisico;
 
+            // Si es devolución sin solución favorable de unidad en cuarentena, restar 1 de stock_cuarentena sin sumar a stock_fisico
+            if ($rmaBloqueado->tipo_resolucion === 'Devolución sin solución favorable') {
                 $producto->update([
                     'stock_cuarentena' => max(0, (int) $producto->stock_cuarentena - 1),
                 ]);
@@ -389,20 +450,9 @@ class EntregaService
                 UnidadSerializada::where('numero_serie', $rmaBloqueado->numero_serie_defectuoso)
                     ->where('codigo_rma', $rmaBloqueado->codigo_rma)
                     ->update(['estado' => 'Vendida/Instalada']);
-
-                $this->bitacoraService->registrar(
-                    usuario: $asesor,
-                    tipoMovimiento: 'Cuarentena RMA',
-                    sku: $producto->sku,
-                    cantidadVariacion: 0,
-                    stockFisicoAnterior: $fisicoActual,
-                    stockFisicoNuevo: $fisicoActual,
-                    documentoOrigen: $rmaBloqueado->codigo_rma,
-                    justificacion: "Salida de custodia de cuarentena RMA ({$rmaBloqueado->codigo_rma}) por devolución física sin solución favorable al cliente (CU-19)."
-                );
             }
 
-            return EntregaActa::create([
+            $acta = EntregaActa::create([
                 'codigo_rma' => $rmaBloqueado->codigo_rma,
                 'id_asesor' => $asesor->id_usuario,
                 'fecha_hora' => now(),
@@ -412,6 +462,28 @@ class EntregaService
                 'tipo_acta' => 'Entrega Garantía RMA',
                 'observaciones' => $observaciones !== null && trim($observaciones) !== '' ? trim($observaciones) : null,
             ]);
+
+            $snDef = trim((string) ($rmaBloqueado->numero_serie_defectuoso ?: 'Sin S/N'));
+            $snEnt = trim((string) ($rmaBloqueado->numero_serie_reemplazo ?: $snDef));
+
+            if ($rmaBloqueado->tipo_resolucion === 'Devolución sin solución favorable') {
+                $justificacion = "Devolución de unidad original de garantía {$rmaBloqueado->codigo_rma} (Acta #{$acta->id_entrega}) a {$acta->receptor_nombre} · S/N original: {$snDef}. Salida de custodia de cuarentena sin afectar stock vendible.";
+            } else {
+                $justificacion = "Entrega de garantía {$rmaBloqueado->codigo_rma} (Acta #{$acta->id_entrega}) a {$acta->receptor_nombre} · S/N defectuoso: {$snDef} / S/N entregado: {$snEnt}. Salida de custodia de cuarentena sin afectar stock vendible.";
+            }
+
+            $this->bitacoraService->registrar(
+                usuario: $asesor,
+                tipoMovimiento: 'Cuarentena RMA',
+                sku: $producto->sku,
+                cantidadVariacion: 0,
+                stockFisicoAnterior: $fisicoActual,
+                stockFisicoNuevo: $fisicoActual,
+                documentoOrigen: $rmaBloqueado->codigo_rma,
+                justificacion: $justificacion
+            );
+
+            return $acta;
         });
     }
 }

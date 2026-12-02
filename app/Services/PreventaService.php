@@ -71,7 +71,7 @@ class PreventaService
     ): Cotizacion {
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy() ?? $this->tasaCambioService->obtenerTasaVigente();
         if ($tasaHoy === null || (float) $tasaHoy->tasa_usd <= 0) {
-            throw new DomainException('No existe tasa USD vigente registrada. Solicita al Administrador fijar la tasa diaria (CU-14).');
+            throw new DomainException('No existe tasa USD vigente registrada. Solicita al Administrador fijar la tasa diaria.');
         }
 
         $tasaUsd = (float) $tasaHoy->tasa_usd;
@@ -199,7 +199,7 @@ class PreventaService
     ): OrdenMaestra {
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         if ($tasaHoy === null) {
-            throw new DomainException('No existe tasa USD vigente fijada para hoy. Solicita al Administrador registrarla en CU-14 antes de confirmar órdenes.');
+            throw new DomainException('No existe tasa USD vigente fijada para hoy. Solicita al Administrador registrarla antes de confirmar órdenes.');
         }
 
         $plazoMinutos = (int) ($tasaHoy->plazo_reserva_minutos ?: 120);

@@ -101,17 +101,17 @@
         /* Fila de 3 Tarjetas KPI */
         .adm-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 20px;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            gap: 16px;
         }
 
         .adm-kpi-card {
             background-color: #FFFFFF;
-            border: 1px solid #E5EBEF;
-            border-radius: 10px;
-            padding: 20px 22px;
+            border: 1px solid #E5E9EF;
+            border-radius: 12px;
+            padding: 18px 20px;
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
             gap: 14px;
             box-shadow: var(--shadow-card);
@@ -120,36 +120,70 @@
         .adm-kpi-body {
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 4px;
             min-width: 0;
+            flex: 1;
         }
 
         .adm-kpi-label {
-            font-size: 15px;
-            font-weight: 700;
-            color: #72808E;
-            line-height: 1.25;
+            font-size: 13px;
+            font-weight: 600;
+            color: #172333;
+            line-height: 1.3;
+        }
+
+        .adm-kpi-sub {
+            font-size: 11.5px;
+            font-weight: 400;
+            color: #697586;
+            line-height: 1.35;
+        }
+
+        .adm-kpi-sub.positive {
+            color: #087F7C;
+            font-weight: 600;
+        }
+
+        .adm-kpi-sub.negative {
+            color: #B91C1C;
+            font-weight: 600;
+        }
+
+        .adm-kpi-sub.amber {
+            color: #A56A14;
+            font-weight: 500;
+        }
+
+        .adm-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
         }
 
         .adm-kpi-val-money {
-            font-size: 30px;
-            font-weight: 600;
-            color: #192D3D;
-            line-height: 1.15;
+            font-size: 22px;
+            font-weight: 700;
+            color: #172333;
+            line-height: 1;
+            white-space: nowrap;
             font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
         }
 
         .adm-kpi-val-num {
-            font-size: 38px;
+            font-size: 32px;
             font-weight: 700;
-            color: #192D3D;
-            line-height: 1.1;
+            color: #172333;
+            line-height: 1;
+            white-space: nowrap;
             font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
         }
 
         .adm-kpi-icon {
-            width: 44px;
-            height: 44px;
+            width: 42px;
+            height: 42px;
             border-radius: 10px;
             display: inline-flex;
             align-items: center;
@@ -546,21 +580,23 @@
             {{-- KPI 1: Ventas de Hoy --}}
             <article class="adm-kpi-card">
                 <div class="adm-kpi-body">
-                    <span class="adm-kpi-label">Ventas de Hoy (Total Consolidado)</span>
-                    <span class="adm-kpi-val-money">Bs. {{ number_format($ventasHoyBs, 2, ',', '.') }}</span>
-                    <span style="font-size: 11px; color: #72808E;">
-                        Bs. {{ number_format($hoyBobBs, 2, ',', '.') }} | $us {{ number_format($hoyUsdFisico, 2, ',', '.') }} (TC: USD {{ number_format($tasaUsdHoy, 2, ',', '.') }})
+                    <span class="adm-kpi-label">Ventas de Hoy</span>
+                    <span class="adm-kpi-sub">
+                        Bs. {{ number_format($hoyBobBs, 2, ',', '.') }} · $us {{ number_format($hoyUsdFisico, 2, ',', '.') }} (TC {{ number_format($tasaUsdHoy, 2, ',', '.') }})
                     </span>
-                    <span style="font-size: 12px; font-weight: 600; color: {{ $variacionAyerPct >= 0 ? '#087F7C' : '#B91C1C' }};">
-                        {{ $variacionAyerPct >= 0 ? '↗' : '↘' }} {{ number_format(abs($variacionAyerPct), 1, ',', '.') }} % respecto a ayer
+                    <span class="adm-kpi-sub {{ $variacionAyerPct >= 0 ? 'positive' : 'negative' }}">
+                        {{ $variacionAyerPct >= 0 ? '↗' : '↘' }} {{ number_format(abs($variacionAyerPct), 1, ',', '.') }} % vs. ayer
                     </span>
                 </div>
-                <div class="adm-kpi-icon teal" aria-hidden="true">
-                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                        <circle cx="12" cy="12" r="2.5"></circle>
-                        <path d="M6 12h.01M18 12h.01"></path>
-                    </svg>
+                <div class="adm-kpi-right">
+                    <span class="adm-kpi-val-money">Bs. {{ number_format($ventasHoyBs, 2, ',', '.') }}</span>
+                    <div class="adm-kpi-icon teal" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                            <circle cx="12" cy="12" r="2.5"></circle>
+                            <path d="M6 12h.01M18 12h.01"></path>
+                        </svg>
+                    </div>
                 </div>
             </article>
 
@@ -568,35 +604,37 @@
             <article class="adm-kpi-card">
                 <div class="adm-kpi-body">
                     <span class="adm-kpi-label">Productos con Stock Mínimo</span>
-                    <span class="adm-kpi-val-num">{{ $productosStockBajo }}</span>
-                    <span style="font-size: 12px; font-weight: 600; color: #A56A14;">
+                    <span class="adm-kpi-sub amber">
                         {{ $productosAgotados }} prioritarios requieren reposición
                     </span>
                 </div>
-                <div class="adm-kpi-icon amber" aria-hidden="true">
-                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                        <line x1="12" y1="9" x2="12" y2="13"></line>
-                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                    </svg>
+                <div class="adm-kpi-right">
+                    <span class="adm-kpi-val-num">{{ $productosStockBajo }}</span>
+                    <div class="adm-kpi-icon amber" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                    </div>
                 </div>
             </article>
 
             {{-- KPI 3: Piezas en Garantía/RMA --}}
             <article class="adm-kpi-card">
                 <div class="adm-kpi-body">
-                    <span class="adm-kpi-label">Piezas en Garantía/RMA</span>
-                    <span class="adm-kpi-val-num" style="font-weight: 600;">{{ $rmasActivos }}</span>
-                    <div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px;">
-                        <span style="color: #087F7C; font-weight: 600;">{{ $rmasCuarentena }} en cuarentena</span>
-                        <span style="color: #72808E;">{{ $rmasProveedor }} en gestión con proveedor</span>
-                    </div>
+                    <span class="adm-kpi-label">Piezas en Garantía / RMA</span>
+                    <span class="adm-kpi-sub positive">{{ $rmasCuarentena }} en cuarentena</span>
+                    <span class="adm-kpi-sub">{{ $rmasProveedor }} en gestión con proveedor</span>
                 </div>
-                <div class="adm-kpi-icon teal" aria-hidden="true">
-                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                        <path d="M9 12l2 2 4-4"></path>
-                    </svg>
+                <div class="adm-kpi-right">
+                    <span class="adm-kpi-val-num">{{ $rmasActivos }}</span>
+                    <div class="adm-kpi-icon teal" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="M9 12l2 2 4-4"></path>
+                        </svg>
+                    </div>
                 </div>
             </article>
         </section>

@@ -1,13 +1,94 @@
 @extends('layouts.app')
 
-@section('title', 'Gestión de Manuales SOP (CU-15) — InfoMeta')
+@section('title', 'Gestión de Manuales SOP — InfoMeta')
 @section('breadcrumb-parent', 'Panel de Administrador')
 @section('breadcrumb-current', 'Manuales SOP')
 
 @section('content')
+    <style>
+        .sop-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .sop-kpi-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E5E9EF;
+            border-radius: 12px;
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+        }
+
+        .sop-kpi-copy {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .sop-kpi-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: #172333;
+            line-height: 1.3;
+        }
+
+        .sop-kpi-sub {
+            font-size: 11.5px;
+            font-weight: 400;
+            color: #697586;
+            line-height: 1.35;
+        }
+
+        .sop-kpi-sub.positive {
+            color: #157448;
+            font-weight: 500;
+        }
+
+        .sop-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+
+        .sop-kpi-num {
+            font-size: 32px;
+            font-weight: 700;
+            color: #172333;
+            line-height: 1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+        }
+
+        .sop-kpi-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .sop-kpi-icon.blue { background-color: #EFF6FF; color: #2563EB; }
+        .sop-kpi-icon.green { background-color: #ECFDF3; color: #157448; }
+        .sop-kpi-icon.amber { background-color: #FFF8EB; color: #B45309; }
+    </style>
+
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Documentación Técnica · CU-15</span>
+            <span class="page-eyebrow">DOCUMENTACIÓN TÉCNICA</span>
             <h1 class="page-title">Repositorio de Manuales y Guías SOP</h1>
             <p class="page-subtitle">Publica manuales internos SOP, hojas técnicas de fabricantes y políticas de garantía en formato PDF (máx. 20 MB).</p>
         </div>
@@ -16,31 +97,37 @@
         </div>
     </div>
 
-    <section class="kpi-grid">
-        <div class="kpi-card">
-            <div class="kpi-info">
-                <span class="kpi-label">Manuales activos</span>
-                <span class="kpi-value">{{ $totalActivos }}</span>
-                <span class="kpi-meta positive">Disponibles en Taller Técnico</span>
+    <section class="sop-kpi-grid" aria-label="Indicadores de manuales y guías">
+        <article class="sop-kpi-card">
+            <div class="sop-kpi-copy">
+                <span class="sop-kpi-title">Manuales activos</span>
+                <span class="sop-kpi-sub positive">Disponibles en Taller Técnico</span>
             </div>
-            <div class="kpi-icon blue">PDF</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-info">
-                <span class="kpi-label">Procedimientos SOP</span>
-                <span class="kpi-value">{{ $totalSop }}</span>
-                <span class="kpi-meta">Estándares internos de armado</span>
+            <div class="sop-kpi-right">
+                <span class="sop-kpi-num">{{ $totalActivos }}</span>
+                <div class="sop-kpi-icon blue" aria-hidden="true">PDF</div>
             </div>
-            <div class="kpi-icon green">SOP</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-info">
-                <span class="kpi-label">Documentos archivados</span>
-                <span class="kpi-value">{{ $totalArchivados }}</span>
-                <span class="kpi-meta">Ocultos del visor de Taller</span>
+        </article>
+        <article class="sop-kpi-card">
+            <div class="sop-kpi-copy">
+                <span class="sop-kpi-title">Procedimientos SOP</span>
+                <span class="sop-kpi-sub">Estándares internos de armado</span>
             </div>
-            <div class="kpi-icon amber">ARC</div>
-        </div>
+            <div class="sop-kpi-right">
+                <span class="sop-kpi-num">{{ $totalSop }}</span>
+                <div class="sop-kpi-icon green" aria-hidden="true">SOP</div>
+            </div>
+        </article>
+        <article class="sop-kpi-card">
+            <div class="sop-kpi-copy">
+                <span class="sop-kpi-title">Documentos archivados</span>
+                <span class="sop-kpi-sub">Ocultos del visor de Taller</span>
+            </div>
+            <div class="sop-kpi-right">
+                <span class="sop-kpi-num">{{ $totalArchivados }}</span>
+                <div class="sop-kpi-icon amber" aria-hidden="true">ARC</div>
+            </div>
+        </article>
     </section>
 
     <section class="card">

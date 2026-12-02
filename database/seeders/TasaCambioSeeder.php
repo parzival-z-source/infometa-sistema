@@ -17,8 +17,8 @@ class TasaCambioSeeder extends Seeder
             [
                 'id_usuario_admin' => $admin->id_usuario,
                 'hora_registro' => now()->format('H:i:s'),
-                'tasa_usd' => 10.50,
-                'tasa_usdt' => 10.80,
+                'tasa_usd' => 12.50,
+                'tasa_usdt' => 12.40,
                 'plazo_reserva_minutos' => 120,
                 'estado' => 'Vigente · Bloqueada',
             ]

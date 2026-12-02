@@ -88,6 +88,23 @@ class CatalogoPreventaController extends Controller
         $productos = $query->paginate(10)->withQueryString();
         $totalEncontrados = $productos->total();
 
+        $hayFiltros = $termino !== ''
+            || ($categoriaFiltro !== null && $categoriaFiltro !== '')
+            || $request->filled('marca')
+            || $request->boolean('solo_disponibles')
+            || $request->input('disponibilidad') === 'disponible'
+            || $request->input('disponibilidad') === 'agotado'
+            || $orden !== 'recomendados';
+
+        if ($request->ajax() || $request->boolean('ajax') || $request->header('X-Requested-With') === 'XMLHttpRequest') {
+            return view('preventa.catalogo._resultados', compact(
+                'productos',
+                'totalEncontrados',
+                'tasaUsd',
+                'hayFiltros'
+            ));
+        }
+
         $totalUnidadesDisponibles = (int) Producto::where('estado', 'Activo')
             ->sum('stock_disponible');
 

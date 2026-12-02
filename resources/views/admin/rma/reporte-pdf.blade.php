@@ -37,7 +37,7 @@
 </head>
 <body>
     <div class="actions">
-        <button type="button" class="btn-white" onclick="window.close()">Cerrar</button>
+        <a href="{{ route('admin.rma.show', $rma->codigo_rma) }}" class="btn-white" style="text-decoration: none;">← Volver al expediente</a>
         <button type="button" class="btn-blue" onclick="window.print()">Imprimir / Guardar PDF</button>
     </div>
 
@@ -65,13 +65,13 @@
 
     <div class="box">
         <h3>Falla Reportada y Condición Física</h3>
-        <p>{{ $rma->descripcion_falla }}</p>
+        <x-texto-estructurado :texto="$rma->descripcion_falla" />
     </div>
 
     @if ($rma->evaluacion_tecnica)
         <div class="box">
             <h3>Evaluación Técnica y Notas de Seguimiento</h3>
-            <p style="white-space: pre-line;">{{ $rma->evaluacion_tecnica }}</p>
+            <x-texto-estructurado :texto="$rma->evaluacion_tecnica" />
         </div>
     @endif
 
@@ -90,11 +90,5 @@
         <span>Responsable administrativo: {{ $rma->administrador?->nombre_completo ?? 'Administrador' }}</span>
         <span>InfoMeta · Control de Garantías y Cuarentena</span>
     </div>
-
-    <script>
-        window.addEventListener('load', function () {
-            setTimeout(function () { window.print(); }, 250);
-        });
-    </script>
 </body>
 </html>

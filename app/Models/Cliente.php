@@ -17,7 +17,6 @@ class Cliente extends Model
         'ci_nit',
         'telefono',
         'correo',
-        'direccion',
     ];
 
     public function cotizaciones(): HasMany

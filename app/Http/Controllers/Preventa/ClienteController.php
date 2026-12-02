@@ -36,8 +36,7 @@ class ClienteController extends Controller
                 $q->where('nombre_razon_social', 'like', "%{$termino}%")
                     ->orWhere('ci_nit', 'like', "%{$termino}%")
                     ->orWhere('telefono', 'like', "%{$termino}%")
-                    ->orWhere('correo', 'like', "%{$termino}%")
-                    ->orWhere('direccion', 'like', "%{$termino}%");
+                    ->orWhere('correo', 'like', "%{$termino}%");
             });
         }
 
@@ -146,23 +145,21 @@ class ClienteController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $datos = $request->validate([
-            'tipo_documento' => ['required', Rule::in(['CI', 'NIT'])],
+            'tipo_documento' => ['nullable', Rule::in(['CI', 'NIT'])],
             'nombre_razon_social' => ['required', 'string', 'max:255'],
             'ci_nit' => ['required', 'string', 'max:30', 'unique:cliente,ci_nit'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'correo' => ['nullable', 'email', 'max:255'],
-            'direccion' => ['nullable', 'string', 'max:255'],
         ], [
             'ci_nit.unique' => 'El cliente ya se encuentra registrado',
         ]);
 
         $cliente = Cliente::create([
-            'tipo_documento' => $datos['tipo_documento'],
+            'tipo_documento' => $datos['tipo_documento'] ?? 'CI',
             'nombre_razon_social' => trim($datos['nombre_razon_social']),
             'ci_nit' => trim($datos['ci_nit']),
             'telefono' => ! empty($datos['telefono']) ? trim($datos['telefono']) : null,
             'correo' => ! empty($datos['correo']) ? strtolower(trim($datos['correo'])) : null,
-            'direccion' => ! empty($datos['direccion']) ? trim($datos['direccion']) : null,
         ]);
 
         return redirect()
@@ -173,7 +170,7 @@ class ClienteController extends Controller
     public function update(Request $request, Cliente $cliente): RedirectResponse
     {
         $datos = $request->validate([
-            'tipo_documento' => ['required', Rule::in(['CI', 'NIT'])],
+            'tipo_documento' => ['nullable', Rule::in(['CI', 'NIT'])],
             'nombre_razon_social' => ['required', 'string', 'max:255'],
             'ci_nit' => [
                 'required',
@@ -183,18 +180,16 @@ class ClienteController extends Controller
             ],
             'telefono' => ['nullable', 'string', 'max:30'],
             'correo' => ['nullable', 'email', 'max:255'],
-            'direccion' => ['nullable', 'string', 'max:255'],
         ], [
             'ci_nit.unique' => 'El cliente ya se encuentra registrado',
         ]);
 
         $cliente->update([
-            'tipo_documento' => $datos['tipo_documento'],
+            'tipo_documento' => $datos['tipo_documento'] ?? ($cliente->tipo_documento ?: 'CI'),
             'nombre_razon_social' => trim($datos['nombre_razon_social']),
             'ci_nit' => trim($datos['ci_nit']),
             'telefono' => ! empty($datos['telefono']) ? trim($datos['telefono']) : null,
             'correo' => ! empty($datos['correo']) ? strtolower(trim($datos['correo'])) : null,
-            'direccion' => ! empty($datos['direccion']) ? trim($datos['direccion']) : null,
         ]);
 
         return redirect()
@@ -214,7 +209,48 @@ class ClienteController extends Controller
     }
 
     /**
-     * Endpoint JSON rápido para crear un cliente sin salir del cotizador (CU-17 / CU-02).
+     * Verificación instantánea de CI/NIT duplicado para modales de registro y edición.
+     */
+    public function verificarCi(Request $request): JsonResponse
+    {
+        $ci = trim((string) $request->query('ci', ''));
+        $ignorarId = $request->query('ignorar_id');
+
+        if ($ci === '') {
+            return response()->json([
+                'existe' => false,
+                'cliente' => null,
+            ]);
+        }
+
+        $query = Cliente::whereRaw('LOWER(TRIM(ci_nit)) = ?', [mb_strtolower($ci)]);
+
+        if ($ignorarId !== null && $ignorarId !== '' && is_numeric($ignorarId)) {
+            $query->where('id_cliente', '!=', (int) $ignorarId);
+        }
+
+        $existente = $query->first();
+
+        if (! $existente) {
+            return response()->json([
+                'existe' => false,
+                'cliente' => null,
+            ]);
+        }
+
+        return response()->json([
+            'existe' => true,
+            'cliente' => [
+                'id' => $existente->id_cliente,
+                'nombre_razon_social' => $existente->nombre_razon_social,
+                'ci_nit' => $existente->ci_nit,
+                'url_historial' => route('preventa.clientes.show', $existente->id_cliente),
+            ],
+        ]);
+    }
+
+    /**
+     * Endpoint JSON rápido para crear un cliente sin salir del cotizador o recepción.
      */
     public function storeRapido(Request $request): JsonResponse
     {
@@ -224,7 +260,6 @@ class ClienteController extends Controller
             'ci_nit' => ['required', 'string', 'max:30', 'unique:cliente,ci_nit'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'correo' => ['nullable', 'email', 'max:255'],
-            'direccion' => ['nullable', 'string', 'max:255'],
         ], [
             'ci_nit.unique' => 'El cliente ya se encuentra registrado',
         ]);
@@ -235,7 +270,6 @@ class ClienteController extends Controller
             'ci_nit' => trim($datos['ci_nit']),
             'telefono' => ! empty($datos['telefono']) ? trim($datos['telefono']) : null,
             'correo' => ! empty($datos['correo']) ? strtolower(trim($datos['correo'])) : null,
-            'direccion' => ! empty($datos['direccion']) ? trim($datos['direccion']) : null,
         ]);
 
         return response()->json([
@@ -247,7 +281,6 @@ class ClienteController extends Controller
                 'ci_nit' => $cliente->ci_nit,
                 'telefono' => $cliente->telefono,
                 'correo' => $cliente->correo,
-                'direccion' => $cliente->direccion,
             ],
         ], 201);
     }

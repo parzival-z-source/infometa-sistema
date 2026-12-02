@@ -394,7 +394,7 @@
                     <div style="min-width: 0;">
                         <div style="font-size: 14px; font-weight: 700; color: #172B38;">{{ $pos['cliente']['nombre'] }}</div>
                         <div style="font-size: 12px; color: #6C7C88; margin-top: 2px;">
-                            {{ $pos['cliente']['tipo_doc'] }}: {{ $pos['cliente']['ci_nit'] }} · {{ $pos['cliente']['direccion'] }}
+                            {{ $pos['cliente']['tipo_doc'] }}: {{ $pos['cliente']['ci_nit'] }} · Tel: {{ $pos['cliente']['telefono'] }}
                         </div>
                     </div>
                 </div>
@@ -743,10 +743,6 @@
             <div>
                 <div style="font-size: 11px; color: #6C7C88;">Correo electrónico</div>
                 <div style="color: #172B38;">{{ $pos['cliente']['correo'] }}</div>
-            </div>
-            <div>
-                <div style="font-size: 11px; color: #6C7C88;">Dirección</div>
-                <div style="color: #172B38;">{{ $pos['cliente']['direccion'] }}</div>
             </div>
         </div>
         <div class="modal-footer">

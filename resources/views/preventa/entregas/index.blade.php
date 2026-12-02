@@ -455,22 +455,9 @@
                     <tbody>
                         @forelse ($operacionesPaginadas as $op)
                             @php
-                                $esActiva = $seleccionKeyActiva === $op['seleccion_key'];
-                                $urlSeleccion = route('preventa.entregas', array_merge(request()->query(), ['seleccion' => $op['seleccion_key']])) . '#panel-detalle-entrega';
-                                $bloqueoPayload = [
-                                    'codigo' => $op['codigo'],
-                                    'cliente' => $op['cliente'],
-                                    'tipo_operacion' => $op['tipo_operacion'],
-                                    'estado_financiero' => $op['estado_financiero'],
-                                    'estado_tecnico' => $op['estado_tecnico'],
-                                    'condicion_financiera_ok' => $op['condicion_financiera_ok'],
-                                    'condicion_tecnica_ok' => $op['condicion_tecnica_ok'],
-                                    'requiere_tecnico' => $op['requiere_tecnico'],
-                                    'motivos_bloqueo' => $op['motivos_bloqueo'],
-                                    'accion_requerida' => $op['accion_requerida'],
-                                ];
+                                $urlShow = route('preventa.entregas.show', [$op['tipo_clave'], $op['codigo']]);
                             @endphp
-                            <tr class="{{ $esActiva ? 'ent-row-active' : '' }}">
+                            <tr>
                                 <td>
                                     <span class="code-mono" style="color: #2264E5; font-weight: 700;">{{ $op['codigo'] }}</span>
                                 </td>
@@ -507,22 +494,20 @@
                                 <td style="text-align: right; white-space: nowrap;">
                                     @if ($op['habilitada'])
                                         <a
-                                            href="{{ $urlSeleccion }}"
+                                            href="{{ $urlShow }}"
                                             class="btn btn-sm"
                                             style="background-color: #2264E5; color: #FFFFFF; border: none;"
                                         >
                                             Registrar entrega
                                         </a>
                                     @else
-                                        <button
-                                            type="button"
+                                        <a
+                                            href="{{ $urlShow }}"
                                             class="btn btn-sm"
-                                            style="background-color: #FFFFFF; color: #334155; border: 1px solid #E5E9EF;"
-                                            data-payload="{{ json_encode($bloqueoPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
-                                            onclick="abrirModalEntregaBloqueada(JSON.parse(this.dataset.payload))"
+                                            style="background-color: #FFFFFF; color: #334155; border: 1px solid #D1D5DB;"
                                         >
-                                            Ver motivo
-                                        </button>
+                                            Ver estado
+                                        </a>
                                     @endif
                                 </td>
                             </tr>
@@ -556,24 +541,6 @@
                 @endif
             </div>
         </section>
-
-        <!-- Divisor y Panel Inferior Master-Detail -->
-        <div class="ent-divider"></div>
-
-        <div id="panel-detalle-entrega">
-            @if ($seleccionDetalle)
-                @include('preventa.entregas._detalle-panel', ['detalle' => $seleccionDetalle])
-            @else
-                <section class="ent-card">
-                    <div class="ent-card-body" style="text-align: center; padding: 36px 20px; color: #697586;">
-                        <strong>Detalle y confirmación de entrega</strong>
-                        <p style="font-size: 13px; margin-top: 6px;">
-                            No hay una operación habilitada seleccionada en este momento. Cuando exista una operación lista para entrega, aparecerá aquí automáticamente.
-                        </p>
-                    </div>
-                </section>
-            @endif
-        </div>
 
         <!-- Sección inferior discreta: Historial de Actas de Entrega Recientes -->
         <details class="ent-card">
@@ -610,7 +577,7 @@
                                     @endif
                                 </td>
                                 <td style="text-align: right;">
-                                    <a href="{{ route('preventa.entregas.acta', $acta->id_entrega) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+                                    <a href="{{ route('preventa.entregas.acta', $acta->id_entrega) }}" class="btn btn-secondary btn-sm">
                                         Ver / Imprimir Acta
                                     </a>
                                 </td>
@@ -626,59 +593,7 @@
         </details>
     </div>
 
-    <!-- MODAL 1: ENTREGA BLOQUEADA -->
-    <div id="modalEntregaBloqueada" class="modal-backdrop" onclick="if (event.target === this) this.classList.remove('open')">
-        <div style="background: #FFFFFF; border-radius: 16px; width: 100%; max-width: 540px; padding: 28px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24); display: flex; flex-direction: column; gap: 18px;">
-            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
-                <div style="display: flex; align-items: flex-start; gap: 12px;">
-                    <div style="width: 40px; height: 40px; border-radius: 9999px; background: #FEF3C7; color: #B45309; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                        !
-                    </div>
-                    <div>
-                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                            <h2 style="font-size: 18px; font-weight: 700; color: #172333;">Entrega Bloqueada</h2>
-                            <span id="blq_codigo" class="code-mono" style="padding: 3px 9px; border-radius: 6px; background: #EFF4FA; color: #1E3A5F; font-size: 11.5px; font-weight: 700;"></span>
-                        </div>
-                        <p style="font-size: 12.5px; color: #697586; margin-top: 2px;">Validación de condiciones de retiro</p>
-                    </div>
-                </div>
-                <button type="button" class="modal-close" onclick="document.getElementById('modalEntregaBloqueada').classList.remove('open')">×</button>
-            </div>
-
-            <div style="background: #F8FAFC; border: 1px solid #E5E9EF; border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                <div>
-                    <div class="ent-meta-kicker">Cliente</div>
-                    <div id="blq_cliente" style="font-size: 13.5px; font-weight: 600; color: #172333; margin-top: 3px;"></div>
-                </div>
-                <div>
-                    <div class="ent-meta-kicker">Tipo de operación</div>
-                    <div id="blq_tipo" style="font-size: 13.5px; font-weight: 600; color: #172333; margin-top: 3px;"></div>
-                </div>
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-                <div class="ent-meta-kicker">Estado de requisitos obligatorios</div>
-                <div id="blq_requisitos" style="display: flex; flex-direction: column; gap: 8px;"></div>
-            </div>
-
-            <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; padding: 13px 15px; color: #92400E; font-size: 12.5px; line-height: 1.5;">
-                <strong>Acción requerida:</strong> <span id="blq_accion"></span>
-            </div>
-
-            <div style="display: flex; justify-content: flex-end;">
-                <button
-                    type="button"
-                    class="btn"
-                    style="background-color: #2563EB; color: #FFFFFF; border: none; padding: 0 22px; height: 40px; border-radius: 8px; font-weight: 600;"
-                    onclick="document.getElementById('modalEntregaBloqueada').classList.remove('open')"
-                >
-                    Entendido
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODAL 2: ¡ENTREGA REGISTRADA EXITOSAMENTE! -->
+    <!-- MODAL: ¡ENTREGA REGISTRADA EXITOSAMENTE! -->
     @if (session('entrega_registrada'))
         @php
             $entReg = session('entrega_registrada');
@@ -744,8 +659,6 @@
                 <div style="display: flex; flex-direction: column; gap: 10px;">
                     <a
                         href="{{ route('preventa.entregas.acta', $entReg['id_entrega']) }}"
-                        target="_blank"
-                        rel="noopener"
                         style="width: 100%; height: 44px; border-radius: 8px; background: #2563EB; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"
                     >
                         Imprimir Comprobante de Entrega (PDF)
@@ -762,70 +675,3 @@
         </div>
     @endif
 @endsection
-
-@push('scripts')
-<script>
-    function escaparHtmlEnt(str) {
-        return String(str ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    function abrirModalEntregaBloqueada(op) {
-        document.getElementById('blq_codigo').textContent = op.codigo;
-        document.getElementById('blq_cliente').textContent = op.cliente;
-        document.getElementById('blq_tipo').textContent = op.tipo_operacion;
-        document.getElementById('blq_accion').textContent = op.accion_requerida || 'Completa los requisitos pendientes para habilitar la entrega.';
-
-        const reqCont = document.getElementById('blq_requisitos');
-        const bloques = [];
-
-        if (op.condicion_financiera_ok) {
-            bloques.push(`
-                <div style="background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                    <span style="font-size: 13px; font-weight: 600; color: #166534;">✓ Condición Financiera Cumplida</span>
-                    <span style="padding: 3px 9px; border-radius: 9999px; background: #DCFCE7; color: #166534; font-size: 11px; font-weight: 600;">${escaparHtmlEnt(op.estado_financiero)}</span>
-                </div>
-            `);
-        } else {
-            bloques.push(`
-                <div style="background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                    <span style="font-size: 13px; font-weight: 600; color: #991B1B;">✕ Saldo Pendiente en Caja</span>
-                    <span style="padding: 3px 9px; border-radius: 9999px; background: #FEE2E2; color: #991B1B; font-size: 11px; font-weight: 600;">${escaparHtmlEnt(op.estado_financiero)}</span>
-                </div>
-            `);
-        }
-
-        if (op.requiere_tecnico) {
-            if (op.condicion_tecnica_ok) {
-                bloques.push(`
-                    <div style="background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                        <span style="font-size: 13px; font-weight: 600; color: #166534;">✓ Condición Técnica Cumplida</span>
-                        <span style="padding: 3px 9px; border-radius: 9999px; background: #DCFCE7; color: #166534; font-size: 11px; font-weight: 600;">${escaparHtmlEnt(op.estado_tecnico)}</span>
-                    </div>
-                `);
-            } else {
-                bloques.push(`
-                    <div style="background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                        <span style="font-size: 13px; font-weight: 600; color: #991B1B;">✕ Trabajo Técnico Incompleto</span>
-                        <span style="padding: 3px 9px; border-radius: 9999px; background: #FEE2E2; color: #991B1B; font-size: 11px; font-weight: 600;">${escaparHtmlEnt(op.estado_tecnico)}</span>
-                    </div>
-                `);
-            }
-        }
-
-        reqCont.innerHTML = bloques.join('');
-        document.getElementById('modalEntregaBloqueada').classList.add('open');
-    }
-
-    if (window.location.hash === '#panel-detalle-entrega') {
-        const el = document.getElementById('panel-detalle-entrega');
-        if (el) {
-            setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-        }
-    }
-</script>
-@endpush

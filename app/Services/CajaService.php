@@ -108,7 +108,7 @@ class CajaService
     {
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         if ($tasaHoy === null) {
-            throw new DomainException('No existe tasa USD configurada para hoy. Contacta al Administrador (CU-14).');
+            throw new DomainException('No existe tasa USD configurada para hoy. Contacta al Administrador.');
         }
 
         $tasaUsd = (float) $tasaHoy->tasa_usd;
@@ -215,7 +215,7 @@ class CajaService
         $montoUsd = (float) ($datosPago['monto_usd_fisico'] ?? 0);
 
         if ($montoUsd > 0 && $tasaHoy === null) {
-            throw new DomainException('No existe tasa USD configurada para hoy. Contacta al Administrador (CU-14).');
+            throw new DomainException('No existe tasa USD configurada para hoy. Contacta al Administrador.');
         }
 
         $tasaRef = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
@@ -386,7 +386,7 @@ class CajaService
                 stockFisicoAnterior: $anteriorFisico,
                 stockFisicoNuevo: $nuevoFisico,
                 documentoOrigen: $codigoSal,
-                justificacion: "Salida comercial automática (CU-08) por liquidación total de {$docRef} en Caja."
+                justificacion: "Salida comercial automática por liquidación total de {$docRef} en Caja."
             );
         }
 
@@ -453,7 +453,7 @@ class CajaService
         $montoUsd = (float) ($datosEgreso['monto_usd_fisico'] ?? 0);
 
         if ($montoUsd > 0 && $tasaHoy === null) {
-            throw new DomainException('No existe tasa USD configurada para hoy. Contacta al Administrador (CU-14).');
+            throw new DomainException('No existe tasa USD configurada para hoy. Contacta al Administrador.');
         }
 
         $tasaRef = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
@@ -609,7 +609,7 @@ class CajaService
                 throw new DomainException(
                     'Existe diferencia entre el efectivo esperado y el declarado (BOB: ' .
                     number_format($diferenciaBob, 2) . ' / USD: ' . number_format($diferenciaUsd, 2) .
-                    '). Es obligatorio registrar la justificación del descuadre (CU-09 flujo 6a).'
+                    '). Es obligatorio registrar la justificación del descuadre.'
                 );
             }
 

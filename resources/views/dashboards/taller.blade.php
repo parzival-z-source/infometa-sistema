@@ -1505,9 +1505,15 @@
                     <button type="button" class="tlr-close-x" onclick="cerrarModalesTaller()" aria-label="Cerrar">×</button>
                 </div>
 
-                <h2 id="mqrTitulo" style="font-size: 22px; font-weight: 700; color: #182230; margin: 0;">
-                    Iniciar Registro en Dispositivo Móvil — ORD-000000
+                <h2 id="mqrTitulo" style="font-size: 21px; font-weight: 700; color: #182230; margin: 0;">
+                    Iniciar Registro en Dispositivo Móvil
                 </h2>
+
+                <div>
+                    <span id="mqrCodigoBadge" class="code-mono whitespace-nowrap" style="display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 9999px; background: #EFF6FF; border: 1px solid #BFDBFE; color: #1D4ED8; font-size: 13px; font-weight: 700; white-space: nowrap;">
+                        ORD-000000
+                    </span>
+                </div>
 
                 <p id="mqrSub" style="font-size: 15px; color: #667085; line-height: 1.5; margin: 0; max-width: 480px;">
                     Escanea este código QR con tu celular o tablet para abrir el escáner de componentes.
@@ -1794,7 +1800,9 @@
         window.abrirModalQr = function (data) {
             window.cerrarModalesTaller();
 
-            document.getElementById('mqrTitulo').textContent = 'Iniciar Registro en Dispositivo Móvil — ' + data.codigo;
+            document.getElementById('mqrTitulo').textContent = 'Iniciar Registro en Dispositivo Móvil';
+            const badgeCod = document.getElementById('mqrCodigoBadge');
+            if (badgeCod) badgeCod.textContent = data.codigo;
             document.getElementById('mqrSub').textContent =
                 'Escanea este código QR con tu celular o tablet para abrir el escáner de componentes de la ' + data.codigo + '.';
 

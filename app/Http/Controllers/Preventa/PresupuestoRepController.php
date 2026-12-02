@@ -22,112 +22,85 @@ class PresupuestoRepController extends Controller
 
     public function index(Request $request): View
     {
-        $tab = $request->input('tab') === 'historial' ? 'historial' : 'pendientes';
-
         $countPendientes = PresupuestoRep::where('estado', 'Pendiente de Autorización')->count();
-        $countHistorial = PresupuestoRep::whereIn('estado', ['Aprobado', 'Rechazado'])->count();
+        $countAprobados = PresupuestoRep::where('estado', 'Aprobado')->count();
+        $countRechazados = PresupuestoRep::where('estado', 'Rechazado')->count();
 
-        $pendientes = collect();
-        $presupuestoSeleccionado = null;
+        $query = PresupuestoRep::with([
+            'reparacion.cliente',
+            'reparacion.tecnico',
+            'asesorDecision',
+        ])
+            ->orderByRaw("CASE WHEN estado = 'Pendiente de Autorización' THEN 0 ELSE 1 END ASC")
+            ->orderByDesc('fecha_hora')
+            ->orderByDesc('id_presupuesto');
 
-        $historialDecisiones = collect();
-        $ultimaVersionPorRep = [];
-        $trazaRep = null;
-        $trazaCodigoActivo = null;
-
-        if ($tab === 'pendientes') {
-            $pendientes = PresupuestoRep::with([
-                'reparacion.cliente',
-                'reparacion.tecnico',
-                'reparacion.presupuestos' => fn ($q) => $q->orderBy('id_presupuesto'),
-                'detallesRepuestos.producto',
-            ])
-                ->where('estado', 'Pendiente de Autorización')
-                ->orderByDesc('fecha_hora')
-                ->orderByDesc('id_presupuesto')
-                ->get();
-
-            if ($request->filled('presupuesto')) {
-                $presupuestoSeleccionado = $pendientes->firstWhere('id_presupuesto', (int) $request->input('presupuesto'));
-            }
-            $presupuestoSeleccionado = $presupuestoSeleccionado ?? $pendientes->first();
-        } else {
-            $query = PresupuestoRep::with([
-                'reparacion.cliente',
-                'reparacion.tecnico',
-                'asesorDecision',
-                'detallesRepuestos.producto',
-            ])
-                ->whereIn('estado', ['Aprobado', 'Rechazado'])
-                ->orderByDesc('fecha_decision')
-                ->orderByDesc('id_presupuesto');
-
-            if ($request->filled('q')) {
-                $termino = trim((string) $request->input('q'));
-                $query->where(function ($q) use ($termino) {
-                    $q->where('codigo_rep', 'like', "%{$termino}%")
-                        ->orWhereHas('reparacion.cliente', fn ($cq) => $cq
-                            ->where('nombre_razon_social', 'like', "%{$termino}%")
-                            ->orWhere('ci_nit', 'like', "%{$termino}%"));
-                });
-            }
-
-            if ($request->filled('decision') && in_array($request->input('decision'), ['Aprobado', 'Rechazado'], true)) {
-                $query->where('estado', $request->input('decision'));
-            }
-
-            $mesInput = trim((string) $request->input('mes', ''));
-            if (preg_match('/^\d{4}-\d{2}$/', $mesInput)) {
-                $fechaMes = Carbon::createFromFormat('Y-m', $mesInput)->startOfMonth();
-                $query->whereYear('fecha_decision', $fechaMes->year)
-                    ->whereMonth('fecha_decision', $fechaMes->month);
-            }
-
-            $historialDecisiones = $query->get();
-
-            $codigosRep = $historialDecisiones->pluck('codigo_rep')->unique()->values();
-            if ($codigosRep->isNotEmpty()) {
-                $conteoPorRep = PresupuestoRep::whereIn('codigo_rep', $codigosRep)
-                    ->selectRaw('codigo_rep, MAX(id_presupuesto) as max_id, COUNT(*) as total_ver')
-                    ->groupBy('codigo_rep')
-                    ->get()
-                    ->keyBy('codigo_rep');
-
-                foreach ($conteoPorRep as $cod => $row) {
-                    $ultimaVersionPorRep[$cod] = (int) $row->max_id;
-                }
-
-                if ($request->filled('traza')) {
-                    $trazaCodigoActivo = strtoupper(trim((string) $request->input('traza')));
-                } else {
-                    $repConMultiples = $historialDecisiones->first(
-                        fn (PresupuestoRep $p) => (int) ($conteoPorRep[$p->codigo_rep]->total_ver ?? 1) > 1
-                    );
-                    $trazaCodigoActivo = $repConMultiples?->codigo_rep ?? $historialDecisiones->first()?->codigo_rep;
-                }
-
-                if ($trazaCodigoActivo) {
-                    $trazaRep = Reparacion::with([
-                        'cliente',
-                        'tecnico',
-                        'presupuestos' => fn ($q) => $q
-                            ->with(['asesorDecision', 'detallesRepuestos.producto'])
-                            ->orderBy('id_presupuesto'),
-                    ])->where('codigo_rep', $trazaCodigoActivo)->first();
-                }
-            }
+        $q = trim((string) $request->input('q', ''));
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('codigo_rep', 'like', "%{$q}%")
+                    ->orWhere('version', 'like', "%{$q}%")
+                    ->orWhereHas('reparacion', fn ($rq) => $rq
+                        ->where('equipo_descripcion', 'like', "%{$q}%")
+                        ->orWhereHas('cliente', fn ($cq) => $cq
+                            ->where('nombre_razon_social', 'like', "%{$q}%")
+                            ->orWhere('ci_nit', 'like', "%{$q}%")));
+            });
         }
 
+        $estadoFiltro = (string) $request->input('estado', '');
+        if (in_array($estadoFiltro, ['Pendiente de Autorización', 'Aprobado', 'Rechazado'], true)) {
+            $query->where('estado', $estadoFiltro);
+        }
+
+        $mesInput = trim((string) $request->input('mes', ''));
+        if (preg_match('/^\d{4}-\d{2}$/', $mesInput)) {
+            $fechaMes = Carbon::createFromFormat('Y-m', $mesInput)->startOfMonth();
+            $query->whereYear('fecha_hora', $fechaMes->year)
+                ->whereMonth('fecha_hora', $fechaMes->month);
+        }
+
+        $presupuestos = $query->paginate(12)->withQueryString();
+
         return view('preventa.presupuestos.index', compact(
-            'tab',
+            'presupuestos',
             'countPendientes',
-            'countHistorial',
-            'pendientes',
-            'presupuestoSeleccionado',
-            'historialDecisiones',
-            'ultimaVersionPorRep',
-            'trazaRep',
-            'trazaCodigoActivo'
+            'countAprobados',
+            'countRechazados'
+        ));
+    }
+
+    public function show(Request $request, Reparacion $reparacion): View
+    {
+        $reparacion->load([
+            'cliente',
+            'asesor',
+            'tecnico',
+            'presupuestos' => fn ($q) => $q
+                ->with(['asesorDecision', 'detallesRepuestos.producto'])
+                ->orderBy('id_presupuesto'),
+        ]);
+
+        if ($reparacion->presupuestos->isEmpty()) {
+            abort(404, 'Esta orden de reparación aún no tiene presupuestos emitidos.');
+        }
+
+        $presupuestoActual = null;
+        if ($request->filled('presupuesto')) {
+            $presupuestoActual = $reparacion->presupuestos
+                ->firstWhere('id_presupuesto', (int) $request->input('presupuesto'));
+        }
+
+        if (! $presupuestoActual) {
+            $presupuestoActual = $reparacion->presupuestos
+                ->where('estado', 'Pendiente de Autorización')
+                ->last()
+                ?? $reparacion->presupuestos->last();
+        }
+
+        return view('preventa.presupuestos.show', compact(
+            'reparacion',
+            'presupuestoActual'
         ));
     }
 
@@ -155,6 +128,7 @@ class PresupuestoRepController extends Controller
 
         return redirect()
             ->route('preventa.presupuestos')
+            ->with('success', "Aprobación registrada para {$presupuesto->codigo_rep} ({$presupuesto->version}). Repuestos reservados y reparación habilitada en Taller.")
             ->with('decision_presupuesto', [
                 'estado' => 'Aprobado',
                 'codigo_rep' => $presupuesto->codigo_rep,
@@ -194,6 +168,7 @@ class PresupuestoRepController extends Controller
 
         return redirect()
             ->route('preventa.presupuestos')
+            ->with('success', "Rechazo registrado para {$presupuesto->codigo_rep} ({$presupuesto->version}). La orden retornó a Taller para devolución sin reparación.")
             ->with('decision_presupuesto', [
                 'estado' => 'Rechazado',
                 'codigo_rep' => $presupuesto->codigo_rep,

@@ -86,50 +86,63 @@
 
         .usr-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 290px));
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
             gap: 16px;
         }
 
         .usr-kpi-card {
             background-color: #FFFFFF;
-            border: 1px solid #E4E7EC;
+            border: 1px solid #E5E9EF;
             border-radius: 12px;
             padding: 18px 20px;
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
-            gap: 12px;
+            align-items: center;
+            gap: 14px;
         }
 
         .usr-kpi-copy {
             display: flex;
             flex-direction: column;
             gap: 4px;
+            min-width: 0;
+            flex: 1;
         }
 
         .usr-kpi-title {
             font-size: 13px;
             font-weight: 600;
-            color: #182230;
+            color: #172333;
+            line-height: 1.3;
         }
 
         .usr-kpi-sub {
-            font-size: 12px;
-            color: #667085;
+            font-size: 11.5px;
+            font-weight: 400;
+            color: #697586;
+            line-height: 1.35;
+        }
+
+        .usr-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
         }
 
         .usr-kpi-num {
-            margin-top: 8px;
-            font-size: 38px;
-            font-weight: 600;
-            color: #182230;
-            line-height: 1.05;
+            font-size: 32px;
+            font-weight: 700;
+            color: #172333;
+            line-height: 1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
             letter-spacing: -0.02em;
         }
 
         .usr-kpi-icon {
-            width: 40px;
-            height: 40px;
+            width: 42px;
+            height: 42px;
             border-radius: 10px;
             background-color: #F5F7F9;
             color: #0F766E;
@@ -850,15 +863,17 @@
                 <div class="usr-kpi-copy">
                     <span class="usr-kpi-title">Personal registrado</span>
                     <span class="usr-kpi-sub">Total empleados</span>
-                    <span class="usr-kpi-num">{{ $totalEmpleados }}</span>
                 </div>
-                <div class="usr-kpi-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="9" cy="7" r="4"></circle>
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                    </svg>
+                <div class="usr-kpi-right">
+                    <span class="usr-kpi-num">{{ $totalEmpleados }}</span>
+                    <div class="usr-kpi-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                        </svg>
+                    </div>
                 </div>
             </article>
 
@@ -866,14 +881,16 @@
                 <div class="usr-kpi-copy">
                     <span class="usr-kpi-title">Accesos activos</span>
                     <span class="usr-kpi-sub">Empleados habilitados</span>
-                    <span class="usr-kpi-num">{{ $accesosActivos }}</span>
                 </div>
-                <div class="usr-kpi-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="8.5" cy="7" r="4"></circle>
-                        <polyline points="17 11 19 13 23 9"></polyline>
-                    </svg>
+                <div class="usr-kpi-right">
+                    <span class="usr-kpi-num">{{ $accesosActivos }}</span>
+                    <div class="usr-kpi-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="8.5" cy="7" r="4"></circle>
+                            <polyline points="17 11 19 13 23 9"></polyline>
+                        </svg>
+                    </div>
                 </div>
             </article>
 
@@ -881,15 +898,17 @@
                 <div class="usr-kpi-copy">
                     <span class="usr-kpi-title">Accesos inactivos</span>
                     <span class="usr-kpi-sub">Deshabilitados</span>
-                    <span class="usr-kpi-num">{{ $accesosInactivos }}</span>
                 </div>
-                <div class="usr-kpi-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="8.5" cy="7" r="4"></circle>
-                        <line x1="18" y1="8" x2="23" y2="13"></line>
-                        <line x1="23" y1="8" x2="18" y2="13"></line>
-                    </svg>
+                <div class="usr-kpi-right">
+                    <span class="usr-kpi-num">{{ $accesosInactivos }}</span>
+                    <div class="usr-kpi-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="8.5" cy="7" r="4"></circle>
+                            <line x1="18" y1="8" x2="23" y2="13"></line>
+                            <line x1="23" y1="8" x2="18" y2="13"></line>
+                        </svg>
+                    </div>
                 </div>
             </article>
         </section>
@@ -1057,7 +1076,9 @@
                                             action="{{ route('admin.usuarios.toggle-estado', $usuario) }}"
                                             style="display: inline-flex; align-items: center;"
                                             @if (! $esCuentaPropia)
-                                                onsubmit="return confirm('¿Confirmas {{ $esActivo ? 'desactivar' : 'activar' }} el acceso de {{ addslashes($usuario->nombre_completo) }}?');"
+                                                data-nombre="{{ $usuario->nombre_completo }}"
+                                                data-accion="{{ $esActivo ? 'desactivar' : 'activar' }}"
+                                                onsubmit="return abrirModalToggleUsuario(event, this)"
                                             @endif
                                         >
                                             @csrf
@@ -1304,6 +1325,28 @@
             </form>
         </div>
     </div>
+
+    {{-- Modal propio de confirmación: Activar / Desactivar acceso de empleado --}}
+    <div id="modalConfirmarToggleUsuario" class="modal-backdrop" onclick="if (event.target === this) cerrarModalToggleUsuario()" role="dialog" aria-modal="true" aria-labelledby="tituloToggleUsuario">
+        <div style="width: 100%; max-width: 440px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; gap: 16px;">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+                <div style="display: flex; align-items: flex-start; gap: 12px;">
+                    <span id="iconoToggleUsuario" style="width: 40px; height: 40px; border-radius: 11px; background: #FEF2F2; border: 1px solid #FECACA; color: #DC2626; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 18px; font-weight: 700;">!</span>
+                    <div>
+                        <h2 id="tituloToggleUsuario" style="margin: 0; font-size: 16.5px; font-weight: 700; color: #0F172A;">Confirmar cambio de estado</h2>
+                        <p id="textoToggleUsuario" style="margin: 4px 0 0 0; font-size: 12.5px; color: #64748B; line-height: 1.45;"></p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="cerrarModalToggleUsuario()" aria-label="Cerrar">×</button>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #EEF2F6; padding-top: 14px;">
+                <button type="button" class="emp-btn-cancel" onclick="cerrarModalToggleUsuario()">Cancelar</button>
+                <button type="button" id="btnConfirmarToggleUsuario" onclick="confirmarToggleUsuario()" style="height: 38px; padding: 0 16px; border-radius: 8px; border: none; background: #2264E5; color: #FFFFFF; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')
@@ -1408,9 +1451,55 @@
             document.getElementById('empEyeClosed').style.display = visible ? 'none' : 'block';
         };
 
+        let formTogglePendiente = null;
+        window.abrirModalToggleUsuario = function (ev, formEl) {
+            ev.preventDefault();
+            formTogglePendiente = formEl;
+            const nombre = formEl.dataset.nombre || 'este usuario';
+            const accion = formEl.dataset.accion || 'actualizar';
+            const esDesactivar = accion === 'desactivar';
+
+            const tit = document.getElementById('tituloToggleUsuario');
+            const txt = document.getElementById('textoToggleUsuario');
+            const btn = document.getElementById('btnConfirmarToggleUsuario');
+            const ico = document.getElementById('iconoToggleUsuario');
+
+            if (tit) tit.textContent = esDesactivar ? '¿Desactivar acceso del empleado?' : '¿Activar acceso del empleado?';
+            if (txt) txt.textContent = esDesactivar
+                ? ('Se suspenderá el inicio de sesión de ' + nombre + ' hasta que vuelva a habilitarse.')
+                : ('Se habilitará nuevamente el acceso al sistema para ' + nombre + '.');
+            if (btn) {
+                btn.textContent = esDesactivar ? 'Sí, desactivar' : 'Sí, activar';
+                btn.style.background = esDesactivar ? '#DC2626' : '#16A34A';
+            }
+            if (ico) {
+                ico.style.background = esDesactivar ? '#FEF2F2' : '#ECFDF3';
+                ico.style.borderColor = esDesactivar ? '#FECACA' : '#BBF7D0';
+                ico.style.color = esDesactivar ? '#DC2626' : '#15803D';
+                ico.textContent = esDesactivar ? '!' : '✓';
+            }
+
+            document.getElementById('modalConfirmarToggleUsuario')?.classList.add('open');
+            return false;
+        };
+
+        window.cerrarModalToggleUsuario = function () {
+            formTogglePendiente = null;
+            document.getElementById('modalConfirmarToggleUsuario')?.classList.remove('open');
+        };
+
+        window.confirmarToggleUsuario = function () {
+            if (formTogglePendiente) {
+                formTogglePendiente.submit();
+            }
+        };
+
         document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape' && modal.classList.contains('open')) {
-                cerrarModalEmpleado();
+            if (event.key === 'Escape') {
+                if (modal.classList.contains('open')) {
+                    cerrarModalEmpleado();
+                }
+                cerrarModalToggleUsuario();
             }
         });
 

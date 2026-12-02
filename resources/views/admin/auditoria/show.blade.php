@@ -497,7 +497,7 @@
 
                     <div class="det-just-box">
                         <span class="det-meta-kicker">Justificación Registrada</span>
-                        <p class="det-just-text">{{ $movimiento->justificacion }}</p>
+                        <x-texto-estructurado :texto="$movimiento->justificacion" class="det-just-text" />
                     </div>
                 </div>
             </article>
@@ -561,6 +561,11 @@
                                 <td>
                                     <span class="det-prod-name">{{ $fila['nombre'] }}</span>
                                     <span class="det-prod-sku">{{ $fila['sku'] }}</span>
+                                    @if (! empty($fila['impacto_cuarentena']))
+                                        <span style="display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; padding: 3px 9px; border-radius: 999px; background-color: #F3E8FF; color: #7E22CE; font-size: 11px; font-weight: 600;">
+                                            ⊘ {{ $fila['impacto_cuarentena'] }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td style="text-align: center;">
                                     <span style="font-family: var(--font-mono); font-size: 13.5px; font-weight: 700; color: {{ $vColor }};">

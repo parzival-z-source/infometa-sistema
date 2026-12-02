@@ -102,38 +102,56 @@
         /* 4 Tarjetas KPI */
         .autp-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
             gap: 16px;
         }
 
         .autp-kpi-card {
-            min-height: 104px;
             background-color: #FFFFFF;
             border: 1px solid #E5E9EF;
             border-radius: 12px;
             padding: 18px 20px;
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
-            gap: 12px;
+            align-items: center;
+            gap: 14px;
         }
 
         .autp-kpi-copy {
             display: flex;
             flex-direction: column;
             gap: 4px;
+            min-width: 0;
+            flex: 1;
         }
 
         .autp-kpi-label {
-            font-size: 12.5px;
+            font-size: 13px;
             font-weight: 600;
+            color: #172333;
+            line-height: 1.3;
+        }
+
+        .autp-kpi-sub {
+            font-size: 11.5px;
+            font-weight: 400;
             color: #697586;
+            line-height: 1.35;
+        }
+
+        .autp-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
         }
 
         .autp-kpi-num {
-            font-size: 28px;
+            font-size: 32px;
             font-weight: 700;
-            line-height: 1.1;
+            line-height: 1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
             letter-spacing: -0.02em;
             color: #172333;
         }
@@ -142,14 +160,9 @@
         .autp-kpi-num.blue { color: #1D4ED8; }
         .autp-kpi-num.green { color: #157448; }
 
-        .autp-kpi-sub {
-            font-size: 11.5px;
-            color: #697586;
-        }
-
         .autp-kpi-icon {
-            width: 40px;
-            height: 40px;
+            width: 42px;
+            height: 42px;
             border-radius: 10px;
             font-size: 18px;
             font-weight: 700;
@@ -624,37 +637,45 @@
             <article class="autp-kpi-card">
                 <div class="autp-kpi-copy">
                     <span class="autp-kpi-label">Solicitudes pendientes</span>
-                    <span class="autp-kpi-num amber">{{ $pendientes }}</span>
                     <span class="autp-kpi-sub">Requieren decisión administrativa</span>
                 </div>
-                <div class="autp-kpi-icon amber" aria-hidden="true">◷</div>
+                <div class="autp-kpi-right">
+                    <span class="autp-kpi-num amber">{{ $pendientes }}</span>
+                    <div class="autp-kpi-icon amber" aria-hidden="true">◷</div>
+                </div>
             </article>
 
             <article class="autp-kpi-card">
                 <div class="autp-kpi-copy">
                     <span class="autp-kpi-label">Aprobadas por ejecutar</span>
-                    <span class="autp-kpi-num blue">{{ $aprobadasPorEjecutar }}</span>
                     <span class="autp-kpi-sub">Espera confirmación en Caja</span>
                 </div>
-                <div class="autp-kpi-icon blue" aria-hidden="true">✓</div>
+                <div class="autp-kpi-right">
+                    <span class="autp-kpi-num blue">{{ $aprobadasPorEjecutar }}</span>
+                    <div class="autp-kpi-icon blue" aria-hidden="true">✓</div>
+                </div>
             </article>
 
             <article class="autp-kpi-card">
                 <div class="autp-kpi-copy">
                     <span class="autp-kpi-label">Ejecutadas</span>
-                    <span class="autp-kpi-num green">{{ $ejecutadasMes }}</span>
                     <span class="autp-kpi-sub">En {{ $mesActualNombre }}</span>
                 </div>
-                <div class="autp-kpi-icon green" aria-hidden="true">▣</div>
+                <div class="autp-kpi-right">
+                    <span class="autp-kpi-num green">{{ $ejecutadasMes }}</span>
+                    <div class="autp-kpi-icon green" aria-hidden="true">▣</div>
+                </div>
             </article>
 
             <article class="autp-kpi-card">
                 <div class="autp-kpi-copy">
                     <span class="autp-kpi-label">Rechazadas</span>
-                    <span class="autp-kpi-num">{{ $rechazadas }}</span>
                     <span class="autp-kpi-sub">Con justificación registrada</span>
                 </div>
-                <div class="autp-kpi-icon red" aria-hidden="true">⊘</div>
+                <div class="autp-kpi-right">
+                    <span class="autp-kpi-num">{{ $rechazadas }}</span>
+                    <div class="autp-kpi-icon red" aria-hidden="true">⊘</div>
+                </div>
             </article>
         </section>
 
@@ -909,7 +930,7 @@
                         <div>
                             <span class="autp-kicker" style="margin-bottom: 6px;">Justificación del Solicitante</span>
                             <div class="autp-just-box">
-                                {{ $autActiva->justificacion_solicitud }}
+                                <x-texto-estructurado :texto="$autActiva->justificacion_solicitud" />
                             </div>
                         </div>
 
@@ -964,8 +985,8 @@
                                     Resuelta por <strong>{{ $autActiva->administradorResolutor?->nombre_completo ?? 'Administrador' }}</strong>
                                     ({{ $autActiva->administradorResolutor?->rol?->nombre ?? 'Administrador' }})
                                 </div>
-                                <div style="font-size: 12.5px; color: #334155; background: #FFFFFF; border: 1px solid #E5E9EF; border-radius: 6px; padding: 9px 11px; line-height: 1.45;">
-                                    {{ $autActiva->justificacion_decision ?: 'Sin observación adicional registrada.' }}
+                                <div style="font-size: 12.5px; color: #334155; background: #FFFFFF; border: 1px solid #E5E9EF; border-radius: 6px; padding: 9px 11px;">
+                                    <x-texto-estructurado :texto="$autActiva->justificacion_decision" vacio="Sin observación adicional registrada." />
                                 </div>
                             </div>
                         @endif

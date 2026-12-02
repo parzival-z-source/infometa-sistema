@@ -7,7 +7,7 @@
 @section('content')
     <div class="page-header">
         <div class="page-title-group">
-            <span class="page-eyebrow">Abastecimiento · CU-11</span>
+            <span class="page-eyebrow">Abastecimiento</span>
             <h1 class="page-title">Gestión de Proveedores</h1>
             <p class="page-subtitle">Administra distribuidores oficiales de hardware y garantías RMA.</p>
         </div>

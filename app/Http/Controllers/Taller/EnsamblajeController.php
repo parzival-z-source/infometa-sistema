@@ -11,6 +11,7 @@ use App\Services\QrSvgService;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
@@ -195,20 +196,42 @@ class EnsamblajeController extends Controller
             ->orderByDesc('id_evidencia')
             ->get();
 
-        // Series disponibles en almacén por SKU para facilitar selección/verificación rápida
-        $skusSerializados = $orden->detalles
-            ->filter(fn ($d) => $d->producto?->requiere_serie)
-            ->pluck('sku')
-            ->all();
+        // Mapear foto WebP -> unidad serializada (SKU y S/N) para la galería dividida
+        $unidadesPorRuta = UnidadSerializada::with('producto')
+            ->where('codigo_ord', $orden->codigo_ord)
+            ->whereNotNull('url_foto_etiqueta')
+            ->get()
+            ->keyBy('url_foto_etiqueta');
 
-        $seriesDisponiblesPorSku = empty($skusSerializados)
-            ? collect()
-            : UnidadSerializada::whereIn('sku', $skusSerializados)
-                ->where('estado', 'Disponible')
-                ->whereNull('codigo_ord')
-                ->orderBy('numero_serie')
-                ->get()
-                ->groupBy('sku');
+        $evidenciasEtiquetas = $evidencias
+            ->filter(fn (EvidenciaFotografica $e) => str_contains(mb_strtolower((string) $e->tipo_foto), 'etiqueta'))
+            ->map(function (EvidenciaFotografica $e) use ($unidadesPorRuta): array {
+                $u = $unidadesPorRuta->get($e->ruta_archivo_webp);
+
+                return [
+                    'url' => asset('storage/' . $e->ruta_archivo_webp),
+                    'tipo_foto' => $e->tipo_foto,
+                    'peso_kb' => (int) $e->peso_kb,
+                    'fecha_hora' => $e->fecha_hora?->format('d/m/Y H:i') ?? '',
+                    'sku' => $u?->sku,
+                    'numero_serie' => $u?->numero_serie,
+                    'producto' => $u?->producto?->nombre,
+                ];
+            })
+            ->values();
+
+        $evidenciasGenerales = $evidencias
+            ->filter(fn (EvidenciaFotografica $e) => ! str_contains(mb_strtolower((string) $e->tipo_foto), 'etiqueta'))
+            ->map(fn (EvidenciaFotografica $e): array => [
+                'url' => asset('storage/' . $e->ruta_archivo_webp),
+                'tipo_foto' => $e->tipo_foto,
+                'peso_kb' => (int) $e->peso_kb,
+                'fecha_hora' => $e->fecha_hora?->format('d/m/Y H:i') ?? '',
+            ])
+            ->values();
+
+        // Series disponibles en almacén por SKU (o reservadas sin foto para esta orden)
+        $seriesDisponiblesPorSku = $this->obtenerSeriesDisponiblesPorSku($orden);
 
         $urlHandoff = null;
         $qrSvg = null;
@@ -218,7 +241,7 @@ class EnsamblajeController extends Controller
         if ($esTecnicoAsignado && $enCurso) {
             $urlHandoff = URL::temporarySignedRoute(
                 'taller.movil.handoff',
-                now()->addMinutes(5),
+                now()->addMinutes(30),
                 [
                     'user' => Auth::id(),
                     'orden' => $orden->codigo_ord,
@@ -234,6 +257,8 @@ class EnsamblajeController extends Controller
             'intervencion',
             'progresoSeries',
             'evidencias',
+            'evidenciasEtiquetas',
+            'evidenciasGenerales',
             'seriesDisponiblesPorSku',
             'urlHandoff',
             'qrSvg',
@@ -337,6 +362,7 @@ class EnsamblajeController extends Controller
         }
 
         $checklistDefinicion = EnsamblajeService::CHECKLIST_ITEMS;
+        $seriesDisponiblesPorSku = $this->obtenerSeriesDisponiblesPorSku($orden);
         $urlActualFirmada = $request->fullUrl();
 
         return view('taller.ensamblajes.movil', compact(
@@ -346,6 +372,7 @@ class EnsamblajeController extends Controller
             'evidencias',
             'evidenciasPorRuta',
             'categoriasPorSku',
+            'seriesDisponiblesPorSku',
             'checklistDefinicion',
             'paso',
             'urlActualFirmada'
@@ -363,7 +390,7 @@ class EnsamblajeController extends Controller
             'return_url' => ['nullable', 'string'],
         ], [
             'numero_serie.required' => 'Escanea o ingresa el número de serie (S/N).',
-            'foto_etiqueta.required' => 'La fotografía legible de la etiqueta S/N es obligatoria (RN-01).',
+            'foto_etiqueta.required' => 'La fotografía legible de la etiqueta S/N es obligatoria.',
             'foto_etiqueta.image' => 'El archivo subido debe ser una fotografía válida (JPG, PNG o WebP).',
         ]);
 
@@ -445,6 +472,8 @@ class EnsamblajeController extends Controller
             'actividades_realizadas' => ['nullable', 'string', 'max:3000'],
             'programas_instalados' => ['nullable', 'string', 'max:2000'],
             'incidencias' => ['nullable', 'string', 'max:2000'],
+            'observaciones_cierre' => ['nullable', 'string', 'max:2000'],
+            'actualizar_checklist' => ['nullable', 'boolean'],
             'checklist' => ['nullable', 'array'],
             'resultado_calidad' => ['nullable', Rule::in(['Control Aprobado', 'Requiere Correcciones'])],
             'return_url' => ['nullable', 'string'],
@@ -457,7 +486,7 @@ class EnsamblajeController extends Controller
         }
 
         return $this->redirigirRetorno($datos['return_url'] ?? null, $orden)
-            ->with('success', "Avance técnico y checklist de calidad actualizados ({$datos['estado_tecnico']}).");
+            ->with('success', "Avance técnico actualizado ({$datos['estado_tecnico']}).");
     }
 
     public function finalizar(Request $request, OrdenMaestra $orden): RedirectResponse
@@ -477,6 +506,8 @@ class EnsamblajeController extends Controller
                 $this->ensamblajeService->actualizarFaseYCalidad(Auth::user(), $orden, [
                     'estado_tecnico' => 'Control de Calidad',
                     'programas_instalados' => $datos['programas_instalados'] ?? null,
+                    'observaciones_cierre' => $datos['observaciones_cierre'] ?? null,
+                    'actualizar_checklist' => true,
                     'checklist' => $datos['checklist'],
                     'resultado_calidad' => 'Control Aprobado',
                 ]);
@@ -498,7 +529,7 @@ class EnsamblajeController extends Controller
         }
 
         return redirect()
-            ->route('taller.ensamblajes')
+            ->route('taller.ensamblajes.show', $orden->codigo_ord)
             ->with('success', "Ensamblaje de {$orden->codigo_ord} finalizado como «Lista para Entrega».");
     }
 
@@ -508,8 +539,39 @@ class EnsamblajeController extends Controller
             $orden->tipo_orden !== 'Ensamblaje'
             || ! in_array($orden->estado_financiero, ['Anticipo Recibido', 'Pagada'], true)
         ) {
-            abort(403, 'Esta orden no cumple las condiciones de ingreso a Taller de Ensamblaje (RN-04).');
+            abort(403, 'Esta orden no cumple las condiciones de ingreso a Taller de Ensamblaje.');
         }
+    }
+
+    private function obtenerSeriesDisponiblesPorSku(OrdenMaestra $orden): Collection
+    {
+        $skusSerializados = $orden->detalles
+            ->filter(fn ($d) => $d->producto?->requiere_serie)
+            ->pluck('sku')
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($skusSerializados)) {
+            return collect();
+        }
+
+        return UnidadSerializada::whereIn('sku', $skusSerializados)
+            ->where(function ($query) use ($orden): void {
+                $query->where(function ($disponible): void {
+                    $disponible->where('estado', 'Disponible')
+                        ->whereNull('codigo_ord')
+                        ->whereNull('codigo_rep')
+                        ->whereNull('codigo_rma');
+                })->orWhere(function ($reservada) use ($orden): void {
+                    $reservada->where('estado', 'Reservada')
+                        ->where('codigo_ord', $orden->codigo_ord)
+                        ->whereNull('url_foto_etiqueta');
+                });
+            })
+            ->orderBy('numero_serie')
+            ->get()
+            ->groupBy('sku');
     }
 
     private function redirigirRetorno(?string $returnUrl, OrdenMaestra $orden): RedirectResponse

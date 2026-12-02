@@ -66,7 +66,6 @@
                 'ci_nit' => $reparacion->cliente?->ci_nit ?? '—',
                 'telefono' => $reparacion->cliente?->telefono ?: 'No registrado',
                 'correo' => $reparacion->cliente?->correo ?: 'No registrado',
-                'direccion' => $reparacion->cliente?->direccion ?: 'Santa Cruz de la Sierra',
             ],
             'items' => $itemsPos,
             'total_unidades' => $totalUnidades,

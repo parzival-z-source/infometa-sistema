@@ -194,6 +194,8 @@
             <div id="mprevDesc" style="font-size: 12.5px; color: #667384; line-height: 1.4;">—</div>
         </div>
 
+        <div id="mprevAvisoInmutable" style="display: none; padding: 10px 12px; border-radius: 10px; background: #EFF6FF; border: 1px solid #BFDBFE; color: #1E40AF; font-size: 12px; font-weight: 600; line-height: 1.45;"></div>
+
         <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 4px;">
             <button
                 type="button"
@@ -308,6 +310,12 @@
             document.getElementById('mprevPeso').textContent = (data.peso_kb ? (data.peso_kb + ' KB') : 'WebP') + ' · WebP (< 500 KB)';
             document.getElementById('mprevDesc').textContent = data.descripcion || '';
 
+            const avisoInm = document.getElementById('mprevAvisoInmutable');
+            if (avisoInm) {
+                avisoInm.style.display = 'none';
+                avisoInm.textContent = '';
+            }
+
             const btnDel = document.getElementById('mprevBtnEliminar');
             btnDel.style.display = data.permite_eliminar === false ? 'none' : 'block';
 
@@ -323,7 +331,11 @@
                 previewOnDelete();
                 window.cerrarPreviewFoto();
             } else {
-                alert('Las fotografías de trazabilidad registradas son inmutables. Para corregir una etiqueta, registra una nueva captura desde estación.');
+                const avisoInm = document.getElementById('mprevAvisoInmutable');
+                if (avisoInm) {
+                    avisoInm.textContent = 'Las fotografías de trazabilidad registradas son inmutables. Para corregir una etiqueta, registra una nueva captura desde estación.';
+                    avisoInm.style.display = 'block';
+                }
             }
         });
     })();

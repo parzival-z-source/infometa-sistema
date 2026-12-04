@@ -8,8 +8,16 @@
     @php
         $tasaUsdVal = $tasaVigente ? (float) $tasaVigente->tasa_usd : 0.0;
         $totalPendientes = $ordenesPorCobrar + $reparacionesPorCobrar;
-        $ingresosTurnoBs = $turnoAbierto ? (float) $turnoAbierto->total_ingresos_bs : 0.0;
-        $reembolsosTurnoBs = $turnoAbierto ? (float) $turnoAbierto->total_egresos_reembolsos_bs : 0.0;
+        $cobrosBrutosBs = $resumenTurno ? (float) $resumenTurno['cobros_brutos_bs'] : 0.0;
+        $reembolsosTurnoBs = $resumenTurno
+            ? (float) $resumenTurno['total_reembolsos_bs']
+            : ($turnoAbierto ? (float) $turnoAbierto->total_egresos_reembolsos_bs : 0.0);
+        $ingresosNetosBs = $resumenTurno
+            ? (float) $resumenTurno['ingresos_netos_bs']
+            : round($cobrosBrutosBs - $reembolsosTurnoBs, 2);
+        $cantidadReembolsos = $resumenTurno ? (int) $resumenTurno['cantidad_reembolsos'] : 0;
+        $esperadoBob = $resumenTurno ? (float) $resumenTurno['efectivo_esperado_bob'] : 0.0;
+        $esperadoUsd = $resumenTurno ? (float) $resumenTurno['efectivo_esperado_usd'] : 0.0;
         $fondoInicialBob = $turnoAbierto ? (float) $turnoAbierto->monto_inicial_bob : 0.0;
         $fondoInicialUsd = $turnoAbierto ? (float) $turnoAbierto->monto_inicial_usd : 0.0;
     @endphp
@@ -458,16 +466,16 @@
                 </div>
             </a>
 
-            {{-- KPI 3: Ingresos del turno --}}
+            {{-- KPI 3: Ingresos netos del turno --}}
             <a href="{{ route('caja.cobros', ['tab' => 'historial']) }}" class="cdash-kpi-card">
                 <div class="cdash-kpi-body">
-                    <span class="cdash-kpi-label">Ingresos del turno</span>
+                    <span class="cdash-kpi-label">Ingresos netos del turno</span>
                     <span class="cdash-kpi-meta">
-                        Fondo inicial: Bs. {{ number_format($fondoInicialBob, 2, ',', '.') }} / $us {{ number_format($fondoInicialUsd, 2, ',', '.') }}
+                        Cobros brutos: Bs. {{ number_format($cobrosBrutosBs, 2, ',', '.') }} · Fondo inicial: Bs. {{ number_format($fondoInicialBob, 2, ',', '.') }} / $us {{ number_format($fondoInicialUsd, 2, ',', '.') }}
                     </span>
                 </div>
                 <div class="cdash-kpi-right">
-                    <span class="cdash-kpi-value">Bs. {{ number_format($ingresosTurnoBs, 2, ',', '.') }}</span>
+                    <span class="cdash-kpi-value">Bs. {{ number_format($ingresosNetosBs, 2, ',', '.') }}</span>
                     <div class="cdash-kpi-icon green" aria-hidden="true">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="2" y="6" width="20" height="12" rx="2"></rect>
@@ -478,14 +486,18 @@
                 </div>
             </a>
 
-            {{-- KPI 4: Reembolsos ejecutados --}}
+            {{-- KPI 4: Reembolsos autorizados --}}
             <a href="{{ route('caja.arqueo') }}" class="cdash-kpi-card">
                 <div class="cdash-kpi-body">
-                    <span class="cdash-kpi-label">Reembolsos ejecutados</span>
-                    <span class="cdash-kpi-meta">Respaldados con autorización</span>
+                    <span class="cdash-kpi-label">Reembolsos autorizados</span>
+                    <span class="cdash-kpi-meta">
+                        {{ $cantidadReembolsos }} {{ $cantidadReembolsos === 1 ? 'devolución ejecutada' : 'devoluciones ejecutadas' }} · Respaldados con autorización
+                    </span>
                 </div>
                 <div class="cdash-kpi-right">
-                    <span class="cdash-kpi-value">Bs. {{ number_format($reembolsosTurnoBs, 2, ',', '.') }}</span>
+                    <span class="cdash-kpi-value" style="{{ $reembolsosTurnoBs > 0 ? 'color: #B91C1C;' : '' }}">
+                        {{ $reembolsosTurnoBs > 0 ? '- ' : '' }}Bs. {{ number_format($reembolsosTurnoBs, 2, ',', '.') }}
+                    </span>
                     <div class="cdash-kpi-icon red" aria-hidden="true">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="9 14 4 9 9 4"></polyline>
@@ -596,6 +608,30 @@
                                 <span class="badge badge-warning">Turno Cerrado</span>
                             @endif
                         </div>
+
+                        @if ($turnoAbierto)
+                            <div style="border-top: 1px solid #EEF2F6; padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                                <div class="cdash-info-key" style="font-size: 12px; font-weight: 600; color: #192D3D;">Resumen financiero del turno</div>
+                                <div class="cdash-info-row">
+                                    <span class="cdash-info-key">Cobros brutos del turno</span>
+                                    <span class="cdash-info-val code-mono">Bs. {{ number_format($cobrosBrutosBs, 2, ',', '.') }}</span>
+                                </div>
+                                <div class="cdash-info-row">
+                                    <span class="cdash-info-key">Reembolsos autorizados</span>
+                                    <span class="cdash-info-val code-mono" style="color: {{ $reembolsosTurnoBs > 0 ? '#B91C1C' : '#697586' }};">
+                                        {{ $reembolsosTurnoBs > 0 ? '- ' : '' }}Bs. {{ number_format($reembolsosTurnoBs, 2, ',', '.') }}
+                                    </span>
+                                </div>
+                                <div class="cdash-info-row" style="border-top: 1px dashed #DCE4EE; padding-top: 8px;">
+                                    <span class="cdash-info-key" style="font-weight: 600; color: #192D3D;">Ingresos netos del turno</span>
+                                    <span class="cdash-info-val code-mono" style="color: #1E3A5F;">Bs. {{ number_format($ingresosNetosBs, 2, ',', '.') }}</span>
+                                </div>
+                                <div class="cdash-info-row" style="font-size: 12px;">
+                                    <span class="cdash-info-key">Efectivo esperado en gaveta</span>
+                                    <span class="cdash-info-val code-mono">Bs. {{ number_format($esperadoBob, 2, ',', '.') }} · $us {{ number_format($esperadoUsd, 2, ',', '.') }}</span>
+                                </div>
+                            </div>
+                        @endif
 
                         <div style="border-top: 1px solid #EEF2F6; padding-top: 12px;">
                             <div class="cdash-info-key" style="font-size: 12px; margin-bottom: 6px;">Métodos de pago habilitados</div>

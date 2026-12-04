@@ -401,6 +401,7 @@ class DashboardController extends Controller
         $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         $tasaVigente = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
         $turnoAbierto = $this->cajaService->obtenerTurnoAbierto($cajero);
+        $resumenTurno = $turnoAbierto ? $this->cajaService->calcularResumenArqueo($turnoAbierto) : null;
 
         $ordenesPorCobrar = OrdenMaestra::whereIn('estado_financiero', ['Pendiente de Cobro', 'Anticipo Recibido'])
             ->where('saldo_pendiente_usd', '>', 0)
@@ -421,7 +422,15 @@ class DashboardController extends Controller
                     $codigoOrden = $c->codigo_ord ?? $c->codigo_rep ?? $c->codigo_rma ?? $c->codigo_aut ?? ('#' . $c->id_cobro);
 
                     if ($c->tipo_operacion === 'Reembolso') {
-                        $metodoPago = 'Reembolso';
+                        if ((float) $c->monto_usd_fisico > 0) {
+                            $metodoPago = 'Reembolso · Efectivo USD';
+                        } elseif ((float) $c->monto_qr_bs > 0) {
+                            $metodoPago = 'Reembolso · QR';
+                        } elseif ((float) $c->monto_transferencia_bs > 0) {
+                            $metodoPago = 'Reembolso · Transferencia';
+                        } else {
+                            $metodoPago = 'Reembolso · Efectivo BOB';
+                        }
                     } else {
                         $metodos = [];
                         if ((float) $c->monto_usd_fisico > 0) {
@@ -470,6 +479,7 @@ class DashboardController extends Controller
             'tasaHoy',
             'tasaVigente',
             'turnoAbierto',
+            'resumenTurno',
             'ordenesPorCobrar',
             'reparacionesPorCobrar',
             'cobrosRecientes'

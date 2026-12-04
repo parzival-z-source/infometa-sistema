@@ -66,14 +66,31 @@ class CompraIngresoService
             throw new DomainException('Debes agregar al menos un producto a la compra.');
         }
 
+        $tasaReferencia = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
+
+        $tieneTasaUsdCustom = isset($datos['tasa_usd_compra']) && is_numeric($datos['tasa_usd_compra']) && (float) $datos['tasa_usd_compra'] > 0;
+        $tieneTasaUsdtCustom = isset($datos['tasa_usdt_compra']) && is_numeric($datos['tasa_usdt_compra']) && (float) $datos['tasa_usdt_compra'] > 0;
+
+        $tasaUsdHist = $tieneTasaUsdCustom
+            ? round((float) $datos['tasa_usd_compra'], 2)
+            : ($tasaReferencia ? (float) $tasaReferencia->tasa_usd : 0.00);
+
+        $tasaUsdtHist = $tieneTasaUsdtCustom
+            ? round((float) $datos['tasa_usdt_compra'], 2)
+            : ($tasaReferencia ? (float) $tasaReferencia->tasa_usdt : 0.00);
+
         $usaDivisa = isset($monedasUsadas['USD']) || isset($monedasUsadas['USDT']);
-        if ($usaDivisa && $tasaHoy === null) {
+        if ($usaDivisa && $tasaHoy === null && ! $tieneTasaUsdCustom && ! $tieneTasaUsdtCustom) {
             throw new DomainException('No existe un tipo de cambio fijado para hoy. Configúralo antes de registrar compras en USD o USDT.');
         }
 
-        $tasaReferencia = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
-        $tasaUsdHist = $tasaReferencia ? (float) $tasaReferencia->tasa_usd : 0.00;
-        $tasaUsdtHist = $tasaReferencia ? (float) $tasaReferencia->tasa_usdt : 0.00;
+        if (isset($monedasUsadas['USD']) && $tasaUsdHist <= 0) {
+            throw new DomainException('Debes ingresar un tipo de cambio USD mayor a 0 para registrar productos en USD.');
+        }
+
+        if (isset($monedasUsadas['USDT']) && $tasaUsdtHist <= 0) {
+            throw new DomainException('Debes ingresar un tipo de cambio USDT mayor a 0 para registrar productos en USDT.');
+        }
 
         $monedasUnicas = array_keys($monedasUsadas);
         $monedaCompra = count($monedasUnicas) === 1 ? $monedasUnicas[0] : 'BOB';
@@ -133,15 +150,24 @@ class CompraIngresoService
     }
 
     /**
-     * Crea una nueva compra (COM) y registra su ingreso físico inicial (ING) en una sola transacción atómica.
+     * Crea una nueva compra (COM) y, si hay unidades recibidas hoy, registra su ingreso físico inicial (ING)
+     * en una sola transacción atómica. Si todas las cantidades recibidas son 0, queda en estado Pendiente sin crear ING.
      *
-     * @return array{compra: Compra, ingreso: IngresoAlmacen}
+     * @return array{compra: Compra, ingreso: ?IngresoAlmacen}
      */
     public function crearCompraConIngreso(Usuario $admin, array $datos, array $items, array $recepciones): array
     {
         return DB::transaction(function () use ($admin, $datos, $items, $recepciones): array {
             $compra = $this->crearCompra($admin, $datos, $items);
-            $ingreso = $this->registrarIngreso($admin, $compra, $recepciones);
+
+            $totalARecibir = 0;
+            foreach ($recepciones as $rec) {
+                $totalARecibir += max(0, (int) ($rec['cantidad'] ?? 0));
+            }
+
+            $ingreso = $totalARecibir > 0
+                ? $this->registrarIngreso($admin, $compra, $recepciones)
+                : null;
 
             return [
                 'compra' => $compra->fresh(['proveedor', 'detalles.producto', 'ingresos']),

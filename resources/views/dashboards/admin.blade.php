@@ -6,13 +6,6 @@
 
 @section('content')
     @php
-        $mesesLargo = [
-            1 => 'enero', 2 => 'febrero', 3 => 'marzo', 4 => 'abril',
-            5 => 'mayo', 6 => 'junio', 7 => 'julio', 8 => 'agosto',
-            9 => 'septiembre', 10 => 'octubre', 11 => 'noviembre', 12 => 'diciembre',
-        ];
-        $fechaLargaHoy = now()->format('d') . ' de ' . $mesesLargo[(int) now()->format('n')] . ' de ' . now()->format('Y');
-        $plazoActual = $tasaVigente?->plazo_reserva_minutos ?? 1440;
         $exportBaseUrl = route('admin.dashboard.exportar');
         $exportBaseUrlJson = json_encode($exportBaseUrl, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
     @endphp
@@ -474,34 +467,6 @@
             flex-direction: column;
         }
 
-        .mtc-rate-box {
-            height: 50px;
-            border: 1px solid #DCE1E8;
-            border-radius: 8px;
-            padding: 0 14px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            background-color: #FFFFFF;
-        }
-
-        .mtc-rate-box:focus-within {
-            border-color: #2463DE;
-            box-shadow: 0 0 0 3px rgba(36, 99, 222, 0.12);
-        }
-
-        .mtc-rate-input {
-            width: 100%;
-            border: none;
-            outline: none;
-            background: transparent;
-            font-family: var(--font-sans);
-            font-size: 18px;
-            font-weight: 500;
-            color: #192433;
-        }
-
         /* Radio cards formato exportación */
         .mexp-fmt-grid {
             display: grid;
@@ -557,13 +522,13 @@
                 <p class="adm-subtitle">Una visión clara de tus ventas, inventario y servicio posventa.</p>
             </div>
             <div class="adm-actions">
-                <button type="button" class="adm-btn-sec" onclick="abrirModalTasa()">
+                <a href="{{ route('admin.tasa-cambio.index') }}" class="adm-btn-sec" style="text-decoration: none;">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <line x1="12" y1="1" x2="12" y2="23"></line>
                         <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
                     </svg>
                     <span>Configurar tasa de cambio</span>
-                </button>
+                </a>
                 <button type="button" class="adm-btn-pri" onclick="abrirModalExportar()">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -831,102 +796,7 @@
     </div>
 
     {{-- ===================================================================== --}}
-    {{-- MODAL 1: FIJAR TIPO DE CAMBIO DIARIO                                  --}}
-    {{-- ===================================================================== --}}
-    <div id="modalTasaDiaria" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesAdmin()">
-        <div class="mtc-card" role="dialog" aria-modal="true" aria-labelledby="mtcTitle">
-            <div style="padding: 20px 28px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
-                <div>
-                    <h2 id="mtcTitle" style="font-size: 22px; font-weight: 600; color: #192433; margin: 0; line-height: 1.25;">
-                        Fijar Tipo de Cambio Diario
-                    </h2>
-                    <p style="font-size: 14px; color: #667181; margin: 4px 0 0 0;">{{ $fechaLargaHoy }}</p>
-                </div>
-                <button
-                    type="button"
-                    onclick="cerrarModalesAdmin()"
-                    aria-label="Cerrar"
-                    style="width: 30px; height: 30px; border-radius: 8px; border: none; background: #F1F5F9; color: #475569; font-size: 18px; line-height: 1; cursor: pointer;"
-                >×</button>
-            </div>
-
-            <form method="POST" action="{{ route('admin.tasa-cambio.store') }}">
-                @csrf
-                <input type="hidden" name="plazo_reserva_minutos" value="{{ $plazoActual }}" />
-
-                <div style="padding: 0 28px 24px 28px; display: flex; flex-direction: column; gap: 16px;">
-                    <p style="font-size: 13px; color: #667181; line-height: 1.5; margin: 0;">
-                        Establece la tasa de conversión para las ventas y compras de hoy. Esta tasa se bloqueará para los cajeros.
-                    </p>
-
-                    <div style="display: flex; flex-direction: column; gap: 6px;">
-                        <label for="inpTasaUsd" style="font-size: 13px; font-weight: 600; color: #192433;">Cotización USD (Dólar físico)</label>
-                        <div class="mtc-rate-box">
-                            <input
-                                id="inpTasaUsd"
-                                type="number"
-                                name="tasa_usd"
-                                step="0.01"
-                                min="0.01"
-                                value="{{ old('tasa_usd', number_format($tasaUsdHoy, 2, '.', '')) }}"
-                                class="mtc-rate-input"
-                                required
-                            />
-                            <span style="font-size: 14px; font-weight: 600; color: #667181;">Bs.</span>
-                        </div>
-                    </div>
-
-                    <div style="display: flex; flex-direction: column; gap: 6px;">
-                        <label for="inpTasaUsdt" style="font-size: 13px; font-weight: 600; color: #192433;">Cotización USDT (Dólar digital)</label>
-                        <div class="mtc-rate-box">
-                            <input
-                                id="inpTasaUsdt"
-                                type="number"
-                                name="tasa_usdt"
-                                step="0.01"
-                                min="0.01"
-                                value="{{ old('tasa_usdt', number_format($tasaUsdtHoy, 2, '.', '')) }}"
-                                class="mtc-rate-input"
-                                required
-                            />
-                            <span style="font-size: 14px; font-weight: 600; color: #667181;">Bs.</span>
-                        </div>
-                    </div>
-
-                    @if ($tasaHoy !== null)
-                        <div style="display: flex; flex-direction: column; gap: 6px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px;">
-                            <label for="inpMotivoTasa" style="font-size: 12.5px; font-weight: 600; color: #92400E;">
-                                Motivo de corrección (tasa ya fijada hoy) *
-                            </label>
-                            <input
-                                id="inpMotivoTasa"
-                                type="text"
-                                name="motivo_correccion"
-                                value="{{ old('motivo_correccion') }}"
-                                class="input-control"
-                                style="height: 38px; background: #FFFFFF;"
-                                placeholder="Ej. Ajuste por variación oficial de cotización de mercado"
-                                minlength="5"
-                                required
-                            />
-                        </div>
-                    @endif
-                </div>
-
-                <div style="padding: 20px 28px; border-top: 1px solid #EDF0F4;">
-                    <button
-                        type="submit"
-                        style="width: 100%; height: 46px; border-radius: 8px; border: none; background: #2463DE; color: #FFFFFF; font-family: var(--font-sans); font-size: 14px; font-weight: 600; cursor: pointer;"
-                    >
-                        Guardar y Bloquear Tasa
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    {{-- ===================================================================== --}}
-    {{-- MODAL 2: EXPORTAR RESUMEN GENERAL                                     --}}
+    {{-- MODAL: EXPORTAR RESUMEN GENERAL                                       --}}
     {{-- ===================================================================== --}}
     <div id="modalExportarResumen" class="modal-backdrop" onclick="if (event.target === this) cerrarModalesAdmin()">
         <div class="mtc-card" style="padding: 24px; gap: 18px;" role="dialog" aria-modal="true" aria-labelledby="mexpTitle">
@@ -999,18 +869,12 @@
     (function () {
         const EXPORT_BASE_URL = {!! $exportBaseUrlJson !!};
 
-        window.abrirModalTasa = function () {
-            window.cerrarModalesAdmin();
-            document.getElementById('modalTasaDiaria').classList.add('open');
-        };
-
         window.abrirModalExportar = function () {
             window.cerrarModalesAdmin();
             document.getElementById('modalExportarResumen').classList.add('open');
         };
 
         window.cerrarModalesAdmin = function () {
-            document.getElementById('modalTasaDiaria').classList.remove('open');
             document.getElementById('modalExportarResumen').classList.remove('open');
         };
 

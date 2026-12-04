@@ -134,13 +134,35 @@ class PreventaService
                 ];
             }
 
-            $descuentoUsd = max(0.0, round((float) ($datos['descuento_usd'] ?? 0), 2));
-            if ($descuentoUsd >= $subtotalUsd && $subtotalUsd > 0) {
-                throw new DomainException('El descuento en USD no puede ser mayor o igual al subtotal de la cotización.');
-            }
+            $subtotalBs = round($subtotalUsd * $tasaUsd, 2);
 
-            $totalUsd = round($subtotalUsd - $descuentoUsd, 2);
-            $totalBsRef = round($totalUsd * $tasaUsd, 2);
+            if (array_key_exists('descuento_bs', $datos)) {
+                $descuentoBs = round((float) $datos['descuento_bs'], 2);
+                if ($descuentoBs < 0) {
+                    throw new DomainException('El descuento en Bs. no puede ser negativo.');
+                }
+                if ($descuentoBs > $subtotalBs) {
+                    throw new DomainException(
+                        'El descuento en Bs. no puede ser mayor al subtotal de la cotización (Bs. ' . number_format($subtotalBs, 2, ',', '.') . ').'
+                    );
+                }
+
+                $descuentoUsd = min($subtotalUsd, round($descuentoBs / $tasaUsd, 2));
+                $totalBsRef = round(max(0.0, $subtotalBs - $descuentoBs), 2);
+                $totalUsd = round(max(0.0, $subtotalUsd - $descuentoUsd), 2);
+            } else {
+                $descuentoUsdRaw = round((float) ($datos['descuento_usd'] ?? 0), 2);
+                if ($descuentoUsdRaw < 0) {
+                    throw new DomainException('El descuento no puede ser negativo.');
+                }
+                if ($descuentoUsdRaw > $subtotalUsd) {
+                    throw new DomainException('El descuento no puede ser mayor al subtotal de la cotización.');
+                }
+
+                $descuentoUsd = $descuentoUsdRaw;
+                $totalUsd = round(max(0.0, $subtotalUsd - $descuentoUsd), 2);
+                $totalBsRef = round($totalUsd * $tasaUsd, 2);
+            }
 
             if ($cotizacionExistente !== null) {
                 $cot->update([

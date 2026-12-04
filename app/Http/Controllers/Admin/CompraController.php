@@ -189,19 +189,21 @@ class CompraController extends Controller
                 'codigo_com_existente' => ['required', 'exists:compra,codigo_com'],
                 'items' => ['required', 'array', 'min:1'],
                 'items.*.sku' => ['required', 'exists:producto,sku'],
-                'items.*.cantidad_adquirida' => ['required', 'integer', 'min:0'],
+                'items.*.cantidad_recibida' => ['required_without:items.*.cantidad_adquirida', 'nullable', 'integer', 'min:0'],
+                'items.*.cantidad_adquirida' => ['nullable', 'integer', 'min:0'],
                 'items.*.series' => ['nullable', 'array'],
                 'items.*.series.*' => ['nullable', 'string', 'max:100'],
                 'items.*.diferir_series' => ['nullable', 'boolean'],
             ], [
                 'codigo_com_existente.required' => 'Selecciona la compra pendiente a recibir.',
                 'items.required' => 'Debes mantener al menos un producto a recibir.',
+                'items.*.cantidad_recibida.min' => 'La cantidad a recibir hoy no puede ser negativa.',
             ]);
 
             $compra = Compra::findOrFail($datos['codigo_com_existente']);
             $recepciones = [];
             foreach ($datos['items'] as $item) {
-                $cant = (int) ($item['cantidad_adquirida'] ?? 0);
+                $cant = (int) ($item['cantidad_recibida'] ?? $item['cantidad_adquirida'] ?? 0);
                 if ($cant <= 0) {
                     continue;
                 }
@@ -231,9 +233,12 @@ class CompraController extends Controller
                 'id_proveedor' => ['required', 'exists:proveedor,id_proveedor'],
                 'nro_factura_recibo' => ['required', 'string', 'max:100'],
                 'fecha' => ['required', 'date'],
+                'tasa_usd_compra' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
+                'tasa_usdt_compra' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
                 'items' => ['required', 'array', 'min:1'],
                 'items.*.sku' => ['required', 'exists:producto,sku'],
-                'items.*.cantidad_adquirida' => ['required', 'integer', 'gt:0'],
+                'items.*.cantidad_adquirida' => ['required', 'integer', 'min:1'],
+                'items.*.cantidad_recibida' => ['required', 'integer', 'min:0', 'lte:items.*.cantidad_adquirida'],
                 'items.*.costo_unitario' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
                 'items.*.moneda' => ['required', Rule::in(['BOB', 'USD', 'USDT'])],
                 'items.*.series' => ['nullable', 'array'],
@@ -242,8 +247,14 @@ class CompraController extends Controller
             ], [
                 'id_proveedor.required' => 'Selecciona un proveedor activo.',
                 'nro_factura_recibo.required' => 'Ingresa el número de factura o recibo de respaldo.',
-                'items.required' => 'Agrega al menos un producto para registrar el ingreso.',
-                'items.*.cantidad_adquirida.gt' => 'La cantidad debe ser mayor a 0.',
+                'tasa_usd_compra.required' => 'Ingresa el tipo de cambio USD aplicado a esta compra.',
+                'tasa_usd_compra.gt' => 'El tipo de cambio USD aplicado a la compra debe ser mayor a 0.',
+                'tasa_usdt_compra.required' => 'Ingresa el tipo de cambio USDT aplicado a esta compra.',
+                'tasa_usdt_compra.gt' => 'El tipo de cambio USDT aplicado a la compra debe ser mayor a 0.',
+                'items.required' => 'Agrega al menos un producto para registrar la compra.',
+                'items.*.cantidad_adquirida.min' => 'La cantidad adquirida debe ser al menos 1.',
+                'items.*.cantidad_recibida.min' => 'La cantidad a recibir hoy no puede ser negativa.',
+                'items.*.cantidad_recibida.lte' => 'La cantidad a recibir hoy no puede ser mayor a la cantidad adquirida.',
                 'items.*.costo_unitario.gt' => 'El costo unitario debe ser mayor a 0.',
             ]);
 
@@ -251,18 +262,35 @@ class CompraController extends Controller
             $recepciones = [];
             foreach ($datos['items'] as $item) {
                 $sku = $item['sku'];
-                $cant = (int) $item['cantidad_adquirida'];
+                $cantAdquirida = (int) $item['cantidad_adquirida'];
+                $cantRecibida = (int) $item['cantidad_recibida'];
+
+                if ($cantRecibida > $cantAdquirida) {
+                    return back()
+                        ->withInput()
+                        ->with('error', "La cantidad a recibir hoy ({$cantRecibida}) para {$sku} no puede superar la cantidad adquirida ({$cantAdquirida}).");
+                }
+
                 $itemsCompra[] = [
                     'sku' => $sku,
-                    'cantidad_adquirida' => $cant,
+                    'cantidad_adquirida' => $cantAdquirida,
                     'costo_unitario' => (float) $item['costo_unitario'],
                     'moneda' => $item['moneda'],
                 ];
-                $recepciones[$sku] = [
-                    'cantidad' => $cant,
-                    'series' => $item['series'] ?? [],
-                    'diferir_series' => ! empty($item['diferir_series']),
-                ];
+
+                if ($cantRecibida > 0) {
+                    if (isset($recepciones[$sku])) {
+                        $recepciones[$sku]['cantidad'] += $cantRecibida;
+                        $recepciones[$sku]['series'] = array_merge($recepciones[$sku]['series'], $item['series'] ?? []);
+                        $recepciones[$sku]['diferir_series'] = $recepciones[$sku]['diferir_series'] || ! empty($item['diferir_series']);
+                    } else {
+                        $recepciones[$sku] = [
+                            'cantidad' => $cantRecibida,
+                            'series' => $item['series'] ?? [],
+                            'diferir_series' => ! empty($item['diferir_series']),
+                        ];
+                    }
+                }
             }
 
             try {
@@ -273,6 +301,8 @@ class CompraController extends Controller
                         'nro_factura_recibo' => $datos['nro_factura_recibo'],
                         'fecha' => $datos['fecha'],
                         'moneda_origen' => $itemsCompra[0]['moneda'] ?? 'USD',
+                        'tasa_usd_compra' => (float) $datos['tasa_usd_compra'],
+                        'tasa_usdt_compra' => (float) $datos['tasa_usdt_compra'],
                     ],
                     $itemsCompra,
                     $recepciones
@@ -281,12 +311,20 @@ class CompraController extends Controller
                 return back()->withInput()->with('error', $e->getMessage());
             }
 
+            $compraCreada = $resultado['compra'];
+            $ingresoCreado = $resultado['ingreso'];
+
+            if ($ingresoCreado === null) {
+                $mensaje = "Compra {$compraCreada->codigo_com} registrada en estado Pendiente (sin ingreso físico hoy). Ya está disponible en «Ingreso a Compra Existente».";
+            } elseif ($compraCreada->estado === 'Recepción Parcial') {
+                $mensaje = "Compra {$compraCreada->codigo_com} registrada con Recepción Parcial e ingreso {$ingresoCreado->codigo_ing} ({$ingresoCreado->total_unidades} unidades sumadas al stock físico vendible). El saldo pendiente ya está disponible en «Ingreso a Compra Existente».";
+            } else {
+                $mensaje = "Compra {$compraCreada->codigo_com} e ingreso {$ingresoCreado->codigo_ing} confirmados ({$ingresoCreado->total_unidades} unidades sumadas al stock físico vendible).";
+            }
+
             return redirect()
                 ->route('admin.compras')
-                ->with(
-                    'success',
-                    "Compra {$resultado['compra']->codigo_com} e ingreso {$resultado['ingreso']->codigo_ing} confirmados ({$resultado['ingreso']->total_unidades} unidades sumadas al stock físico vendible)."
-                );
+                ->with('success', $mensaje);
         }
 
         // Flujo heredado de creación directa en estado Pendiente

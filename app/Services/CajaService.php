@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AutorizacionExcepcional;
 use App\Models\CajaSesion;
 use App\Models\CobroPago;
+use App\Models\GarantiaRma;
 use App\Models\OrdenMaestra;
 use App\Models\PresupuestoRep;
 use App\Models\Producto;
@@ -410,19 +411,24 @@ class CajaService
      */
     public function solicitarReembolsoAut(Usuario $cajero, string $documentoOrigen, string $justificacion): AutorizacionExcepcional
     {
+        $documentoOrigen = strtoupper(trim($documentoOrigen));
         $justificacion = trim($justificacion);
         if (mb_strlen($justificacion) < 10) {
             throw new DomainException('La justificación para solicitar reembolso debe tener al menos 10 caracteres.');
         }
 
         return DB::transaction(function () use ($cajero, $documentoOrigen, $justificacion): AutorizacionExcepcional {
-            $pendienteExistente = AutorizacionExcepcional::where('tipo_operacion', 'Reembolso')
+            $existente = AutorizacionExcepcional::where('tipo_operacion', 'Reembolso')
                 ->where('documento_origen', $documentoOrigen)
-                ->whereIn('estado', ['Pendiente', 'Aprobada Pendiente'])
-                ->exists();
+                ->whereIn('estado', ['Pendiente', 'Aprobada Pendiente', 'Ejecutada', 'Rechazada'])
+                ->orderByDesc('fecha_solicitud')
+                ->lockForUpdate()
+                ->first();
 
-            if ($pendienteExistente) {
-                throw new DomainException("Ya existe una solicitud de reembolso activa para {$documentoOrigen}.");
+            if ($existente !== null) {
+                throw new DomainException(
+                    "Ya existe una solicitud de reembolso ({$existente->codigo_aut}) para {$documentoOrigen} en estado «{$existente->estado}». No se permiten solicitudes duplicadas."
+                );
             }
 
             $codigoAut = $this->codigoGenerator->generarCodigoDocumento('AUT');
@@ -442,24 +448,71 @@ class CajaService
     }
 
     /**
+     * Obtiene el importe exacto a devolver en Bs. directamente desde los cobros originales en base de datos.
+     */
+    public function calcularImporteReembolsoAutorizado(AutorizacionExcepcional $autorizacion): float
+    {
+        $doc = strtoupper(trim((string) $autorizacion->documento_origen));
+        $tiposCobro = ['Pago Total', 'Anticipo', 'Cobro de Saldo'];
+
+        if (str_starts_with($doc, 'ORD-')) {
+            return round((float) CobroPago::where('codigo_ord', $doc)
+                ->whereIn('tipo_operacion', $tiposCobro)
+                ->sum('total_consolidado_bs'), 2);
+        }
+
+        if (str_starts_with($doc, 'REP-')) {
+            return round((float) CobroPago::where('codigo_rep', $doc)
+                ->whereIn('tipo_operacion', $tiposCobro)
+                ->sum('total_consolidado_bs'), 2);
+        }
+
+        if (str_starts_with($doc, 'RMA-')) {
+            $rma = GarantiaRma::where('codigo_rma', $doc)->first();
+            if ($rma?->codigo_ord_origen) {
+                return round((float) CobroPago::where('codigo_ord', $rma->codigo_ord_origen)
+                    ->whereIn('tipo_operacion', $tiposCobro)
+                    ->sum('total_consolidado_bs'), 2);
+            }
+            if ($rma?->codigo_rep_origen) {
+                return round((float) CobroPago::where('codigo_rep', $rma->codigo_rep_origen)
+                    ->whereIn('tipo_operacion', $tiposCobro)
+                    ->sum('total_consolidado_bs'), 2);
+            }
+        }
+
+        return 0.0;
+    }
+
+    /**
      * CU-07 flujo 6c: Ejecuta un reembolso autorizado (AUT en estado 'Aprobada Pendiente') de uso único.
+     * El monto a devolver siempre se calcula directamente desde los cobros originales registrados en BD.
      */
     public function ejecutarReembolsoAutorizado(
         Usuario $cajero,
         AutorizacionExcepcional $autorizacion,
         array $datosEgreso
     ): CobroPago {
-        $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
-        $montoUsd = (float) ($datosEgreso['monto_usd_fisico'] ?? 0);
+        $metodo = (string) ($datosEgreso['metodo_devolucion'] ?? 'Efectivo BOB');
+        $referencia = trim((string) ($datosEgreso['referencia_electronica'] ?? ''));
 
-        if ($montoUsd > 0 && $tasaHoy === null) {
-            throw new DomainException('No existe tasa USD configurada para hoy. Contacta al Administrador.');
+        if (! in_array($metodo, ['Efectivo BOB', 'Efectivo USD', 'QR', 'Transferencia'], true)) {
+            throw new DomainException('Selecciona un método de devolución válido.');
         }
 
+        if (in_array($metodo, ['QR', 'Transferencia'], true) && $referencia === '') {
+            throw new DomainException('Debes registrar la referencia electrónica obligatoria para devoluciones por QR o Transferencia bancaria.');
+        }
+
+        $tasaHoy = $this->tasaCambioService->obtenerTasaHoy();
         $tasaRef = $tasaHoy ?? $this->tasaCambioService->obtenerTasaVigente();
         $tasaUsd = $tasaRef ? (float) $tasaRef->tasa_usd : 0.00;
 
-        return DB::transaction(function () use ($cajero, $autorizacion, $datosEgreso, $tasaUsd): CobroPago {
+        if ($metodo === 'Efectivo USD' && $tasaUsd <= 0) {
+            throw new DomainException('No existe tasa USD vigente para calcular la devolución en dólares.');
+        }
+
+        return DB::transaction(function () use ($cajero, $autorizacion, $metodo, $referencia, $tasaUsd): CobroPago {
             $sesion = $this->bloquearSesionAbierta($cajero);
 
             $autBloqueada = AutorizacionExcepcional::where('codigo_aut', $autorizacion->codigo_aut)
@@ -470,10 +523,15 @@ class CajaService
                 throw new DomainException("La autorización {$autBloqueada->codigo_aut} no está habilitada para reembolso ({$autBloqueada->estado}).");
             }
 
-            $montos = $this->normalizarYValidarMontosPago($datosEgreso, $tasaUsd);
-            if ($montos['total_recibido_bs'] <= 0) {
-                throw new DomainException('El monto total del reembolso debe ser mayor a Bs. 0.00.');
+            $importeBs = $this->calcularImporteReembolsoAutorizado($autBloqueada);
+            if ($importeBs <= 0) {
+                throw new DomainException("No se encontraron cobros previos válidos para devolver en {$autBloqueada->documento_origen}.");
             }
+
+            $efectivoBob = $metodo === 'Efectivo BOB' ? $importeBs : 0.0;
+            $efectivoUsd = $metodo === 'Efectivo USD' ? round($importeBs / $tasaUsd, 2) : 0.0;
+            $qrBs = $metodo === 'QR' ? $importeBs : 0.0;
+            $transferenciaBs = $metodo === 'Transferencia' ? $importeBs : 0.0;
 
             $doc = strtoupper(trim($autBloqueada->documento_origen));
             $codigoOrd = str_starts_with($doc, 'ORD-') ? $doc : null;
@@ -488,19 +546,19 @@ class CajaService
                 'codigo_aut' => $autBloqueada->codigo_aut,
                 'tipo_operacion' => 'Reembolso',
                 'fecha_hora' => now(),
-                'monto_bs_efectivo' => number_format($montos['efectivo_bob'], 2, '.', ''),
-                'monto_usd_fisico' => number_format($montos['efectivo_usd'], 2, '.', ''),
-                'monto_qr_bs' => number_format($montos['qr_bs'], 2, '.', ''),
-                'monto_transferencia_bs' => number_format($montos['transferencia_bs'], 2, '.', ''),
-                'referencia_electronica' => $montos['referencia'],
+                'monto_bs_efectivo' => number_format($efectivoBob, 2, '.', ''),
+                'monto_usd_fisico' => number_format($efectivoUsd, 2, '.', ''),
+                'monto_qr_bs' => number_format($qrBs, 2, '.', ''),
+                'monto_transferencia_bs' => number_format($transferenciaBs, 2, '.', ''),
+                'referencia_electronica' => $referencia !== '' ? $referencia : null,
                 'tasa_usd_aplicada' => number_format($tasaUsd, 2, '.', ''),
                 'cambio_entregado_bs' => '0.00',
-                'total_consolidado_bs' => number_format($montos['total_recibido_bs'], 2, '.', ''),
+                'total_consolidado_bs' => number_format($importeBs, 2, '.', ''),
             ]);
 
             $sesion->update([
                 'total_egresos_reembolsos_bs' => number_format(
-                    (float) $sesion->total_egresos_reembolsos_bs + $montos['total_recibido_bs'],
+                    (float) $sesion->total_egresos_reembolsos_bs + $importeBs,
                     2,
                     '.',
                     ''
@@ -510,6 +568,21 @@ class CajaService
             $autBloqueada->update([
                 'estado' => 'Ejecutada',
             ]);
+
+            if ($codigoOrd !== null) {
+                OrdenMaestra::where('codigo_ord', $codigoOrd)
+                    ->lockForUpdate()
+                    ->update([
+                        'estado_financiero' => 'Anulada',
+                        'fecha_vencimiento_reserva' => null,
+                    ]);
+            } elseif ($codigoRep !== null) {
+                Reparacion::where('codigo_rep', $codigoRep)
+                    ->lockForUpdate()
+                    ->update([
+                        'estado_financiero' => 'Anulada',
+                    ]);
+            }
 
             return $cobroReembolso;
         });
@@ -522,7 +595,7 @@ class CajaService
     {
         $movimientos = CobroPago::where('id_sesion', $sesion->id_sesion)->get();
 
-        $ingresos = $movimientos->where('tipo_operacion', '!=', 'Reembolso');
+        $ingresos = $movimientos->whereIn('tipo_operacion', ['Pago Total', 'Anticipo', 'Cobro de Saldo']);
         $reembolsos = $movimientos->where('tipo_operacion', 'Reembolso');
 
         $efectivoBobCobrado = (float) $ingresos->sum('monto_bs_efectivo');
@@ -537,6 +610,12 @@ class CajaService
         $reembolsosQrBs = (float) $reembolsos->sum('monto_qr_bs');
         $reembolsosTransferenciaBs = (float) $reembolsos->sum('monto_transferencia_bs');
         $totalReembolsosBs = (float) $reembolsos->sum('total_consolidado_bs');
+
+        $efectivoBobNeto = round($efectivoBobCobrado - $cambioEntregadoBob - $reembolsosEfectivoBob, 2);
+        $efectivoUsdNeto = round($efectivoUsdCobrado - $reembolsosEfectivoUsd, 2);
+        $qrBsNeto = round($qrBsCobrado - $reembolsosQrBs, 2);
+        $transferenciaBsNeto = round($transferenciaBsCobrado - $reembolsosTransferenciaBs, 2);
+        $ingresosNetosBs = round($totalIngresosConsolidadosBs - $totalReembolsosBs, 2);
 
         $efectivoEsperadoBob = round(
             (float) $sesion->monto_inicial_bob + $efectivoBobCobrado - $cambioEntregadoBob - $reembolsosEfectivoBob,
@@ -553,15 +632,21 @@ class CajaService
             'cantidad_reembolsos' => $reembolsos->count(),
             'efectivo_bob_cobrado' => round($efectivoBobCobrado, 2),
             'cambio_entregado_bob' => round($cambioEntregadoBob, 2),
+            'efectivo_bob_neto' => $efectivoBobNeto,
             'efectivo_usd_cobrado' => round($efectivoUsdCobrado, 2),
+            'efectivo_usd_neto' => $efectivoUsdNeto,
             'qr_bs_cobrado' => round($qrBsCobrado, 2),
+            'qr_bs_neto' => $qrBsNeto,
             'transferencia_bs_cobrado' => round($transferenciaBsCobrado, 2),
+            'transferencia_bs_neto' => $transferenciaBsNeto,
+            'cobros_brutos_bs' => round($totalIngresosConsolidadosBs, 2),
             'total_ingresos_bs' => round($totalIngresosConsolidadosBs, 2),
             'reembolsos_efectivo_bob' => round($reembolsosEfectivoBob, 2),
             'reembolsos_efectivo_usd' => round($reembolsosEfectivoUsd, 2),
             'reembolsos_qr_bs' => round($reembolsosQrBs, 2),
             'reembolsos_transferencia_bs' => round($reembolsosTransferenciaBs, 2),
             'total_reembolsos_bs' => round($totalReembolsosBs, 2),
+            'ingresos_netos_bs' => $ingresosNetosBs,
             'efectivo_esperado_bob' => $efectivoEsperadoBob,
             'efectivo_esperado_usd' => $efectivoEsperadoUsd,
         ];

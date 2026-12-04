@@ -389,7 +389,7 @@
             color: #637085;
         }
 
-        @media (max-width: 720px) {
+        @media screen and (max-width: 720px) {
             .acta-sheet {
                 padding: 18px;
             }
@@ -410,14 +410,14 @@
 
         @media print {
             @page {
-                margin: 14mm;
+                margin: 10mm 12mm;
             }
 
             html,
             body {
                 background-color: #FFFFFF !important;
                 color: #111827 !important;
-                font-size: 12px !important;
+                font-size: 11px !important;
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
@@ -454,16 +454,65 @@
                 box-shadow: none !important;
                 border-radius: 0 !important;
                 padding: 0 !important;
-                gap: 14px !important;
+                gap: 10px !important;
             }
 
             .acta-head {
                 border-bottom: 1.5px solid #111827 !important;
-                padding-bottom: 10px !important;
+                padding-bottom: 8px !important;
+                gap: 10px !important;
+            }
+
+            .acta-brand-title {
+                font-size: 16px !important;
+            }
+
+            .acta-brand-sub {
+                font-size: 11px !important;
+                margin-top: 2px !important;
+            }
+
+            .acta-meta-right {
+                text-align: right !important;
             }
 
             .acta-number {
+                font-size: 14px !important;
                 color: #111827 !important;
+            }
+
+            .acta-section {
+                gap: 6px !important;
+            }
+
+            .acta-section-head {
+                padding-bottom: 4px !important;
+            }
+
+            .acta-section-title {
+                font-size: 11.5px !important;
+            }
+
+            .acta-parties,
+            .acta-info-grid {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 8px 14px !important;
+                padding: 9px 12px !important;
+            }
+
+            .acta-info-grid-3,
+            .acta-summary-bar {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                gap: 8px 12px !important;
+                padding: 9px 12px !important;
+            }
+
+            .acta-report-box,
+            .acta-obs-box {
+                padding: 9px 12px !important;
+                gap: 6px !important;
             }
 
             .acta-parties,
@@ -485,6 +534,39 @@
             .acta-table thead tr {
                 background-color: #F3F4F6 !important;
                 border-bottom: 1px solid #9CA3AF !important;
+            }
+
+            .acta-table th {
+                padding: 6px 8px !important;
+                font-size: 9.5px !important;
+            }
+
+            .acta-table td {
+                padding: 6px 8px !important;
+                font-size: 11px !important;
+            }
+
+            .acta-summary-val {
+                font-size: 12.5px !important;
+            }
+
+            .acta-clause {
+                padding-top: 6px !important;
+                font-size: 10.5px !important;
+                line-height: 1.35 !important;
+            }
+
+            .acta-signatures {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 36px !important;
+                margin-top: 24px !important;
+                padding: 0 12px !important;
+            }
+
+            .acta-sig-block {
+                padding-top: 6px !important;
+                font-size: 11px !important;
             }
 
             .acta-table th,
@@ -773,10 +855,8 @@
                         <tbody>
                             @foreach ($ord->detalles as $det)
                                 @php
-                                    $seriesSku = $ord->unidadesSerializadas
+                                    $unidadesSku = $ord->unidadesSerializadas
                                         ->where('sku', $det->sku)
-                                        ->pluck('numero_serie')
-                                        ->filter()
                                         ->values();
                                     $reqSerie = (bool) $det->producto?->requiere_serie;
                                 @endphp
@@ -785,10 +865,34 @@
                                     <td style="font-weight: 600;">{{ $det->producto?->nombre ?? $det->sku }}</td>
                                     <td style="text-align: center; font-weight: 600;">{{ $det->cantidad }}</td>
                                     <td>
-                                        @if ($seriesSku->isNotEmpty())
-                                            @foreach ($seriesSku as $sn)
-                                                <span class="code-mono">{{ $sn }}</span>{{ ! $loop->last ? ', ' : '' }}
-                                            @endforeach
+                                        @if ($unidadesSku->isNotEmpty())
+                                            <div style="display: flex; flex-direction: column; gap: 6px;">
+                                                @foreach ($unidadesSku as $u)
+                                                    <div style="display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+                                                        <span
+                                                            class="code-mono"
+                                                            style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: #F1F5F9; border: 1px solid #CBD5E1; font-size: 11.5px; font-weight: 700; color: #0F172A;"
+                                                        >
+                                                            {{ $u->numero_serie }}
+                                                        </span>
+                                                        @if (! empty($u->url_foto_etiqueta))
+                                                            @php $uFotoUrl = asset('storage/' . $u->url_foto_etiqueta); @endphp
+                                                            <button
+                                                                type="button"
+                                                                class="no-print"
+                                                                data-url="{{ $uFotoUrl }}"
+                                                                data-sn="{{ $u->numero_serie }}"
+                                                                data-titulo="{{ $det->producto?->nombre ?? $det->sku }}"
+                                                                data-meta="SKU {{ $det->sku }}"
+                                                                onclick="abrirActaFotoModal(this)"
+                                                                style="padding: 2px 7px; border-radius: 6px; border: 1px solid #BFDBFE; background: #EFF6FF; color: #1D4ED8; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer;"
+                                                            >
+                                                                Ver foto
+                                                            </button>
+                                                        @endif
+                                                    </div>
+                                                @endforeach
+                                            </div>
                                         @elseif (! $reqSerie)
                                             <span style="color: #637085;">No aplica</span>
                                         @else
@@ -904,6 +1008,51 @@
         @endif
 
         {{-- ================================================================= --}}
+        {{-- EVIDENCIAS FOTOGRÁFICAS REGISTRADAS (AUDITORÍA Y GARANTÍA)        --}}
+        {{-- ================================================================= --}}
+        @if (isset($evidenciasFotos) && $evidenciasFotos->isNotEmpty())
+            <div class="acta-section no-print print:hidden">
+                <div class="acta-section-head">
+                    <h2 class="acta-section-title">Evidencias Fotográficas Registradas</h2>
+                    <span class="acta-pill neutral">{{ $evidenciasFotos->count() }} {{ $evidenciasFotos->count() === 1 ? 'evidencia' : 'evidencias' }}</span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px;">
+                    @foreach ($evidenciasFotos as $ev)
+                        <button
+                            type="button"
+                            data-url="{{ $ev['url'] }}"
+                            data-sn="{{ $ev['numero_serie'] ?? '' }}"
+                            data-titulo="{{ $ev['nombre'] }}"
+                            data-meta="{{ trim(($ev['sku'] ? 'SKU ' . $ev['sku'] : $ev['tipo_foto']) . (! empty($ev['peso_kb']) ? ' · ' . $ev['peso_kb'] . ' KB WebP' : '') . (! empty($ev['fecha_hora']) ? ' · ' . $ev['fecha_hora'] : '')) }}"
+                            onclick="abrirActaFotoModal(this)"
+                            style="display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid #E5E9EF; border-radius: 10px; background: #F8FAFC; text-align: left; cursor: pointer; font-family: inherit;"
+                        >
+                            <img
+                                src="{{ $ev['url'] }}"
+                                alt="{{ $ev['numero_serie'] ? 'Etiqueta ' . $ev['numero_serie'] : $ev['tipo_foto'] }}"
+                                style="width: 56px; height: 56px; border-radius: 8px; object-fit: cover; border: 1px solid #CBD5E1; flex-shrink: 0; background: #FFFFFF;"
+                            />
+                            <div style="min-width: 0; flex: 1;">
+                                @if (! empty($ev['numero_serie']))
+                                    <div class="code-mono" style="font-size: 11.5px; font-weight: 700; color: #0F172A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                        {{ $ev['numero_serie'] }}
+                                    </div>
+                                @endif
+                                <div style="font-size: 11.5px; font-weight: 600; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px;">
+                                    {{ $ev['nombre'] }}
+                                </div>
+                                <div style="font-size: 10.5px; color: #64748B; margin-top: 2px;">
+                                    {{ ! empty($ev['peso_kb']) ? $ev['peso_kb'] . ' KB WebP · ' : '' }}<span class="no-print" style="color: #1D4ED8; font-weight: 600;">Ver ampliada</span>
+                                </div>
+                            </div>
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        {{-- ================================================================= --}}
         {{-- BLOQUE COMÚN INFERIOR                                             --}}
         {{-- ================================================================= --}}
         @if (filled($entrega->observaciones))
@@ -934,4 +1083,52 @@
             </div>
         </div>
     </section>
+
+    {{-- Modal visor ampliado de evidencias fotográficas --}}
+    <div id="modalActaFotoLightbox" class="modal-backdrop no-print" onclick="if (event.target === this) cerrarActaFotoModal()" role="dialog" aria-modal="true" aria-labelledby="actaFotoModalTitulo">
+        <div class="modal-card" style="max-width: 580px; display: flex; flex-direction: column; gap: 14px;">
+            <div class="modal-header">
+                <div style="min-width: 0;">
+                    <h2 id="actaFotoModalTitulo" class="modal-title">Evidencia fotográfica</h2>
+                    <p id="actaFotoModalMeta" class="cell-sub">—</p>
+                </div>
+                <button type="button" class="modal-close" onclick="cerrarActaFotoModal()" aria-label="Cerrar">×</button>
+            </div>
+            <div style="background: #F8FAFC; border: 1px solid #E5E9EF; border-radius: 10px; padding: 10px; display: flex; justify-content: center; align-items: center;">
+                <img id="actaFotoModalImg" src="" alt="Evidencia fotográfica" style="max-width: 100%; max-height: 68vh; border-radius: 8px; object-fit: contain;" />
+            </div>
+            <div style="display: flex; justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="cerrarActaFotoModal()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function abrirActaFotoModal(btn) {
+            const modal = document.getElementById('modalActaFotoLightbox');
+            const img = document.getElementById('actaFotoModalImg');
+            const tit = document.getElementById('actaFotoModalTitulo');
+            const meta = document.getElementById('actaFotoModalMeta');
+            if (!modal || !img || !btn) return;
+            img.src = btn.dataset.url || '';
+            if (tit) {
+                tit.textContent = btn.dataset.sn ? ('S/N: ' + btn.dataset.sn) : (btn.dataset.titulo || 'Evidencia fotográfica');
+            }
+            if (meta) {
+                const extra = btn.dataset.meta ? (' · ' + btn.dataset.meta) : '';
+                meta.textContent = (btn.dataset.titulo || '') + extra;
+            }
+            modal.classList.add('open');
+        }
+
+        function cerrarActaFotoModal() {
+            document.getElementById('modalActaFotoLightbox')?.classList.remove('open');
+        }
+
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') {
+                cerrarActaFotoModal();
+            }
+        });
+    </script>
 @endsection

@@ -457,6 +457,7 @@
                 method="POST"
                 action="{{ route('preventa.entregas.ord.series', $orden->codigo_ord) }}"
                 enctype="multipart/form-data"
+                novalidate
                 style="display: flex; flex-direction: column; gap: 14px;"
             >
                 @csrf
@@ -523,6 +524,7 @@
                         oninput="sincronizarSelectMovilEntrega(this.value)"
                         required
                     />
+                    <p id="movilSnError" style="display: none; margin: 2px 0 0 0; font-size: 12px; font-weight: 600; color: #DC2626;"></p>
                 </div>
 
                 {{-- Botón de cámara móvil nativo con vista previa --}}
@@ -537,7 +539,6 @@
                             capture="environment"
                             style="display: none;"
                             onchange="mostrarPreviewFotoMovil(this)"
-                            required
                         />
 
                         <div id="movilCameraPlaceholder" style="display: flex; flex-direction: column; align-items: center; gap: 8px;">
@@ -566,6 +567,7 @@
                             </div>
                         </div>
                     </label>
+                    <p id="movilFotoError" style="display: {{ $errors->has('foto_etiqueta') ? 'block' : 'none' }}; margin: 4px 0 0 0; font-size: 12px; font-weight: 600; color: #DC2626; line-height: 1.4;">{{ $errors->first('foto_etiqueta') }}</p>
                 </div>
 
                 <button type="submit" id="btnGuardarMovilEntrega" class="ent-mob-submit">
@@ -633,10 +635,17 @@
                 const inp = document.getElementById('movil_sn_input');
                 if (inp && val) {
                     inp.value = val;
+                    inp.style.borderColor = '';
+                    const snErr = document.getElementById('movilSnError');
+                    if (snErr) { snErr.textContent = ''; snErr.style.display = 'none'; }
                 }
             }
 
             function sincronizarSelectMovilEntrega(val) {
+                const inp = document.getElementById('movil_sn_input');
+                const snErr = document.getElementById('movilSnError');
+                if (inp) inp.style.borderColor = '';
+                if (snErr) { snErr.textContent = ''; snErr.style.display = 'none'; }
                 const sel = document.getElementById('movil_sn_select');
                 if (!sel || sel.disabled) return;
                 const norm = String(val || '').trim().toUpperCase();
@@ -651,12 +660,22 @@
                 const img = document.getElementById('movilPreviewImg');
                 const nameEl = document.getElementById('movilPreviewName');
                 const sizeEl = document.getElementById('movilPreviewSize');
+                const fotoErr = document.getElementById('movilFotoError');
 
                 if (!input || !input.files || !input.files[0]) {
                     zone?.classList.remove('has-photo');
                     if (ph) ph.style.display = 'flex';
                     wrap?.classList.remove('visible');
                     return;
+                }
+
+                if (zone) {
+                    zone.style.borderColor = '';
+                    zone.style.background = '';
+                }
+                if (fotoErr) {
+                    fotoErr.textContent = '';
+                    fotoErr.style.display = 'none';
                 }
 
                 const file = input.files[0];
@@ -675,7 +694,45 @@
 
             const formMovil = document.getElementById('formMovilEntregaSn');
             if (formMovil) {
-                formMovil.addEventListener('submit', function () {
+                formMovil.addEventListener('submit', function (ev) {
+                    const snInp = document.getElementById('movil_sn_input');
+                    const snErr = document.getElementById('movilSnError');
+                    const fotoInp = document.getElementById('movil_foto_input');
+                    const zone = document.getElementById('movilCameraZone');
+                    const fotoErr = document.getElementById('movilFotoError');
+                    let valido = true;
+
+                    if (!snInp || !snInp.value.trim()) {
+                        valido = false;
+                        if (snInp) snInp.style.borderColor = '#EF4444';
+                        if (snErr) {
+                            snErr.textContent = 'Ingresa o selecciona el número de serie (S/N) de la unidad.';
+                            snErr.style.display = 'block';
+                        }
+                    }
+
+                    if (!fotoInp || !fotoInp.files || fotoInp.files.length === 0) {
+                        valido = false;
+                        if (zone) {
+                            zone.style.borderColor = '#EF4444';
+                            zone.style.background = '#FEF2F2';
+                        }
+                        if (fotoErr) {
+                            fotoErr.textContent = 'Debes subir una fotografía legible de la etiqueta del número de serie (S/N) para poder confirmar.';
+                            fotoErr.style.display = 'block';
+                        }
+                    }
+
+                    if (!valido) {
+                        ev.preventDefault();
+                        if (!snInp?.value.trim()) {
+                            snInp?.focus();
+                        } else {
+                            zone?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                        return;
+                    }
+
                     const btn = document.getElementById('btnGuardarMovilEntrega');
                     if (btn) {
                         btn.disabled = true;

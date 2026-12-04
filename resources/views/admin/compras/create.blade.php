@@ -426,7 +426,7 @@
         .ing-table {
             width: 100%;
             border-collapse: collapse;
-            min-width: 660px;
+            min-width: 720px;
         }
 
         .ing-table thead th {
@@ -434,14 +434,14 @@
             color: #697586;
             font-size: 11px;
             font-weight: 600;
-            padding: 11px 14px;
+            padding: 11px 12px;
             border-bottom: 1px solid #E5E9EF;
             text-align: left;
             white-space: nowrap;
         }
 
         .ing-table tbody td {
-            padding: 13px 14px;
+            padding: 12px;
             border-bottom: 1px solid #EEF2F6;
             vertical-align: middle;
         }
@@ -451,8 +451,8 @@
         }
 
         .ing-qty-input {
-            width: 68px;
-            height: 36px;
+            width: 64px;
+            height: 34px;
             border: 1px solid #D1D5DB;
             border-radius: 6px;
             text-align: center;
@@ -465,6 +465,21 @@
         .ing-qty-input:focus {
             outline: none;
             border-color: #2563EB;
+        }
+
+        .ing-pend-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 44px;
+            height: 30px;
+            padding: 0 10px;
+            border-radius: 6px;
+            background-color: #F1F5F9;
+            color: #334155;
+            font-size: 12.5px;
+            font-weight: 700;
+            font-family: var(--font-mono);
         }
 
         .ing-cost-box {
@@ -584,13 +599,56 @@
             background-color: #FFFFFF;
             border: 1px solid #E5E9EF;
             border-radius: 8px;
-            padding: 11px 15px;
+            padding: 12px 15px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
             flex-wrap: wrap;
             font-size: 12px;
+        }
+
+        .ing-tc-inputs {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .ing-tc-field {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px 4px 10px;
+            border: 1px solid #D1D5DB;
+            border-radius: 7px;
+            background-color: #F8FAFC;
+            color: #334155;
+            font-size: 11.5px;
+            font-weight: 600;
+        }
+
+        .ing-tc-field:focus-within {
+            border-color: #2563EB;
+            background-color: #FFFFFF;
+        }
+
+        .ing-tc-field input {
+            width: 74px;
+            height: 26px;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: #157448;
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            font-weight: 700;
+            text-align: right;
+        }
+
+        .ing-tc-field input:disabled {
+            color: #475569;
+            cursor: default;
         }
 
         .ing-fin-row {
@@ -793,8 +851,9 @@
 
         @if (! $tasaHoy)
             <div class="banner-warning">
-                <strong>Tipo de cambio diario pendiente:</strong> Hoy ({{ now()->format('d/m/Y') }}) aún no existe una tasa bloqueada. Para registrar compras con líneas en <strong>USD</strong> o <strong>USDT</strong>, fíjala primero desde el
-                <a href="{{ route('admin.dashboard') }}" style="color: inherit; font-weight: 700; text-decoration: underline;">Resumen General</a>.
+                <strong>Tipo de cambio diario pendiente:</strong> Hoy ({{ now()->format('d/m/Y') }}) aún no existe una tasa diaria bloqueada. Puedes fijarla desde
+                <a href="{{ route('admin.tasa-cambio.index') }}" style="color: inherit; font-weight: 700; text-decoration: underline;">Tasa de Cambio y Parámetros</a>
+                o ajustar directamente el tipo de cambio aplicado a esta compra en el panel derecho.
             </div>
         @endif
 
@@ -974,7 +1033,8 @@
                         <thead>
                             <tr>
                                 <th>Producto / SKU</th>
-                                <th style="text-align: center;">Cant.</th>
+                                <th id="thColAdquirida" style="text-align: center;">Adquirida</th>
+                                <th id="thColRecibir" style="text-align: center;">Recibir hoy</th>
                                 <th>Costo Unitario</th>
                                 <th>Trazabilidad S/N</th>
                                 <th style="width: 42px;"></th>
@@ -987,10 +1047,37 @@
                 <!-- Resumen Financiero -->
                 <div class="ing-fin-box">
                     <div class="ing-tc-strip">
-                        <span style="color: #475569; font-weight: 500;">Tipo de cambio oficial del día (bloqueado):</span>
-                        <span id="lblTcOficial" style="color: #157448; font-weight: 700; font-family: var(--font-mono);">
-                            USD: Bs. {{ number_format($tasaUsd, 2, ',', '.') }} · USDT: Bs. {{ number_format($tasaUsdt, 2, ',', '.') }}
+                        <span id="lblTcTitulo" style="color: #475569; font-weight: 600;">
+                            Tipo de cambio aplicado a esta compra — precargado con tasa del día:
                         </span>
+                        <div class="ing-tc-inputs">
+                            <label class="ing-tc-field" for="inpTasaUsdCompra">
+                                <span>USD · Bs.</span>
+                                <input
+                                    id="inpTasaUsdCompra"
+                                    type="number"
+                                    name="tasa_usd_compra"
+                                    step="0.01"
+                                    min="0.01"
+                                    value="{{ old('tasa_usd_compra', $tasaUsd > 0 ? number_format($tasaUsd, 2, '.', '') : '') }}"
+                                    oninput="actualizarTasaCompra()"
+                                    onchange="actualizarTasaCompra()"
+                                />
+                            </label>
+                            <label class="ing-tc-field" for="inpTasaUsdtCompra">
+                                <span>USDT · Bs.</span>
+                                <input
+                                    id="inpTasaUsdtCompra"
+                                    type="number"
+                                    name="tasa_usdt_compra"
+                                    step="0.01"
+                                    min="0.01"
+                                    value="{{ old('tasa_usdt_compra', $tasaUsdt > 0 ? number_format($tasaUsdt, 2, '.', '') : '') }}"
+                                    oninput="actualizarTasaCompra()"
+                                    onchange="actualizarTasaCompra()"
+                                />
+                            </label>
+                        </div>
                     </div>
 
                     <div class="ing-fin-row">
@@ -1015,7 +1102,7 @@
         <!-- Tarjeta Inferior de Confirmación -->
         <section class="ing-confirm-card">
             <div>
-                <div style="font-size: 13px; font-weight: 600; color: #172333;">
+                <div id="lblTituloConfirmacion" style="font-size: 13px; font-weight: 600; color: #172333;">
                     El inventario físico vendible se actualizará al confirmar
                 </div>
                 <div id="lblResumenConfirmacion" style="font-size: 12px; color: #697586; margin-top: 2px;">
@@ -1026,7 +1113,7 @@
             <div class="ing-confirm-actions">
                 <a href="{{ route('admin.compras') }}" class="ing-btn-cancel">Cancelar</a>
                 <button type="submit" id="btnConfirmarIngreso" class="ing-btn-confirm" disabled>
-                    <span>✓ Confirmar Ingreso al Almacén</span>
+                    <span id="txtBtnConfirmar">✓ Confirmar Ingreso al Almacén</span>
                 </button>
             </div>
         </section>
@@ -1036,7 +1123,6 @@
     <div
         id="modalSnCreate"
         class="sn-modal-backdrop"
-        onclick="if (event.target === this) cerrarModalSnCreate()"
     >
         <div class="sn-modal-card" role="dialog" aria-modal="true" aria-labelledby="snCreateTitle">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
@@ -1046,7 +1132,7 @@
                         <span class="ing-code-pill" style="padding: 3px 10px; font-size: 11px;">{{ $proximoIng }}</span>
                     </div>
                     <p style="font-size: 12.5px; color: #697586; margin-top: 3px;">
-                        Vincula cada unidad serializada al ingreso y proveedor de origen.
+                        Vincula cada unidad serializada al ingreso y proveedor de origen. Tus S/N se conservan como borrador al cerrar.
                     </p>
                 </div>
                 <button type="button" class="ing-rm-btn" style="font-size: 22px;" onclick="cerrarModalSnCreate()" aria-label="Cerrar">×</button>
@@ -1075,6 +1161,7 @@
                         class="ing-input"
                         style="font-family: var(--font-mono);"
                         placeholder="Ej. GIGB450-261022-004"
+                        oninput="guardarBorradorInputSn(this.value)"
                         onkeydown="if (event.key === 'Enter') { event.preventDefault(); agregarSnCreate(); }"
                     />
                     <button type="button" class="ing-btn-confirm" style="height: 40px; white-space: nowrap;" onclick="agregarSnCreate()">
@@ -1110,9 +1197,9 @@
             </div>
 
             <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px;">
-                <button type="button" class="ing-btn-cancel" style="height: 40px;" onclick="cerrarModalSnCreate()">Cancelar</button>
+                <button type="button" class="ing-btn-cancel" style="height: 40px;" onclick="cerrarModalSnCreate()">Cerrar</button>
                 <button type="button" id="btnAplicarSnCreate" class="ing-btn-confirm" style="height: 40px;" onclick="aplicarSnCreate()" disabled>
-                    Guardar Números de Serie (0/0)
+                    Guardar S/N (0/0)
                 </button>
             </div>
         </div>
@@ -1146,11 +1233,23 @@
         const resumenExist = document.getElementById('resumenCompraExistente');
         const lblNit = document.getElementById('lblNitProveedor');
 
+        const thColAdquirida = document.getElementById('thColAdquirida');
+        const lblTcTitulo = document.getElementById('lblTcTitulo');
+        const inpTasaUsd = document.getElementById('inpTasaUsdCompra');
+        const inpTasaUsdt = document.getElementById('inpTasaUsdtCompra');
+        const lblTituloConfirmacion = document.getElementById('lblTituloConfirmacion');
+        const txtBtnConfirmar = document.getElementById('txtBtnConfirmar');
+
         const inpBuscar = document.getElementById('inpBuscarProducto');
         const dropdown = document.getElementById('dropdownProductos');
         const tbody = document.getElementById('tbodyProductosIngreso');
         const hiddenItems = document.getElementById('hiddenItemsContainer');
         const btnConfirmar = document.getElementById('btnConfirmarIngreso');
+
+        let tasaUsdPersonalizada = parseFloat(inpTasaUsd.value) > 0 ? parseFloat(inpTasaUsd.value) : config.tasaUsd;
+        let tasaUsdtPersonalizada = parseFloat(inpTasaUsdt.value) > 0 ? parseFloat(inpTasaUsdt.value) : config.tasaUsdt;
+        tasaUsdActiva = tasaUsdPersonalizada;
+        tasaUsdtActiva = tasaUsdtPersonalizada;
 
         function escapeHtml(str) {
             return String(str ?? '')
@@ -1166,6 +1265,17 @@
                 maximumFractionDigits: 2,
             });
         }
+
+        window.actualizarTasaCompra = function () {
+            if (modoActual !== 'nuevo_ingreso') return;
+            const u = parseFloat(inpTasaUsd.value);
+            const ut = parseFloat(inpTasaUsdt.value);
+            tasaUsdActiva = !isNaN(u) && u > 0 ? u : 0;
+            tasaUsdtActiva = !isNaN(ut) && ut > 0 ? ut : 0;
+            tasaUsdPersonalizada = tasaUsdActiva;
+            tasaUsdtPersonalizada = tasaUsdtActiva;
+            actualizarResumenFinanciero();
+        };
 
         window.actualizarNitProveedor = function () {
             const prov = config.proveedores[selProveedor.value];
@@ -1194,19 +1304,32 @@
             inpFactura.required = esNuevo;
             inpFecha.required = esNuevo;
             selCompraExist.required = !esNuevo;
+            inpTasaUsd.disabled = !esNuevo;
+            inpTasaUsdt.disabled = !esNuevo;
+            inpTasaUsd.required = esNuevo;
+            inpTasaUsdt.required = esNuevo;
+
+            thColAdquirida.textContent = esNuevo ? 'Adquirida' : 'Pendiente';
 
             if (esNuevo) {
-                badgeFlujo.textContent = config.proximoCom + ' → ' + config.proximoIng;
-                tasaUsdActiva = config.tasaUsd;
-                tasaUsdtActiva = config.tasaUsdt;
+                lblTcTitulo.textContent = 'Tipo de cambio aplicado a esta compra — precargado con tasa del día:';
+                tasaUsdActiva = tasaUsdPersonalizada > 0 ? tasaUsdPersonalizada : config.tasaUsd;
+                tasaUsdtActiva = tasaUsdtPersonalizada > 0 ? tasaUsdtPersonalizada : config.tasaUsdt;
+                inpTasaUsd.value = tasaUsdActiva > 0 ? Number(tasaUsdActiva).toFixed(2) : '';
+                inpTasaUsdt.value = tasaUsdtActiva > 0 ? Number(tasaUsdtActiva).toFixed(2) : '';
                 lineas = [];
                 renderTabla();
             } else {
+                lblTcTitulo.textContent = 'Tipo de cambio histórico de esta compra (solo lectura):';
                 if (selCompraExist.value) {
                     cargarCompraExistente(selCompraExist.value);
                 } else {
                     badgeFlujo.textContent = 'COM pendiente → ' + config.proximoIng;
                     resumenExist.style.display = 'none';
+                    tasaUsdActiva = config.tasaUsd;
+                    tasaUsdtActiva = config.tasaUsdt;
+                    inpTasaUsd.value = tasaUsdActiva > 0 ? Number(tasaUsdActiva).toFixed(2) : '';
+                    inpTasaUsdt.value = tasaUsdtActiva > 0 ? Number(tasaUsdtActiva).toFixed(2) : '';
                     lineas = [];
                     renderTabla();
                 }
@@ -1225,6 +1348,8 @@
             badgeFlujo.textContent = comp.codigo_com + ' → ' + config.proximoIng;
             tasaUsdActiva = comp.tasa_usd_hist > 0 ? comp.tasa_usd_hist : config.tasaUsd;
             tasaUsdtActiva = comp.tasa_usdt_hist > 0 ? comp.tasa_usdt_hist : config.tasaUsdt;
+            inpTasaUsd.value = tasaUsdActiva > 0 ? Number(tasaUsdActiva).toFixed(2) : '';
+            inpTasaUsdt.value = tasaUsdtActiva > 0 ? Number(tasaUsdtActiva).toFixed(2) : '';
 
             resumenExist.innerHTML = '<div><strong>' + escapeHtml(comp.proveedor) + '</strong> (NIT: ' + escapeHtml(comp.nit) + ')</div>'
                 + '<div>Respaldo: <span style="font-family: var(--font-mono);">' + escapeHtml(comp.nro_factura_recibo) + '</span> · Fecha: ' + escapeHtml(comp.fecha) + ' · Estado: <strong>' + escapeHtml(comp.estado) + '</strong></div>';
@@ -1235,11 +1360,13 @@
                 nombre: it.nombre,
                 especificaciones: it.especificaciones,
                 requiere_sn: it.requiere_sn,
-                cantidad: it.pendiente,
+                cantidad_adquirida: it.pendiente,
+                cantidad_recibida: it.pendiente,
                 max_cantidad: it.pendiente,
                 costo: it.costo_unitario,
                 moneda: it.moneda,
                 series: [],
+                sn_borrador_input: '',
                 diferir_series: false,
             }));
 
@@ -1280,19 +1407,26 @@
 
             const existente = lineas.find((l) => l.sku === sku);
             if (existente) {
-                existente.cantidad += 1;
+                const sincronizada = existente.cantidad_recibida === existente.cantidad_adquirida;
+                existente.cantidad_adquirida += 1;
+                if (sincronizada) {
+                    existente.cantidad_recibida = existente.cantidad_adquirida;
+                }
             } else {
-                const monedaDef = !config.tieneTasaHoy ? 'BOB' : prod.moneda_compra;
+                const tieneTasas = tasaUsdActiva > 0 && tasaUsdtActiva > 0;
+                const monedaDef = !tieneTasas ? 'BOB' : prod.moneda_compra;
                 lineas.push({
                     sku: prod.sku,
                     nombre: prod.nombre,
                     especificaciones: prod.especificaciones || prod.marca,
                     requiere_sn: prod.requiere_sn,
-                    cantidad: 1,
+                    cantidad_adquirida: 1,
+                    cantidad_recibida: 1,
                     max_cantidad: 100000,
                     costo: prod.precio_compra > 0 ? prod.precio_compra : 1.00,
                     moneda: monedaDef,
                     series: [],
+                    sn_borrador_input: '',
                     diferir_series: false,
                 });
             }
@@ -1302,17 +1436,114 @@
             renderTabla();
         };
 
-        window.actualizarCantidadLinea = function (idx, valor) {
+        function renderSnCellHtml(l, idx) {
+            if (!l.requiere_sn) {
+                return '<span class="ing-sn-none">Sin S/N individual</span>';
+            }
+            if (l.cantidad_recibida <= 0) {
+                return '<span class="ing-sn-none">Sin ingreso hoy (0 S/N)</span>';
+            }
+            const cargados = Math.min(l.series.length, l.cantidad_recibida);
+            if (cargados >= l.cantidad_recibida) {
+                return '<button type="button" class="ing-sn-btn ready" onclick="abrirModalSnCreate(' + idx + ')">✓ S/N: ' + cargados + '/' + l.cantidad_recibida + ' listos</button>';
+            }
+            if (l.diferir_series) {
+                return '<button type="button" class="ing-sn-btn deferred" onclick="abrirModalSnCreate(' + idx + ')">◷ S/N: ' + cargados + '/' + l.cantidad_recibida + ' (diferido)</button>';
+            }
+            return '<button type="button" class="ing-sn-btn pending" onclick="abrirModalSnCreate(' + idx + ')">Registrar S/N (' + cargados + '/' + l.cantidad_recibida + ')</button>';
+        }
+
+        window.previsualizarCantidadAdquirida = function (idx, inputEl) {
             const l = lineas[idx];
-            if (!l) return;
+            if (!l || modoActual !== 'nuevo_ingreso' || inputEl.value === '') return;
+            const prevAdquirida = l.cantidad_adquirida;
+            let n = parseInt(inputEl.value, 10);
+            if (isNaN(n) || n < 1) return;
+            if (n > l.max_cantidad) {
+                n = l.max_cantidad;
+                inputEl.value = n;
+            }
+            const estabaSincronizada = l.cantidad_recibida === prevAdquirida;
+            l.cantidad_adquirida = n;
+
+            const inpRec = document.getElementById('inpRecibir_' + idx);
+            if (inpRec) inpRec.max = String(n);
+
+            if (estabaSincronizada || l.cantidad_recibida > n) {
+                l.cantidad_recibida = n;
+                if (inpRec) inpRec.value = String(n);
+            }
+
+            const snCell = document.getElementById('snCell_' + idx);
+            if (snCell) snCell.innerHTML = renderSnCellHtml(l, idx);
+
+            actualizarResumenFinanciero();
+            sincronizarHiddenInputs();
+        };
+
+        window.actualizarCantidadAdquirida = function (idx, valor) {
+            const l = lineas[idx];
+            if (!l || modoActual !== 'nuevo_ingreso') return;
+            const prevAdquirida = l.cantidad_adquirida;
             let n = parseInt(valor, 10);
             if (isNaN(n) || n < 1) n = 1;
             if (n > l.max_cantidad) n = l.max_cantidad;
-            l.cantidad = n;
-            if (l.series.length > n) {
-                l.series = l.series.slice(0, n);
+
+            const estabaSincronizada = l.cantidad_recibida === prevAdquirida;
+            l.cantidad_adquirida = n;
+
+            if (estabaSincronizada || l.cantidad_recibida > n) {
+                l.cantidad_recibida = n;
             }
-            if (l.series.length === n) {
+
+            if (l.series.length > l.cantidad_recibida) {
+                l.series = l.series.slice(0, l.cantidad_recibida);
+            }
+            if (l.cantidad_recibida === 0 || l.series.length >= l.cantidad_recibida) {
+                l.diferir_series = false;
+            }
+            renderTabla();
+        };
+
+        window.previsualizarCantidadRecibida = function (idx, inputEl) {
+            const l = lineas[idx];
+            if (!l || inputEl.value === '') return;
+            const maxPermitido = modoActual === 'existente' ? l.max_cantidad : l.cantidad_adquirida;
+            let r = parseInt(inputEl.value, 10);
+            if (isNaN(r)) return;
+            if (r < 0) {
+                r = 0;
+                inputEl.value = '0';
+            }
+            if (r > maxPermitido) {
+                r = maxPermitido;
+                inputEl.value = String(maxPermitido);
+            }
+            l.cantidad_recibida = r;
+            if (r === 0) {
+                l.diferir_series = false;
+            }
+
+            const snCell = document.getElementById('snCell_' + idx);
+            if (snCell) snCell.innerHTML = renderSnCellHtml(l, idx);
+
+            actualizarResumenFinanciero();
+            sincronizarHiddenInputs();
+        };
+
+        window.actualizarCantidadRecibida = function (idx, valor) {
+            const l = lineas[idx];
+            if (!l) return;
+            const maxPermitido = modoActual === 'existente' ? l.max_cantidad : l.cantidad_adquirida;
+            let r = parseInt(valor, 10);
+            if (isNaN(r) || r < 0) r = 0;
+            if (r > maxPermitido) r = maxPermitido;
+
+            l.cantidad_recibida = r;
+            if (l.series.length > r) {
+                l.series = l.series.slice(0, r);
+            }
+            if (r === 0 || l.series.length >= r) {
                 l.diferir_series = false;
             }
             renderTabla();
@@ -1340,7 +1571,7 @@
 
         function renderTabla() {
             if (lineas.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 34px 20px; color: #697586; font-size: 13px;">'
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 34px 20px; color: #697586; font-size: 13px;">'
                     + (modoActual === 'nuevo_ingreso'
                         ? 'Usa el buscador de la izquierda (o presiona <kbd style="padding: 1px 5px; border: 1px solid #CBD5E1; border-radius: 4px;">/</kbd>) para agregar productos al ingreso.'
                         : 'Selecciona una compra pendiente en el panel izquierdo para cargar sus productos por recibir.')
@@ -1349,32 +1580,27 @@
                 const esExistente = modoActual === 'existente';
 
                 tbody.innerHTML = lineas.map((l, idx) => {
-                    let snControl = '<span class="ing-sn-none">Sin S/N individual</span>';
-                    if (l.requiere_sn) {
-                        const cargados = l.series.length;
-                        if (cargados >= l.cantidad) {
-                            snControl = '<button type="button" class="ing-sn-btn ready" onclick="abrirModalSnCreate(' + idx + ')">✓ S/N: ' + cargados + '/' + l.cantidad + ' listos</button>';
-                        } else if (l.diferir_series) {
-                            snControl = '<button type="button" class="ing-sn-btn deferred" onclick="abrirModalSnCreate(' + idx + ')">◷ S/N: ' + cargados + '/' + l.cantidad + ' (diferido)</button>';
-                        } else {
-                            snControl = '<button type="button" class="ing-sn-btn pending" onclick="abrirModalSnCreate(' + idx + ')">Registrar S/N (' + cargados + '/' + l.cantidad + ')</button>';
-                        }
-                    }
+                    const maxRecibir = esExistente ? l.max_cantidad : l.cantidad_adquirida;
+                    const snControl = renderSnCellHtml(l, idx);
 
                     const costReadonly = esExistente ? 'readonly style="background:#F8FAFC; color:#475569;"' : '';
                     const selectDisabled = esExistente ? 'disabled' : '';
+
+                    const colAdquirida = esExistente
+                        ? '<span class="ing-pend-pill" title="Saldo pendiente por recibir">' + l.max_cantidad + '</span>'
+                        : '<input type="number" class="ing-qty-input" min="1" max="' + l.max_cantidad + '" value="' + l.cantidad_adquirida + '" oninput="previsualizarCantidadAdquirida(' + idx + ', this)" onchange="actualizarCantidadAdquirida(' + idx + ', this.value)" aria-label="Cantidad adquirida" />';
+
+                    const colRecibir = '<input id="inpRecibir_' + idx + '" type="number" class="ing-qty-input" min="0" max="' + maxRecibir + '" value="' + l.cantidad_recibida + '" oninput="previsualizarCantidadRecibida(' + idx + ', this)" onchange="actualizarCantidadRecibida(' + idx + ', this.value)" aria-label="Cantidad a recibir hoy" />';
 
                     return '<tr>'
                         + '<td>'
                         + '<div style="font-size: 13px; font-weight: 600; color: #172333;">' + escapeHtml(l.nombre) + '</div>'
                         + '<div style="font-size: 11px; color: #697586; font-family: var(--font-mono); margin-top: 2px;">'
                         + escapeHtml(l.sku) + (l.especificaciones ? ' · ' + escapeHtml(l.especificaciones) : '')
-                        + (esExistente ? ' · Pend: ' + l.max_cantidad : '')
                         + '</div>'
                         + '</td>'
-                        + '<td style="text-align: center;">'
-                        + '<input type="number" class="ing-qty-input" min="1" max="' + l.max_cantidad + '" value="' + l.cantidad + '" onchange="actualizarCantidadLinea(' + idx + ', this.value)" />'
-                        + '</td>'
+                        + '<td style="text-align: center;">' + colAdquirida + '</td>'
+                        + '<td style="text-align: center;">' + colRecibir + '</td>'
                         + '<td>'
                         + '<div class="ing-cost-box">'
                         + '<select ' + selectDisabled + ' onchange="actualizarMonedaLinea(' + idx + ', this.value)">'
@@ -1385,7 +1611,7 @@
                         + '<input type="number" step="0.01" min="0.01" value="' + Number(l.costo).toFixed(2) + '" ' + costReadonly + ' oninput="actualizarCostoLinea(' + idx + ', this.value)" />'
                         + '</div>'
                         + '</td>'
-                        + '<td>' + snControl + '</td>'
+                        + '<td id="snCell_' + idx + '">' + snControl + '</td>'
                         + '<td style="text-align: center;">'
                         + '<button type="button" class="ing-rm-btn" title="Quitar producto" onclick="quitarLineaIngreso(' + idx + ')">×</button>'
                         + '</td>'
@@ -1398,49 +1624,98 @@
         }
 
         function actualizarResumenFinanciero() {
+            const esNuevo = modoActual === 'nuevo_ingreso';
             let subUsd = 0;
             let subUsdt = 0;
             let subBob = 0;
-            let totalUnidades = 0;
+            let totalAdquiridas = 0;
+            let totalRecibidasHoy = 0;
 
             lineas.forEach((l) => {
-                const sub = (Number(l.cantidad) || 0) * (Number(l.costo) || 0);
-                totalUnidades += Number(l.cantidad) || 0;
+                const cantAdq = Number(l.cantidad_adquirida) || 0;
+                const cantRec = Number(l.cantidad_recibida) || 0;
+                const cantFinanciera = esNuevo ? cantAdq : cantRec;
+                const sub = cantFinanciera * (Number(l.costo) || 0);
+
+                totalAdquiridas += cantAdq;
+                totalRecibidasHoy += cantRec;
+
                 if (l.moneda === 'USD') subUsd += sub;
                 else if (l.moneda === 'USDT') subUsdt += sub;
                 else subBob += sub;
             });
 
             const totalBs = subBob + (subUsd * tasaUsdActiva) + (subUsdt * tasaUsdtActiva);
+            const pendientesLuego = Math.max(0, totalAdquiridas - totalRecibidasHoy);
 
-            document.getElementById('badgeConteoProductos').textContent = lineas.length + (lineas.length === 1 ? ' producto' : ' productos') + ' · ' + totalUnidades + ' uds.';
-            document.getElementById('lblTcOficial').textContent = 'USD: Bs. ' + fmtMoney(tasaUsdActiva) + ' · USDT: Bs. ' + fmtMoney(tasaUsdtActiva);
+            if (esNuevo) {
+                document.getElementById('badgeConteoProductos').textContent = lineas.length
+                    + (lineas.length === 1 ? ' producto' : ' productos')
+                    + ' · ' + totalAdquiridas + ' adq. / ' + totalRecibidasHoy + ' hoy';
+
+                if (lineas.length > 0 && totalRecibidasHoy === 0) {
+                    badgeFlujo.textContent = config.proximoCom + ' (Pendiente · Sin ING)';
+                    lblTituloConfirmacion.textContent = 'La compra quedará en estado Pendiente (sin ingreso físico hoy)';
+                    document.getElementById('lblResumenConfirmacion').textContent = 'Se registrará ' + config.proximoCom + ' con ' + totalAdquiridas + (totalAdquiridas === 1 ? ' unidad pendiente' : ' unidades pendientes') + '. No se sumará stock físico ni se creará comprobante de ingreso hasta recibir la mercadería.';
+                    txtBtnConfirmar.textContent = '✓ Registrar Compra Pendiente';
+                } else if (lineas.length > 0 && totalRecibidasHoy < totalAdquiridas) {
+                    badgeFlujo.textContent = config.proximoCom + ' → ' + config.proximoIng + ' (Parcial)';
+                    lblTituloConfirmacion.textContent = 'Se registrará Recepción Parcial y actualización de stock físico';
+                    document.getElementById('lblResumenConfirmacion').textContent = 'Se sumarán ' + totalRecibidasHoy + (totalRecibidasHoy === 1 ? ' unidad' : ' unidades') + ' en Almacén Principal (' + config.proximoIng + ') y quedarán ' + pendientesLuego + (pendientesLuego === 1 ? ' unidad pendiente' : ' unidades pendientes') + ' en «Ingreso a Compra Existente».';
+                    txtBtnConfirmar.textContent = '✓ Confirmar Compra y Recepción Parcial';
+                } else {
+                    badgeFlujo.textContent = config.proximoCom + ' → ' + config.proximoIng;
+                    lblTituloConfirmacion.textContent = 'El inventario físico vendible se actualizará al confirmar';
+                    document.getElementById('lblResumenConfirmacion').textContent = 'Se sumarán ' + totalRecibidasHoy + (totalRecibidasHoy === 1 ? ' unidad' : ' unidades') + ' en Almacén Principal · Alto San Pedro con registro inalterable en bitácora (' + config.proximoIng + ').';
+                    txtBtnConfirmar.textContent = '✓ Confirmar Ingreso al Almacén';
+                }
+            } else {
+                document.getElementById('badgeConteoProductos').textContent = lineas.length
+                    + (lineas.length === 1 ? ' producto' : ' productos')
+                    + ' · ' + totalRecibidasHoy + ' uds. hoy';
+                lblTituloConfirmacion.textContent = 'El inventario físico vendible se actualizará al confirmar';
+                document.getElementById('lblResumenConfirmacion').textContent = 'Se sumarán ' + totalRecibidasHoy + (totalRecibidasHoy === 1 ? ' unidad' : ' unidades') + ' en Almacén Principal · Alto San Pedro con registro inalterable en bitácora (' + config.proximoIng + ').';
+                txtBtnConfirmar.textContent = '✓ Confirmar Ingreso al Almacén';
+            }
+
             document.getElementById('lblSubtotalesMoneda').textContent = '$us ' + fmtMoney(subUsd) + ' + USDT ' + fmtMoney(subUsdt) + ' + Bs. ' + fmtMoney(subBob);
             document.getElementById('lblTotalConsolidado').textContent = 'Bs. ' + fmtMoney(totalBs);
-            document.getElementById('lblResumenConfirmacion').textContent = 'Se sumarán ' + totalUnidades + (totalUnidades === 1 ? ' unidad' : ' unidades') + ' en Almacén Principal · Alto San Pedro con registro inalterable en bitácora (' + config.proximoIng + ').';
 
-            const faltanSn = lineas.some((l) => l.requiere_sn && l.series.length < l.cantidad && !l.diferir_series);
-            btnConfirmar.disabled = lineas.length === 0 || totalUnidades <= 0 || faltanSn;
+            const faltanSn = lineas.some((l) => l.requiere_sn && l.cantidad_recibida > 0 && l.series.length < l.cantidad_recibida && !l.diferir_series);
+            const excedeLimite = lineas.some((l) => {
+                const maxPermitido = esNuevo ? l.cantidad_adquirida : l.max_cantidad;
+                return l.cantidad_recibida > maxPermitido || l.cantidad_recibida < 0;
+            });
+            const tasasInvalidas = esNuevo && (!(tasaUsdActiva > 0) || !(tasaUsdtActiva > 0));
+
+            if (esNuevo) {
+                btnConfirmar.disabled = lineas.length === 0 || totalAdquiridas <= 0 || faltanSn || excedeLimite || tasasInvalidas;
+            } else {
+                btnConfirmar.disabled = lineas.length === 0 || totalRecibidasHoy <= 0 || faltanSn || excedeLimite;
+            }
         }
 
         function sincronizarHiddenInputs() {
             let html = '';
             lineas.forEach((l, idx) => {
                 html += '<input type="hidden" name="items[' + idx + '][sku]" value="' + escapeHtml(l.sku) + '" />';
-                html += '<input type="hidden" name="items[' + idx + '][cantidad_adquirida]" value="' + l.cantidad + '" />';
+                html += '<input type="hidden" name="items[' + idx + '][cantidad_adquirida]" value="' + l.cantidad_adquirida + '" />';
+                html += '<input type="hidden" name="items[' + idx + '][cantidad_recibida]" value="' + l.cantidad_recibida + '" />';
                 html += '<input type="hidden" name="items[' + idx + '][costo_unitario]" value="' + Number(l.costo).toFixed(2) + '" />';
                 html += '<input type="hidden" name="items[' + idx + '][moneda]" value="' + escapeHtml(l.moneda) + '" />';
-                if (l.diferir_series) {
+                if (l.cantidad_recibida > 0 && l.diferir_series) {
                     html += '<input type="hidden" name="items[' + idx + '][diferir_series]" value="1" />';
                 }
-                l.series.forEach((sn) => {
-                    html += '<input type="hidden" name="items[' + idx + '][series][]" value="' + escapeHtml(sn) + '" />';
-                });
+                if (l.cantidad_recibida > 0) {
+                    l.series.slice(0, l.cantidad_recibida).forEach((sn) => {
+                        html += '<input type="hidden" name="items[' + idx + '][series][]" value="' + escapeHtml(sn) + '" />';
+                    });
+                }
             });
             hiddenItems.innerHTML = html;
         }
 
-        // Modal Registro de S/N
+        // Modal Registro de S/N (con persistencia de borrador en memoria por fila)
         const modalSn = document.getElementById('modalSnCreate');
         const inpSn = document.getElementById('inpSnCreate');
         const snErr = document.getElementById('snCreateError');
@@ -1450,13 +1725,26 @@
         const lblSnDif = document.getElementById('lblSnCreateDiferir');
         const btnAplicarSn = document.getElementById('btnAplicarSnCreate');
 
+        function persistirBorradorSnFila() {
+            const l = lineas[snLineIdx];
+            if (!l) return;
+            l.series = [...snTempList];
+            l.sn_borrador_input = inpSn.value || '';
+        }
+
+        window.guardarBorradorInputSn = function (valor) {
+            const l = lineas[snLineIdx];
+            if (!l) return;
+            l.sn_borrador_input = valor || '';
+        };
+
         window.abrirModalSnCreate = function (idx) {
             const l = lineas[idx];
-            if (!l) return;
+            if (!l || l.cantidad_recibida <= 0) return;
             snLineIdx = idx;
             snTempList = [...l.series];
             chkSnDif.checked = Boolean(l.diferir_series);
-            inpSn.value = '';
+            inpSn.value = l.sn_borrador_input || '';
             snErr.style.display = 'none';
 
             const provNombre = modoActual === 'existente'
@@ -1465,7 +1753,7 @@
             const comRef = modoActual === 'existente' ? (selCompraExist.value || config.proximoCom) : config.proximoCom;
 
             document.getElementById('snCreateProdNombre').textContent = l.nombre;
-            document.getElementById('snCreateProdMeta').textContent = l.sku + ' · ' + comRef + ' · ' + provNombre;
+            document.getElementById('snCreateProdMeta').textContent = l.sku + ' · ' + comRef + ' · ' + provNombre + ' · Recibir hoy: ' + l.cantidad_recibida;
 
             renderListaSnCreate();
             modalSn.classList.add('open');
@@ -1475,7 +1763,7 @@
         function renderListaSnCreate() {
             const l = lineas[snLineIdx];
             if (!l) return;
-            const total = l.cantidad;
+            const total = l.cantidad_recibida;
             const cargados = snTempList.length;
             const restantes = Math.max(0, total - cargados);
 
@@ -1508,14 +1796,16 @@
         window.actualizarBotonGuardarSnCreate = function () {
             const l = lineas[snLineIdx];
             if (!l) return;
-            const habilitado = snTempList.length === l.cantidad || chkSnDif.checked;
+            const total = l.cantidad_recibida;
+            const habilitado = snTempList.length === total || chkSnDif.checked;
             btnAplicarSn.disabled = !habilitado;
-            btnAplicarSn.textContent = 'Guardar Números de Serie (' + snTempList.length + '/' + l.cantidad + ')';
+            btnAplicarSn.textContent = 'Guardar S/N (' + snTempList.length + '/' + total + ')';
         };
 
         window.agregarSnCreate = function () {
             const l = lineas[snLineIdx];
             if (!l) return;
+            const total = l.cantidad_recibida;
             const val = (inpSn.value || '').trim().toUpperCase();
             snErr.style.display = 'none';
 
@@ -1524,8 +1814,8 @@
                 snErr.style.display = 'block';
                 return;
             }
-            if (snTempList.length >= l.cantidad) {
-                snErr.textContent = 'Ya completaste las ' + l.cantidad + ' unidades de esta fila.';
+            if (snTempList.length >= total) {
+                snErr.textContent = 'Ya completaste las ' + total + ' unidades a recibir hoy de esta fila.';
                 snErr.style.display = 'block';
                 return;
             }
@@ -1543,38 +1833,44 @@
 
             snTempList.push(val);
             inpSn.value = '';
+            persistirBorradorSnFila();
             renderListaSnCreate();
+            renderTabla();
             inpSn.focus();
         };
 
         window.quitarSnCreate = function (i) {
             snTempList.splice(i, 1);
+            persistirBorradorSnFila();
             renderListaSnCreate();
+            renderTabla();
         };
 
         window.aplicarSnCreate = function () {
             const l = lineas[snLineIdx];
             if (!l) return;
             l.series = [...snTempList];
-            l.diferir_series = snTempList.length < l.cantidad && chkSnDif.checked;
-            cerrarModalSnCreate();
+            l.sn_borrador_input = inpSn.value || '';
+            l.diferir_series = snTempList.length < l.cantidad_recibida && chkSnDif.checked;
+            modalSn.classList.remove('open');
             renderTabla();
         };
 
         window.cerrarModalSnCreate = function () {
+            persistirBorradorSnFila();
             modalSn.classList.remove('open');
+            renderTabla();
         };
 
-        // Atajo "/" para enfocar buscador de productos y "Escape" para cerrar dropdown/modal
+        // Atajo "/" para enfocar buscador de productos y "Escape" solo para cerrar dropdown (nunca el modal S/N)
         document.addEventListener('keydown', function (event) {
             if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
-                if (modoActual === 'nuevo_ingreso') {
+                if (modoActual === 'nuevo_ingreso' && !modalSn.classList.contains('open')) {
                     event.preventDefault();
                     inpBuscar.focus();
                 }
             } else if (event.key === 'Escape') {
                 dropdown.classList.remove('open');
-                if (modalSn.classList.contains('open')) cerrarModalSnCreate();
             }
         });
 
@@ -1582,6 +1878,21 @@
             if (!bloqueBuscador.contains(event.target)) {
                 dropdown.classList.remove('open');
             }
+        });
+
+        form.addEventListener('submit', function (event) {
+            const esNuevo = modoActual === 'nuevo_ingreso';
+            for (let i = 0; i < lineas.length; i++) {
+                const l = lineas[i];
+                const maxPermitido = esNuevo ? l.cantidad_adquirida : l.max_cantidad;
+                if (l.cantidad_recibida < 0 || l.cantidad_recibida > maxPermitido) {
+                    event.preventDefault();
+                    l.cantidad_recibida = Math.max(0, Math.min(l.cantidad_recibida, maxPermitido));
+                    renderTabla();
+                    return;
+                }
+            }
+            sincronizarHiddenInputs();
         });
 
         // Inicialización (preselecciona compra pendiente si llegó ?compra=COM-XXXXXX)

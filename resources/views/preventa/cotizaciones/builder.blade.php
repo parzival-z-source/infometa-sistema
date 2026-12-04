@@ -850,20 +850,29 @@
                                 <strong id="lblSubtotalBs" style="color: #17243B;">Bs. 0,00</strong>
                             </div>
 
+                            @php
+                                $tasaParaDescuento = $cotizacion && (float) $cotizacion->tasa_usd_ref > 0
+                                    ? (float) $cotizacion->tasa_usd_ref
+                                    : (float) $tasaUsd;
+                                $descuentoBsInicial = $cotizacion
+                                    ? number_format(round((float) $cotizacion->descuento_usd * $tasaParaDescuento, 2), 2, '.', '')
+                                    : '0.00';
+                            @endphp
                             <div class="bld-fin-row">
-                                <label for="inputDescuentoUsd">Descuento ($us)</label>
+                                <label for="inputDescuentoBs">Descuento (Bs.)</label>
                                 <input
-                                    id="inputDescuentoUsd"
+                                    id="inputDescuentoBs"
                                     type="number"
-                                    name="descuento_usd"
+                                    name="descuento_bs"
                                     step="0.01"
                                     min="0"
-                                    value="{{ old('descuento_usd', $cotizacion?->descuento_usd ?? '0.00') }}"
+                                    value="{{ old('descuento_bs', $descuentoBsInicial) }}"
                                     class="input-control code-mono"
-                                    style="width: 112px; height: 34px; text-align: right; padding: 0 10px;"
+                                    style="width: 118px; height: 34px; text-align: right; padding: 0 10px;"
                                     oninput="recalcularTotalesCarrito()"
                                 />
                             </div>
+                            <p id="errorDescuentoBs" style="display: none; margin: -4px 0 0 0; font-size: 11.5px; font-weight: 500; color: #DC2626; text-align: right;"></p>
                         </div>
 
                         <!-- Caja destacada Total Final -->
@@ -1615,6 +1624,51 @@
         actualizarBotonConfirmar();
     }
 
+    function mostrarErrorDescuento(mensaje) {
+        const inp = document.getElementById('inputDescuentoBs');
+        const err = document.getElementById('errorDescuentoBs');
+        if (inp) {
+            inp.style.borderColor = '#EF4444';
+            inp.style.boxShadow = '0 0 0 2px rgba(239, 68, 68, 0.22)';
+        }
+        if (err) {
+            err.textContent = mensaje;
+            err.style.display = 'block';
+        }
+    }
+
+    function limpiarErrorDescuento() {
+        const inp = document.getElementById('inputDescuentoBs');
+        const err = document.getElementById('errorDescuentoBs');
+        if (inp) {
+            inp.style.borderColor = '';
+            inp.style.boxShadow = '';
+        }
+        if (err) {
+            err.textContent = '';
+            err.style.display = 'none';
+        }
+    }
+
+    function validarDescuentoBs(subtotalBs) {
+        const inp = document.getElementById('inputDescuentoBs');
+        const raw = parseFloat(inp?.value);
+        if (isNaN(raw) || raw === 0) {
+            limpiarErrorDescuento();
+            return { valido: true, valor: 0 };
+        }
+        if (raw < 0) {
+            mostrarErrorDescuento('El descuento en Bs. no puede ser negativo.');
+            return { valido: false, valor: 0 };
+        }
+        if (raw > subtotalBs) {
+            mostrarErrorDescuento(`El descuento no puede superar el subtotal (Bs. ${fmtNumBo(subtotalBs)}).`);
+            return { valido: false, valor: subtotalBs };
+        }
+        limpiarErrorDescuento();
+        return { valido: true, valor: raw };
+    }
+
     function recalcularTotalesCarrito() {
         let subtotalUsd = 0;
         carrito.forEach(item => {
@@ -1622,10 +1676,10 @@
             if (p) subtotalUsd += p.precio_usd * item.cantidad;
         });
 
-        const descUsd = Math.max(0, parseFloat(document.getElementById('inputDescuentoUsd').value) || 0);
-        const totalUsd = Math.max(0, subtotalUsd - descUsd);
-        const subtotalBs = subtotalUsd * tasaUsdActual;
-        const totalBs = totalUsd * tasaUsdActual;
+        const subtotalBs = Math.round(subtotalUsd * tasaUsdActual * 100) / 100;
+        const { valor: descBs } = validarDescuentoBs(subtotalBs);
+        const totalBs = Math.max(0, Math.round((subtotalBs - descBs) * 100) / 100);
+        const totalUsd = tasaUsdActual > 0 ? (totalBs / tasaUsdActual) : 0;
 
         document.getElementById('lblSubtotalBs').textContent = `Bs. ${fmtNumBo(subtotalBs)}`;
         document.getElementById('lblTotalBs').textContent = `Bs. ${fmtNumBo(totalBs)}`;
@@ -1801,13 +1855,44 @@
             return;
         }
         limpiarErrorCliente();
+
+        let subtotalUsd = 0;
+        carrito.forEach(item => {
+            const p = mapaCatalogo[item.sku];
+            if (p) subtotalUsd += p.precio_usd * item.cantidad;
+        });
+        const subtotalBs = Math.round(subtotalUsd * tasaUsdActual * 100) / 100;
+        if (!validarDescuentoBs(subtotalBs).valido) {
+            const inpDesc = document.getElementById('inputDescuentoBs');
+            inpDesc?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            inpDesc?.focus();
+            return;
+        }
+
+        const formCot = document.getElementById('formCotizador');
+        if (formCot?.dataset.submitting === 'true') {
+            return;
+        }
+        if (formCot) {
+            formCot.dataset.submitting = 'true';
+        }
+        const btnConf = document.getElementById('btnConfirmarCaja');
+        if (btnConf) {
+            btnConf.disabled = true;
+            btnConf.style.opacity = '0.6';
+            btnConf.style.cursor = 'not-allowed';
+            if (accion === 'confirmar') {
+                btnConf.textContent = 'Procesando...';
+            }
+        }
+
         document.getElementById('inputAccion').value = accion;
         if (esNuevaCotizacion) {
             try {
                 localStorage.removeItem(PROFORMA_DRAFT_KEY);
             } catch (e) {}
         }
-        document.getElementById('formCotizador').submit();
+        formCot.submit();
     }
 
     // Modal Cliente Rápido AJAX

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AutorizacionExcepcional;
+use App\Models\Cliente;
 use App\Models\CobroPago;
 use App\Models\DetalleRepuestoRep;
 use App\Models\EvidenciaFotografica;
@@ -49,6 +50,24 @@ class ReparacionService
     public function registrarRecepcion(Usuario $asesor, array $datos, array $fotosRecepcion = []): Reparacion
     {
         return DB::transaction(function () use ($asesor, $datos, $fotosRecepcion): Reparacion {
+            $equipoDescripcion = trim($datos['equipo_descripcion']);
+            $fallaReportada = trim($datos['falla_reportada']);
+
+            // Serializa solicitudes concurrentes del mismo cliente para impedir duplicados en el mismo segundo
+            Cliente::where('id_cliente', $datos['id_cliente'])->lockForUpdate()->first();
+
+            $duplicada = Reparacion::with(['cliente', 'asesor'])
+                ->where('id_cliente', $datos['id_cliente'])
+                ->where('equipo_descripcion', $equipoDescripcion)
+                ->where('falla_reportada', $fallaReportada)
+                ->where('fecha_ingreso', '>=', now()->subSeconds(15))
+                ->orderByDesc('fecha_ingreso')
+                ->first();
+
+            if ($duplicada !== null) {
+                return $duplicada;
+            }
+
             $codigoRep = $this->codigoGenerator->generarCodigoDocumento('REP');
 
             $reparacion = Reparacion::create([
@@ -57,9 +76,9 @@ class ReparacionService
                 'id_asesor' => $asesor->id_usuario,
                 'id_tecnico' => null,
                 'fecha_ingreso' => now(),
-                'equipo_descripcion' => trim($datos['equipo_descripcion']),
+                'equipo_descripcion' => $equipoDescripcion,
                 'accesorios_recibidos' => ! empty($datos['accesorios_recibidos']) ? trim($datos['accesorios_recibidos']) : null,
-                'falla_reportada' => trim($datos['falla_reportada']),
+                'falla_reportada' => $fallaReportada,
                 'es_sin_cargo' => false,
                 'estado_tecnico' => 'Pendiente de Diagnóstico',
                 'estado_financiero' => 'Pendiente de Cobro',

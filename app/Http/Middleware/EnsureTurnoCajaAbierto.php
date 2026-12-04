@@ -24,7 +24,7 @@ class EnsureTurnoCajaAbierto
         if (! $tieneTurnoAbierto) {
             return redirect()
                 ->route('caja.turno')
-                ->with('warning', 'Debes abrir un turno de Caja (CU-16) antes de acceder a Cobros o procesar pagos.');
+                ->with('warning', 'Debes abrir un turno de Caja antes de acceder a Cobros o procesar pagos.');
         }
 
         return $next($request);

@@ -188,6 +188,7 @@ class CotizacionController extends Controller
         $datos = $request->validate([
             'id_cliente' => ['required', 'exists:cliente,id_cliente'],
             'tipo_orden' => ['required', Rule::in(['Venta Directa', 'Ensamblaje'])],
+            'descuento_bs' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'descuento_usd' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'accion' => ['required', Rule::in(['borrador', 'confirmar'])],
             'items' => ['required', 'array', 'min:1'],
@@ -196,18 +197,33 @@ class CotizacionController extends Controller
         ], [
             'id_cliente.required' => 'Selecciona un cliente para la cotización.',
             'items.required' => 'Agrega al menos un producto a la cotización.',
+            'descuento_bs.min' => 'El descuento en Bs. no puede ser negativo.',
         ]);
+
+        $tasaHoy = $this->tasaCambioService->obtenerTasaHoy() ?? $this->tasaCambioService->obtenerTasaVigente();
+        $tasaUsd = $tasaHoy ? (float) $tasaHoy->tasa_usd : 0.0;
+
+        $payloadCotizacion = [
+            'id_cliente' => (int) $datos['id_cliente'],
+            'tipo_orden' => $datos['tipo_orden'],
+        ];
+
+        if ($request->has('descuento_bs')) {
+            $descuentoBs = round((float) ($datos['descuento_bs'] ?? 0), 2);
+            $payloadCotizacion['descuento_bs'] = $descuentoBs;
+            $payloadCotizacion['descuento_usd'] = $tasaUsd > 0
+                ? round($descuentoBs / $tasaUsd, 2)
+                : 0.0;
+        } else {
+            $payloadCotizacion['descuento_usd'] = round((float) ($datos['descuento_usd'] ?? 0), 2);
+        }
 
         try {
             if ($datos['accion'] === 'confirmar') {
-                [$cotConfirmada, $orden] = DB::transaction(function () use ($datos, $existente) {
+                [$cotConfirmada, $orden] = DB::transaction(function () use ($datos, $payloadCotizacion, $existente) {
                     $cot = $this->preventaService->guardarCotizacionBorrador(
                         Auth::user(),
-                        [
-                            'id_cliente' => (int) $datos['id_cliente'],
-                            'tipo_orden' => $datos['tipo_orden'],
-                            'descuento_usd' => (float) ($datos['descuento_usd'] ?? 0),
-                        ],
+                        $payloadCotizacion,
                         $datos['items'],
                         $existente
                     );
@@ -232,11 +248,7 @@ class CotizacionController extends Controller
 
             $cotizacion = $this->preventaService->guardarCotizacionBorrador(
                 Auth::user(),
-                [
-                    'id_cliente' => (int) $datos['id_cliente'],
-                    'tipo_orden' => $datos['tipo_orden'],
-                    'descuento_usd' => (float) ($datos['descuento_usd'] ?? 0),
-                ],
+                $payloadCotizacion,
                 $datos['items'],
                 $existente
             );

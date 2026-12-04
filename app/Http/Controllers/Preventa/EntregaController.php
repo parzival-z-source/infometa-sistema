@@ -307,6 +307,11 @@ class EntregaController extends Controller
             'numero_serie' => ['required', 'string', 'max:100'],
             'foto_etiqueta' => ['required', 'file', 'image', 'max:15360'],
             'return_url' => ['nullable', 'string'],
+        ], [
+            'numero_serie.required' => 'Ingresa o selecciona el número de serie (S/N) de la unidad.',
+            'foto_etiqueta.required' => 'Debes subir una fotografía legible de la etiqueta del número de serie (S/N) para poder confirmar.',
+            'foto_etiqueta.file' => 'Debes subir una fotografía legible de la etiqueta del número de serie (S/N) para poder confirmar.',
+            'foto_etiqueta.image' => 'El archivo adjunto debe ser una fotografía válida (JPG, PNG o WebP).',
         ]);
 
         try {
@@ -511,10 +516,71 @@ class EntregaController extends Controller
         $ultimaIntervencion = $entrega->reparacion?->intervencionesTecnicas?->first()
             ?? $entrega->ordenMaestra?->intervencionesTecnicas?->first();
 
+        $tipoOrigenEv = $entrega->codigo_ord ? 'ORD' : ($entrega->codigo_rep ? 'REP' : 'RMA');
+        $codigoOrigenEv = $entrega->codigo_ord ?? $entrega->codigo_rep ?? $entrega->codigo_rma;
+
+        $evidenciasRaw = $codigoOrigenEv
+            ? EvidenciaFotografica::where('tipo_origen', $tipoOrigenEv)
+                ->where('codigo_origen', $codigoOrigenEv)
+                ->orderByDesc('id_evidencia')
+                ->get()
+            : collect();
+
+        $unidadesConFoto = collect();
+        if ($entrega->ordenMaestra) {
+            $unidadesConFoto = $entrega->ordenMaestra->unidadesSerializadas
+                ->loadMissing('producto')
+                ->filter(fn ($u) => ! empty($u->url_foto_etiqueta))
+                ->values();
+        } elseif ($entrega->reparacion) {
+            $unidadesConFoto = $entrega->reparacion->unidadesSerializadas
+                ->filter(fn ($u) => ! empty($u->url_foto_etiqueta))
+                ->values();
+        }
+
+        $evidenciasPorRuta = $evidenciasRaw->keyBy('ruta_archivo_webp');
+        $evidenciasFotos = collect();
+        $rutasVistas = [];
+
+        foreach ($unidadesConFoto as $u) {
+            $ruta = (string) $u->url_foto_etiqueta;
+            $ev = $evidenciasPorRuta->get($ruta);
+            $rutasVistas[$ruta] = true;
+
+            $evidenciasFotos->push([
+                'url' => asset('storage/' . $ruta),
+                'numero_serie' => $u->numero_serie,
+                'sku' => $u->sku,
+                'nombre' => $u->producto?->nombre ?? $u->sku,
+                'tipo_foto' => $ev?->tipo_foto ?? 'Etiqueta S/N',
+                'peso_kb' => $ev?->peso_kb ? (int) $ev->peso_kb : null,
+                'fecha_hora' => $ev?->fecha_hora?->format('d/m/Y H:i') ?? '',
+            ]);
+        }
+
+        foreach ($evidenciasRaw as $ev) {
+            $ruta = (string) $ev->ruta_archivo_webp;
+            if ($ruta === '' || isset($rutasVistas[$ruta])) {
+                continue;
+            }
+            $rutasVistas[$ruta] = true;
+
+            $evidenciasFotos->push([
+                'url' => asset('storage/' . $ruta),
+                'numero_serie' => null,
+                'sku' => null,
+                'nombre' => $ev->tipo_foto ?: 'Evidencia fotográfica',
+                'tipo_foto' => $ev->tipo_foto ?: 'Evidencia fotográfica',
+                'peso_kb' => $ev->peso_kb ? (int) $ev->peso_kb : null,
+                'fecha_hora' => $ev->fecha_hora?->format('d/m/Y H:i') ?? '',
+            ]);
+        }
+
         return view('preventa.entregas.acta', compact(
             'entrega',
             'autorizacionesConsumo',
-            'ultimaIntervencion'
+            'ultimaIntervencion',
+            'evidenciasFotos'
         ));
     }
 
@@ -527,6 +593,7 @@ class EntregaController extends Controller
         $orden = null;
         $reparacion = null;
         $rma = null;
+        $actaRegistrada = null;
         $progresoSeries = null;
         $seriesDisponiblesPorSku = collect();
         $evidenciasEtiquetas = collect();
@@ -544,6 +611,10 @@ class EntregaController extends Controller
             if (! $orden) {
                 return null;
             }
+            $actaRegistrada = EntregaActa::with('asesor')
+                ->where('codigo_ord', $orden->codigo_ord)
+                ->latest('id_entrega')
+                ->first();
             $clienteNombre = $orden->cliente?->nombre_razon_social ?? '';
             $clienteCi = $orden->cliente?->ci_nit ?? '';
             $tipoOperacionLabel = $orden->tipo_orden === 'Ensamblaje' ? 'Ensamblaje' : 'Venta directa';
@@ -653,6 +724,10 @@ class EntregaController extends Controller
             if (! $reparacion) {
                 return null;
             }
+            $actaRegistrada = EntregaActa::with('asesor')
+                ->where('codigo_rep', $reparacion->codigo_rep)
+                ->latest('id_entrega')
+                ->first();
             $clienteNombre = $reparacion->cliente?->nombre_razon_social ?? '';
             $clienteCi = $reparacion->cliente?->ci_nit ?? '';
             $tipoOperacionLabel = $reparacion->estado_tecnico === 'Preparada para Devolución'
@@ -726,6 +801,10 @@ class EntregaController extends Controller
             if (! $rma) {
                 return null;
             }
+            $actaRegistrada = EntregaActa::with('asesor')
+                ->where('codigo_rma', $rma->codigo_rma)
+                ->latest('id_entrega')
+                ->first();
             $clienteNombre = $rma->cliente?->nombre_razon_social ?? '';
             $clienteCi = $rma->cliente?->ci_nit ?? '';
             $tipoOperacionLabel = 'Garantía RMA';
@@ -761,6 +840,7 @@ class EntregaController extends Controller
             'orden',
             'reparacion',
             'rma',
+            'actaRegistrada',
             'progresoSeries',
             'seriesDisponiblesPorSku',
             'evidenciasEtiquetas',

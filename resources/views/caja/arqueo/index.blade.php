@@ -24,16 +24,37 @@
         $fondoInicialBob = $turnoAbierto ? (float) $turnoAbierto->monto_inicial_bob : 0.0;
         $fondoInicialUsd = $turnoAbierto ? (float) $turnoAbierto->monto_inicial_usd : 0.0;
 
-        $efectivoBobNeto = $resumen
-            ? round((float) $resumen['efectivo_bob_cobrado'] - (float) $resumen['cambio_entregado_bob'], 2)
-            : 0.0;
+        $efectivoBobCobrado = $resumen ? (float) $resumen['efectivo_bob_cobrado'] : 0.0;
         $cambioEntregadoBob = $resumen ? (float) $resumen['cambio_entregado_bob'] : 0.0;
+        $reembolsosEfectivoBob = $resumen ? (float) $resumen['reembolsos_efectivo_bob'] : 0.0;
+        $efectivoBobNeto = $resumen
+            ? (float) ($resumen['efectivo_bob_neto'] ?? round($efectivoBobCobrado - $cambioEntregadoBob - $reembolsosEfectivoBob, 2))
+            : 0.0;
+
         $efectivoUsdCobrado = $resumen ? (float) $resumen['efectivo_usd_cobrado'] : 0.0;
-        $efectivoUsdEnBs = round($efectivoUsdCobrado * $tasaUsd, 2);
+        $reembolsosEfectivoUsd = $resumen ? (float) $resumen['reembolsos_efectivo_usd'] : 0.0;
+        $efectivoUsdNeto = $resumen
+            ? (float) ($resumen['efectivo_usd_neto'] ?? round($efectivoUsdCobrado - $reembolsosEfectivoUsd, 2))
+            : 0.0;
+        $efectivoUsdNetoEnBs = round($efectivoUsdNeto * $tasaUsd, 2);
+
         $qrBsCobrado = $resumen ? (float) $resumen['qr_bs_cobrado'] : 0.0;
+        $reembolsosQrBs = $resumen ? (float) $resumen['reembolsos_qr_bs'] : 0.0;
+        $qrBsNeto = $resumen
+            ? (float) ($resumen['qr_bs_neto'] ?? round($qrBsCobrado - $reembolsosQrBs, 2))
+            : 0.0;
+
         $transferenciaBsCobrado = $resumen ? (float) $resumen['transferencia_bs_cobrado'] : 0.0;
-        $totalIngresosBs = $resumen ? (float) $resumen['total_ingresos_bs'] : 0.0;
+        $reembolsosTransferenciaBs = $resumen ? (float) $resumen['reembolsos_transferencia_bs'] : 0.0;
+        $transferenciaBsNeto = $resumen
+            ? (float) ($resumen['transferencia_bs_neto'] ?? round($transferenciaBsCobrado - $reembolsosTransferenciaBs, 2))
+            : 0.0;
+
+        $cobrosBrutosBs = $resumen ? (float) ($resumen['cobros_brutos_bs'] ?? $resumen['total_ingresos_bs']) : 0.0;
         $totalReembolsosBs = $resumen ? (float) $resumen['total_reembolsos_bs'] : 0.0;
+        $ingresosNetosBs = $resumen
+            ? (float) ($resumen['ingresos_netos_bs'] ?? round($cobrosBrutosBs - $totalReembolsosBs, 2))
+            : 0.0;
 
         $efectivoEsperadoBob = $resumen ? (float) $resumen['efectivo_esperado_bob'] : 0.0;
         $efectivoEsperadoUsd = $resumen ? (float) $resumen['efectivo_esperado_usd'] : 0.0;
@@ -272,23 +293,56 @@
         .arq-total-box {
             background-color: #EDF2F8;
             border-radius: 8px;
-            padding: 20px;
+            padding: 18px 20px;
             display: flex;
             flex-direction: column;
             gap: 10px;
             margin-top: auto;
         }
 
+        .arq-total-breakdown {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #D5E2F2;
+        }
+
+        .arq-total-line {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 13px;
+            color: #425466;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .arq-total-line strong {
+            font-weight: 600;
+            color: #192D3D;
+        }
+
+        .arq-total-line.is-refund strong {
+            color: #B91C1C;
+        }
+
+        .arq-total-net-row {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
         .arq-total-label {
-            font-size: 18px;
-            font-weight: 500;
+            font-size: 16px;
+            font-weight: 600;
             color: #1A3459;
             text-align: left;
         }
 
         .arq-total-value {
-            font-size: 32px;
-            font-weight: 600;
+            font-size: 30px;
+            font-weight: 700;
             color: #1A3459;
             text-align: right;
             line-height: 1.15;
@@ -860,7 +914,7 @@
                         </div>
                     </div>
 
-                    {{-- Desglose por método de pago --}}
+                    {{-- Desglose neto por método de pago --}}
                     <div class="arq-method-list">
                         <div class="arq-method-row">
                             <div class="arq-method-left">
@@ -873,9 +927,15 @@
                             </div>
                             <div class="arq-method-right">
                                 <div class="arq-method-amount">Bs. {{ number_format($efectivoBobNeto, 2, ',', '.') }}</div>
-                                @if ($cambioEntregadoBob > 0)
+                                @if ($cambioEntregadoBob > 0 || $reembolsosEfectivoBob > 0)
                                     <div class="arq-method-sub">
-                                        Recibido Bs. {{ number_format((float) $resumen['efectivo_bob_cobrado'], 2, ',', '.') }} · Cambio -Bs. {{ number_format($cambioEntregadoBob, 2, ',', '.') }}
+                                        Cobrado Bs. {{ number_format($efectivoBobCobrado, 2, ',', '.') }}
+                                        @if ($cambioEntregadoBob > 0)
+                                            · Cambio -Bs. {{ number_format($cambioEntregadoBob, 2, ',', '.') }}
+                                        @endif
+                                        @if ($reembolsosEfectivoBob > 0)
+                                            · <span style="color: #B91C1C; font-weight: 600;">Reembolso -Bs. {{ number_format($reembolsosEfectivoBob, 2, ',', '.') }}</span>
+                                        @endif
                                     </div>
                                 @endif
                             </div>
@@ -890,8 +950,13 @@
                                 <span>Efectivo en USD</span>
                             </div>
                             <div class="arq-method-right">
-                                <div class="arq-method-amount">$us {{ number_format($efectivoUsdCobrado, 2, ',', '.') }}</div>
-                                <div class="arq-method-sub">Bs. {{ number_format($efectivoUsdEnBs, 2, ',', '.') }}</div>
+                                <div class="arq-method-amount">$us {{ number_format($efectivoUsdNeto, 2, ',', '.') }}</div>
+                                <div class="arq-method-sub">
+                                    Equiv. Bs. {{ number_format($efectivoUsdNetoEnBs, 2, ',', '.') }}
+                                    @if ($reembolsosEfectivoUsd > 0)
+                                        · <span style="color: #B91C1C; font-weight: 600;">Reembolso -$us {{ number_format($reembolsosEfectivoUsd, 2, ',', '.') }}</span>
+                                    @endif
+                                </div>
                             </div>
                         </div>
 
@@ -906,7 +971,12 @@
                                 <span>Pagos con QR</span>
                             </div>
                             <div class="arq-method-right">
-                                <div class="arq-method-amount">Bs. {{ number_format($qrBsCobrado, 2, ',', '.') }}</div>
+                                <div class="arq-method-amount">Bs. {{ number_format($qrBsNeto, 2, ',', '.') }}</div>
+                                @if ($reembolsosQrBs > 0)
+                                    <div class="arq-method-sub">
+                                        Cobrado Bs. {{ number_format($qrBsCobrado, 2, ',', '.') }} · <span style="color: #B91C1C; font-weight: 600;">Reembolso -Bs. {{ number_format($reembolsosQrBs, 2, ',', '.') }}</span>
+                                    </div>
+                                @endif
                             </div>
                         </div>
 
@@ -925,18 +995,35 @@
                                 <span>Transferencias Bancarias</span>
                             </div>
                             <div class="arq-method-right">
-                                <div class="arq-method-amount">Bs. {{ number_format($transferenciaBsCobrado, 2, ',', '.') }}</div>
+                                <div class="arq-method-amount">Bs. {{ number_format($transferenciaBsNeto, 2, ',', '.') }}</div>
+                                @if ($reembolsosTransferenciaBs > 0)
+                                    <div class="arq-method-sub">
+                                        Cobrado Bs. {{ number_format($transferenciaBsCobrado, 2, ',', '.') }} · <span style="color: #B91C1C; font-weight: 600;">Reembolso -Bs. {{ number_format($reembolsosTransferenciaBs, 2, ',', '.') }}</span>
+                                    </div>
+                                @endif
                             </div>
                         </div>
                     </div>
 
-                    {{-- Caja destacada de Total --}}
+                    {{-- Caja destacada de Resumen Financiero del Turno --}}
                     <div class="arq-total-box">
-                        <span class="arq-total-label">Total Ingresos del Día</span>
-                        <span class="arq-total-value">Bs. {{ number_format($totalIngresosBs, 2, ',', '.') }}</span>
+                        <div class="arq-total-breakdown">
+                            <div class="arq-total-line">
+                                <span>Cobros Brutos del Turno</span>
+                                <strong>Bs. {{ number_format($cobrosBrutosBs, 2, ',', '.') }}</strong>
+                            </div>
+                            <div class="arq-total-line {{ $totalReembolsosBs > 0 ? 'is-refund' : '' }}">
+                                <span>Reembolsos Autorizados</span>
+                                <strong>{{ $totalReembolsosBs > 0 ? '- ' : '' }}Bs. {{ number_format($totalReembolsosBs, 2, ',', '.') }}</strong>
+                            </div>
+                        </div>
+                        <div class="arq-total-net-row">
+                            <span class="arq-total-label">Ingresos Netos del Turno</span>
+                            <span class="arq-total-value">Bs. {{ number_format($ingresosNetosBs, 2, ',', '.') }}</span>
+                        </div>
                     </div>
 
-                    <p class="arq-footnote">El arqueo físico se compara únicamente con los cobros en efectivo.</p>
+                    <p class="arq-footnote">El arqueo físico se compara únicamente con el efectivo neto en gaveta (fondo inicial + cobros en efectivo − cambios − reembolsos en efectivo).</p>
                 </section>
 
                 {{-- 3. Columna Derecha — Tarjeta «Declaración de Caja» --}}
@@ -1049,8 +1136,8 @@
                         <div id="arqFormError" class="arq-inline-error" role="alert"></div>
 
                         {{-- Línea de reembolsos --}}
-                        <div class="arq-reembolso-line">
-                            <span>Reembolsos autorizados: Bs. {{ number_format($totalReembolsosBs, 2, ',', '.') }}</span>
+                        <div class="arq-reembolso-line" style="{{ $totalReembolsosBs > 0 ? 'color: #B91C1C; font-weight: 600;' : '' }}">
+                            <span>Reembolsos autorizados del turno: {{ $totalReembolsosBs > 0 ? '- ' : '' }}Bs. {{ number_format($totalReembolsosBs, 2, ',', '.') }}</span>
                         </div>
 
                         {{-- Pie de tarjeta --}}

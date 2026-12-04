@@ -86,6 +86,16 @@
                         </span>
                     </a>
 
+                    <a href="{{ route('admin.tasa-cambio.index') }}" class="nav-item admin-nav {{ request()->routeIs('admin.tasa-cambio.*') ? 'active' : '' }}">
+                        <span class="nav-item-main">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="12" y1="1" x2="12" y2="23"></line>
+                                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                            </svg>
+                            <span>Tasa de Cambio y Parámetros</span>
+                        </span>
+                    </a>
+
                     <a href="{{ route('admin.catalogo') }}" class="nav-item admin-nav {{ request()->routeIs('admin.catalogo*') ? 'active' : '' }}">
                         <span class="nav-item-main">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -454,6 +464,86 @@
         sidebar.classList.toggle('open', open);
         overlay.classList.toggle('open', open);
     }
+
+    (function () {
+        function restaurarFormulariosBloqueados() {
+            document.querySelectorAll('form[data-submitting="true"]').forEach(function (form) {
+                delete form.dataset.submitting;
+                form.querySelectorAll('input[data-submitter-mirror="1"]').forEach(function (el) {
+                    el.remove();
+                });
+                form.querySelectorAll('[data-lock-btn="1"]').forEach(function (btn) {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-60', 'cursor-not-allowed');
+                    btn.style.opacity = '';
+                    btn.style.cursor = '';
+                    if (btn.dataset.originalHtml !== undefined) {
+                        btn.innerHTML = btn.dataset.originalHtml;
+                        delete btn.dataset.originalHtml;
+                    }
+                    delete btn.dataset.lockBtn;
+                });
+            });
+        }
+
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!form || form.tagName !== 'FORM') return;
+            if (e.defaultPrevented) return;
+            if (form.hasAttribute('data-no-lock')) return;
+
+            const metodo = (form.getAttribute('method') || 'GET').trim().toUpperCase();
+            if (metodo === 'GET') return;
+
+            if (form.dataset.submitting === 'true') {
+                e.preventDefault();
+                return;
+            }
+
+            if (!form.noValidate && typeof form.checkValidity === 'function' && !form.checkValidity()) {
+                return;
+            }
+
+            form.dataset.submitting = 'true';
+
+            const submitter = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+
+            if (submitter && submitter.name && !form.querySelector('input[data-submitter-mirror="1"]')) {
+                const mirror = document.createElement('input');
+                mirror.type = 'hidden';
+                mirror.name = submitter.name;
+                mirror.value = submitter.value || '';
+                mirror.dataset.submitterMirror = '1';
+                form.appendChild(mirror);
+            }
+
+            const botones = form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]');
+            botones.forEach(function (btn) {
+                if (btn.disabled) return;
+                btn.dataset.lockBtn = '1';
+                btn.disabled = true;
+                btn.classList.add('opacity-60', 'cursor-not-allowed');
+                btn.style.opacity = '0.6';
+                btn.style.cursor = 'not-allowed';
+
+                if (btn === submitter) {
+                    if (btn.tagName === 'INPUT') {
+                        btn.dataset.originalHtml = btn.value;
+                        btn.value = 'Procesando...';
+                    } else if (btn.textContent && btn.textContent.trim().length > 0 && !btn.querySelector('.usr-switch-track')) {
+                        btn.dataset.originalHtml = btn.innerHTML;
+                        btn.textContent = 'Procesando...';
+                    }
+                }
+            });
+        });
+
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                restaurarFormulariosBloqueados();
+            }
+        });
+    })();
 </script>
 @stack('scripts')
 </body>

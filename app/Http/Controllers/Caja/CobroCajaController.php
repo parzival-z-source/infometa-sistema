@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Caja;
 use App\Http\Controllers\Controller;
 use App\Models\AutorizacionExcepcional;
 use App\Models\CobroPago;
+use App\Models\GarantiaRma;
 use App\Models\OrdenMaestra;
 use App\Models\Reparacion;
 use App\Services\CajaService;
@@ -116,42 +117,120 @@ class CobroCajaController extends Controller
                 ->get()
             : collect();
 
-        $cobrosTurno = $cobrosRaw->map(function (CobroPago $c) use ($tasaUsd) {
+        // Consultar todas las AUT de reembolso vinculadas a las órdenes/reparaciones visibles + aprobadas pendientes
+        $docsRelacionados = collect();
+        foreach ($cobrosRaw as $cr) {
+            if ($cr->codigo_ord) {
+                $docsRelacionados->push(strtoupper($cr->codigo_ord));
+            }
+            if ($cr->codigo_rep) {
+                $docsRelacionados->push(strtoupper($cr->codigo_rep));
+            }
+        }
+        foreach ($reembolsosAutorizados as $ra) {
+            $docsRelacionados->push(strtoupper(trim((string) $ra->documento_origen)));
+        }
+        $docsUnicos = $docsRelacionados->filter()->unique()->values()->all();
+
+        $autsPorDocumento = ! empty($docsUnicos)
+            ? AutorizacionExcepcional::with(['solicitante', 'administradorResolutor'])
+                ->where('tipo_operacion', 'Reembolso')
+                ->whereIn('documento_origen', $docsUnicos)
+                ->orderByDesc('fecha_solicitud')
+                ->get()
+                ->groupBy(fn (AutorizacionExcepcional $a) => strtoupper(trim((string) $a->documento_origen)))
+                ->map(fn ($grupo) => $grupo->first())
+            : collect();
+
+        $codigosAutEjecutadas = $autsPorDocumento
+            ->filter(fn (AutorizacionExcepcional $a) => $a->estado === 'Ejecutada')
+            ->pluck('codigo_aut')
+            ->values()
+            ->all();
+
+        $egresosPorAut = ! empty($codigosAutEjecutadas)
+            ? CobroPago::with('cajaSesion.cajero')
+                ->where('tipo_operacion', 'Reembolso')
+                ->whereIn('codigo_aut', $codigosAutEjecutadas)
+                ->orderByDesc('id_cobro')
+                ->get()
+                ->keyBy('codigo_aut')
+            : collect();
+
+        // Calcular total cobrado por documento (ORD/REP) para prellenar el importe exacto a devolver en el modal de ejecución
+        $ordsDocs = array_values(array_filter($docsUnicos, fn (string $d) => str_starts_with($d, 'ORD-')));
+        $repsDocs = array_values(array_filter($docsUnicos, fn (string $d) => str_starts_with($d, 'REP-')));
+        $rmasDocs = array_values(array_filter($docsUnicos, fn (string $d) => str_starts_with($d, 'RMA-')));
+
+        $cobradoPorDoc = [];
+        if (! empty($ordsDocs)) {
+            $sumasOrd = CobroPago::whereIn('codigo_ord', $ordsDocs)
+                ->where('tipo_operacion', '!=', 'Reembolso')
+                ->selectRaw('codigo_ord, SUM(total_consolidado_bs) as total_bs')
+                ->groupBy('codigo_ord')
+                ->pluck('total_bs', 'codigo_ord');
+            foreach ($sumasOrd as $k => $v) {
+                $cobradoPorDoc[strtoupper((string) $k)] = round((float) $v, 2);
+            }
+        }
+        if (! empty($repsDocs)) {
+            $sumasRep = CobroPago::whereIn('codigo_rep', $repsDocs)
+                ->where('tipo_operacion', '!=', 'Reembolso')
+                ->selectRaw('codigo_rep, SUM(total_consolidado_bs) as total_bs')
+                ->groupBy('codigo_rep')
+                ->pluck('total_bs', 'codigo_rep');
+            foreach ($sumasRep as $k => $v) {
+                $cobradoPorDoc[strtoupper((string) $k)] = round((float) $v, 2);
+            }
+        }
+
+        $clientesPorDoc = [];
+        if (! empty($ordsDocs)) {
+            foreach (OrdenMaestra::with('cliente')->whereIn('codigo_ord', $ordsDocs)->get() as $om) {
+                $clientesPorDoc[strtoupper($om->codigo_ord)] = $om->cliente?->nombre_razon_social ?? 'Cliente en caja';
+            }
+        }
+        if (! empty($repsDocs)) {
+            foreach (Reparacion::with('cliente')->whereIn('codigo_rep', $repsDocs)->get() as $rp) {
+                $clientesPorDoc[strtoupper($rp->codigo_rep)] = $rp->cliente?->nombre_razon_social ?? 'Cliente en caja';
+            }
+        }
+        if (! empty($rmasDocs)) {
+            foreach (GarantiaRma::with(['cliente', 'ordenOrigen'])->whereIn('codigo_rma', $rmasDocs)->get() as $rm) {
+                $docRma = strtoupper($rm->codigo_rma);
+                $clientesPorDoc[$docRma] = $rm->cliente?->nombre_razon_social ?? 'Cliente en caja';
+                if ($rm->codigo_ord_origen) {
+                    $cobradoRma = (float) CobroPago::where('codigo_ord', $rm->codigo_ord_origen)
+                        ->where('tipo_operacion', '!=', 'Reembolso')
+                        ->sum('total_consolidado_bs');
+                    if ($cobradoRma > 0) {
+                        $cobradoPorDoc[$docRma] = round($cobradoRma, 2);
+                    }
+                }
+            }
+        }
+
+        $reembolsosAprobadosPayloads = $reembolsosAutorizados->map(function (AutorizacionExcepcional $aut) use ($clientesPorDoc, $cobradoPorDoc) {
+            $docKey = strtoupper(trim((string) $aut->documento_origen));
+
+            return $this->construirPayloadAutReembolso(
+                $aut,
+                null,
+                $clientesPorDoc[$docKey] ?? 'Cliente en caja',
+                $cobradoPorDoc[$docKey] ?? 0.0
+            );
+        })->values();
+
+        $cobrosTurno = $cobrosRaw->map(function (CobroPago $c) use ($tasaUsd, $autsPorDocumento, $egresosPorAut, $clientesPorDoc, $cobradoPorDoc) {
             $cliente = $c->ordenMaestra?->cliente ?? $c->reparacion?->cliente;
             $codigoOrden = $c->codigo_ord ?? $c->codigo_rep ?? $c->codigo_rma ?? $c->codigo_aut ?? ('#' . $c->id_cobro);
             $codigoSal = $c->salidasComerciales->first()?->codigo_sal;
 
             if ($c->tipo_operacion === 'Reembolso') {
-                $metodoPago = 'Reembolso';
+                $metodoPago = $this->formatearMetodoCobro($c);
                 $estadoFin = 'Reembolso';
             } else {
-                $metodos = [];
-                if ((float) $c->monto_usd_fisico > 0) {
-                    $metodos[] = 'USD';
-                }
-                if ((float) $c->monto_bs_efectivo > 0) {
-                    $metodos[] = 'BOB';
-                }
-                if ((float) $c->monto_qr_bs > 0) {
-                    $metodos[] = 'QR';
-                }
-                if ((float) $c->monto_transferencia_bs > 0) {
-                    $metodos[] = 'Transferencia';
-                }
-
-                if (count($metodos) > 1) {
-                    $metodoPago = 'Mixto (' . implode(' + ', $metodos) . ')';
-                } elseif (count($metodos) === 1) {
-                    $metodoPago = match ($metodos[0]) {
-                        'BOB' => 'Efectivo BOB',
-                        'USD' => 'Efectivo USD',
-                        'QR' => 'QR',
-                        'Transferencia' => 'Transferencia',
-                        default => $metodos[0],
-                    };
-                } else {
-                    $metodoPago = 'Efectivo BOB';
-                }
+                $metodoPago = $this->formatearMetodoCobro($c);
 
                 $estadoFin = $c->ordenMaestra?->estado_financiero
                     ?? $c->reparacion?->estado_financiero
@@ -165,6 +244,20 @@ class CobroCajaController extends Controller
                 ?? $c->reparacion?->estado_entrega
                 ?? 'Pendiente';
 
+            $docKey = strtoupper(trim((string) $codigoOrden));
+            $autRel = ($c->tipo_operacion !== 'Reembolso' && ($c->codigo_ord !== null || $c->codigo_rep !== null))
+                ? $autsPorDocumento->get($docKey)
+                : null;
+            $egresoRel = $autRel ? $egresosPorAut->get($autRel->codigo_aut) : null;
+            $autPayload = $autRel
+                ? $this->construirPayloadAutReembolso(
+                    $autRel,
+                    $egresoRel,
+                    $cliente?->nombre_razon_social ?? ($clientesPorDoc[$docKey] ?? 'Cliente en caja'),
+                    $cobradoPorDoc[$docKey] ?? (float) $c->total_consolidado_bs
+                )
+                : null;
+
             return [
                 'id_cobro' => $c->id_cobro,
                 'codigo_orden' => $codigoOrden,
@@ -175,11 +268,13 @@ class CobroCajaController extends Controller
                 'cliente_doc_num' => $cliente?->ci_nit ?? '—',
                 'metodo_pago' => $metodoPago,
                 'monto_bs' => (float) $c->total_consolidado_bs,
+                'monto_cobrado_total_bs' => $cobradoPorDoc[$docKey] ?? (float) $c->total_consolidado_bs,
                 'es_reembolso' => $c->tipo_operacion === 'Reembolso',
                 'estado_financiero' => $estadoFin,
                 'estado_tecnico' => $estadoTecnico,
                 'estado_entrega' => $estadoEntrega,
                 'puede_solicitar_reembolso' => $c->tipo_operacion !== 'Reembolso' && ($c->codigo_ord !== null || $c->codigo_rep !== null),
+                'aut_reembolso' => $autPayload,
                 'ticket_payload' => $this->buildTicketPayload($c, $tasaUsd),
             ];
         })->values();
@@ -192,9 +287,11 @@ class CobroCajaController extends Controller
             'turnoAbierto',
             'tasaHoy',
             'tasaVigente',
+            'tasaUsd',
             'ordenesParaCobro',
             'cobrosTurno',
             'reembolsosAutorizados',
+            'reembolsosAprobadosPayloads',
             'countPendientes',
             'countHistorial'
         ));
@@ -218,7 +315,8 @@ class CobroCajaController extends Controller
 
         $solicitudReembolsoActiva = AutorizacionExcepcional::where('tipo_operacion', 'Reembolso')
             ->where('documento_origen', $orden->codigo_ord)
-            ->whereIn('estado', ['Pendiente', 'Aprobada Pendiente'])
+            ->whereIn('estado', ['Pendiente', 'Aprobada Pendiente', 'Ejecutada', 'Rechazada'])
+            ->orderByDesc('fecha_solicitud')
             ->first();
 
         return view('caja.cobros.pos-orden', compact(
@@ -288,7 +386,8 @@ class CobroCajaController extends Controller
 
         $solicitudReembolsoActiva = AutorizacionExcepcional::where('tipo_operacion', 'Reembolso')
             ->where('documento_origen', $reparacion->codigo_rep)
-            ->whereIn('estado', ['Pendiente', 'Aprobada Pendiente'])
+            ->whereIn('estado', ['Pendiente', 'Aprobada Pendiente', 'Ejecutada', 'Rechazada'])
+            ->orderByDesc('fecha_solicitud')
             ->first();
 
         return view('caja.cobros.pos-reparacion', compact(
@@ -382,18 +481,21 @@ class CobroCajaController extends Controller
 
     public function ejecutarReembolso(Request $request, AutorizacionExcepcional $autorizacion): RedirectResponse
     {
+        // El importe a devolver se ignora del formulario y se calcula exclusivamente desde los cobros originales en BD.
         $datos = $request->validate([
-            'monto_bs_efectivo' => ['nullable', 'numeric', 'min:0'],
-            'monto_usd_fisico' => ['nullable', 'numeric', 'min:0'],
-            'monto_qr_bs' => ['nullable', 'numeric', 'min:0'],
-            'monto_transferencia_bs' => ['nullable', 'numeric', 'min:0'],
+            'metodo_devolucion' => ['required', Rule::in(['Efectivo BOB', 'Efectivo USD', 'QR', 'Transferencia'])],
             'referencia_electronica' => ['nullable', 'string', 'max:100'],
+        ], [
+            'metodo_devolucion.required' => 'Selecciona el método de devolución de dinero.',
         ]);
 
         try {
-            $cobro = $this->cajaService->ejecutarReembolsoAutorizado(Auth::user(), $autorizacion, $datos);
+            $cobro = $this->cajaService->ejecutarReembolsoAutorizado(Auth::user(), $autorizacion, [
+                'metodo_devolucion' => $datos['metodo_devolucion'],
+                'referencia_electronica' => $datos['referencia_electronica'] ?? null,
+            ]);
         } catch (DomainException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
         return redirect()
@@ -554,6 +656,73 @@ class CobroCajaController extends Controller
             'cambio_entregado_bs' => $cambioBs,
             'saldo_pendiente_bs' => $saldoPendienteBs,
             'url_imprimir' => route('caja.comprobantes.show', ['cobro' => $cobro->id_cobro, 'auto_print' => 1]),
+        ];
+    }
+
+    private function formatearMetodoCobro(CobroPago $c): string
+    {
+        $metodos = [];
+        if ((float) $c->monto_usd_fisico > 0) {
+            $metodos[] = 'USD';
+        }
+        if ((float) $c->monto_bs_efectivo > 0) {
+            $metodos[] = 'BOB';
+        }
+        if ((float) $c->monto_qr_bs > 0) {
+            $metodos[] = 'QR';
+        }
+        if ((float) $c->monto_transferencia_bs > 0) {
+            $metodos[] = 'Transferencia';
+        }
+
+        if (count($metodos) > 1) {
+            return 'Mixto (' . implode(' + ', $metodos) . ')';
+        }
+
+        if (count($metodos) === 1) {
+            return match ($metodos[0]) {
+                'BOB' => 'Efectivo BOB',
+                'USD' => 'Efectivo USD',
+                'QR' => 'QR',
+                'Transferencia' => 'Transferencia',
+                default => $metodos[0],
+            };
+        }
+
+        return $c->tipo_operacion === 'Reembolso' ? 'Reembolso' : 'Efectivo BOB';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function construirPayloadAutReembolso(
+        AutorizacionExcepcional $aut,
+        ?CobroPago $egreso,
+        string $clienteNombre,
+        float $importeDevolverBs
+    ): array {
+        return [
+            'codigo_aut' => $aut->codigo_aut,
+            'documento_origen' => $aut->documento_origen,
+            'estado' => $aut->estado,
+            'cliente_nombre' => $clienteNombre,
+            'importe_devolver_bs' => round($importeDevolverBs, 2),
+            'fecha_solicitud' => $aut->fecha_solicitud?->format('d/m/Y H:i') ?? '—',
+            'solicitante' => $aut->solicitante?->nombre_completo ?? 'Cajero',
+            'justificacion_solicitud' => (string) ($aut->justificacion_solicitud ?? ''),
+            'fecha_resolucion' => $aut->fecha_resolucion?->format('d/m/Y H:i') ?? '—',
+            'administrador' => $aut->administradorResolutor?->nombre_completo ?? 'Administrador',
+            'justificacion_decision' => (string) ($aut->justificacion_decision ?? ''),
+            'url_ejecutar' => route('caja.cobros.ejecutar-reembolso', $aut->codigo_aut),
+            'egreso' => $egreso ? [
+                'id_cobro' => $egreso->id_cobro,
+                'fecha_hora' => $egreso->fecha_hora?->format('d/m/Y H:i') ?? '—',
+                'metodo' => $this->formatearMetodoCobro($egreso),
+                'monto_bs' => round((float) $egreso->total_consolidado_bs, 2),
+                'referencia' => $egreso->referencia_electronica,
+                'cajero' => $egreso->cajaSesion?->cajero?->nombre_completo ?? 'Cajero',
+                'url_comprobante' => route('caja.comprobantes.show', $egreso->id_cobro),
+            ] : null,
         ];
     }
 }

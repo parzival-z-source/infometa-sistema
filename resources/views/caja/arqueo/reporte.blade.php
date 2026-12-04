@@ -79,21 +79,52 @@
                 </div>
             </div>
 
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+                <div style="padding: 12px 14px; background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
+                    <div class="cell-sub">Cobros Brutos del Turno</div>
+                    <div class="code-mono" style="font-size: 16px; font-weight: 700; margin-top: 4px; color: #192D3D;">
+                        Bs. {{ number_format((float) ($resumen['cobros_brutos_bs'] ?? $resumen['total_ingresos_bs']), 2, ',', '.') }}
+                    </div>
+                </div>
+                <div style="padding: 12px 14px; background: {{ (float) $resumen['total_reembolsos_bs'] > 0 ? '#FEF2F2' : 'var(--bg-subtle)' }}; border: 1px solid {{ (float) $resumen['total_reembolsos_bs'] > 0 ? '#FECACA' : 'var(--border-light)' }}; border-radius: var(--radius-md);">
+                    <div class="cell-sub" style="color: {{ (float) $resumen['total_reembolsos_bs'] > 0 ? '#991B1B' : '' }};">Reembolsos Autorizados</div>
+                    <div class="code-mono" style="font-size: 16px; font-weight: 700; margin-top: 4px; color: {{ (float) $resumen['total_reembolsos_bs'] > 0 ? '#B91C1C' : '#192D3D' }};">
+                        {{ (float) $resumen['total_reembolsos_bs'] > 0 ? '- ' : '' }}Bs. {{ number_format((float) $resumen['total_reembolsos_bs'], 2, ',', '.') }}
+                    </div>
+                </div>
+                <div style="padding: 12px 14px; background: #EDF2F8; border: 1px solid #D5E2F2; border-radius: var(--radius-md);">
+                    <div class="cell-sub" style="color: #1A3459; font-weight: 600;">Ingresos Netos del Turno</div>
+                    <div class="code-mono" style="font-size: 16px; font-weight: 700; margin-top: 4px; color: #1A3459;">
+                        Bs. {{ number_format((float) ($resumen['ingresos_netos_bs'] ?? ((float) $resumen['total_ingresos_bs'] - (float) $resumen['total_reembolsos_bs'])), 2, ',', '.') }}
+                    </div>
+                </div>
+            </div>
+
             <div class="form-grid-2">
                 <div style="padding: 14px; background: var(--bg-subtle); border-radius: var(--radius-md);">
                     <span class="form-label">Conciliación Efectivo BOB</span>
-                    <div class="cell-sub" style="margin-top: 6px;">Inicial: Bs. {{ number_format((float) $sesion->monto_inicial_bob, 2) }}</div>
-                    <div class="cell-sub">Esperado en gaveta: Bs. {{ number_format($resumen['efectivo_esperado_bob'], 2) }}</div>
-                    <div class="cell-main" style="margin-top: 4px;">Declarado físico: Bs. {{ number_format((float) $sesion->efectivo_declarado_bob, 2) }}</div>
-                    <div class="code-mono" style="margin-top: 4px;">Diferencia: Bs. {{ number_format((float) $sesion->diferencia_bob, 2) }}</div>
+                    <div class="cell-sub" style="margin-top: 6px;">Inicial: Bs. {{ number_format((float) $sesion->monto_inicial_bob, 2, ',', '.') }}</div>
+                    @if ((float) $resumen['reembolsos_efectivo_bob'] > 0)
+                        <div class="cell-sub" style="color: #B91C1C;">Reembolsos en efectivo BOB: - Bs. {{ number_format((float) $resumen['reembolsos_efectivo_bob'], 2, ',', '.') }}</div>
+                    @endif
+                    <div class="cell-sub">Esperado en gaveta: Bs. {{ number_format((float) $resumen['efectivo_esperado_bob'], 2, ',', '.') }}</div>
+                    <div class="cell-main" style="margin-top: 4px;">Declarado físico: Bs. {{ number_format((float) $sesion->efectivo_declarado_bob, 2, ',', '.') }}</div>
+                    <div class="code-mono" style="margin-top: 4px;">Diferencia: Bs. {{ number_format((float) $sesion->diferencia_bob, 2, ',', '.') }}</div>
                 </div>
 
                 <div style="padding: 14px; background: var(--bg-subtle); border-radius: var(--radius-md);">
                     <span class="form-label">Conciliación Efectivo USD y Bancos</span>
-                    <div class="cell-sub" style="margin-top: 6px;">Esperado USD: $us {{ number_format($resumen['efectivo_esperado_usd'], 2) }}</div>
-                    <div class="cell-main">Declarado físico USD: $us {{ number_format((float) $sesion->efectivo_declarado_usd, 2) }}</div>
-                    <div class="code-mono" style="margin-top: 4px;">Diferencia USD: $us {{ number_format((float) $sesion->diferencia_usd, 2) }}</div>
-                    <div class="cell-sub" style="margin-top: 4px;">QR: Bs. {{ number_format($resumen['qr_bs_cobrado'], 2) }} · Transf: Bs. {{ number_format($resumen['transferencia_bs_cobrado'], 2) }}</div>
+                    <div class="cell-sub" style="margin-top: 6px;">Inicial USD: $us {{ number_format((float) $sesion->monto_inicial_usd, 2, ',', '.') }}</div>
+                    @if ((float) $resumen['reembolsos_efectivo_usd'] > 0)
+                        <div class="cell-sub" style="color: #B91C1C;">Reembolsos en efectivo USD: - $us {{ number_format((float) $resumen['reembolsos_efectivo_usd'], 2, ',', '.') }}</div>
+                    @endif
+                    <div class="cell-sub">Esperado USD: $us {{ number_format((float) $resumen['efectivo_esperado_usd'], 2, ',', '.') }}</div>
+                    <div class="cell-main">Declarado físico USD: $us {{ number_format((float) $sesion->efectivo_declarado_usd, 2, ',', '.') }}</div>
+                    <div class="code-mono" style="margin-top: 4px;">Diferencia USD: $us {{ number_format((float) $sesion->diferencia_usd, 2, ',', '.') }}</div>
+                    <div class="cell-sub" style="margin-top: 4px;">
+                        QR neto: Bs. {{ number_format((float) ($resumen['qr_bs_neto'] ?? $resumen['qr_bs_cobrado']), 2, ',', '.') }}
+                        · Transf. neta: Bs. {{ number_format((float) ($resumen['transferencia_bs_neto'] ?? $resumen['transferencia_bs_cobrado']), 2, ',', '.') }}
+                    </div>
                 </div>
             </div>
 
